@@ -112,18 +112,18 @@ Agreement][terms of service].
 
 <!-- Reference links -->
 
-[terms of service]: https://vsslog.netlify.app/terms-of-service-agreement/
+[terms of service]: https://vsslog.dev/terms-of-service-agreement/
 [email with variables]:
   mailto:shettyvikas209@gmail.com?subject=Reporting%20a%20Security%20Vulnerability&body=List%20of%all%20the%20vulnerabilities
 [data deletion request guide]:
   https://support.google.com/analytics/answer/9450800?hl=en
 [email]: mailto:shettyvikas209@gmail.com
 [privacy policy - personal information use]:
-  https://vsslog.netlify.app/privacy-policy/#use-of-your-personal-information
+  https://vsslog.dev/privacy-policy/#use-of-your-personal-information
 [privacy policy - how do we collect the data]:
-  https://vsslog.netlify.app/privacy-policy/#we-collect-information-in-different-ways
+  https://vsslog.dev/privacy-policy/#we-collect-information-in-different-ways
 [privacy policy - info we collect]:
-  https://vsslog.netlify.app/privacy-policy/#information-we-collect
-[privacy policy]: https://vsslog.netlify.app/privacy-policy/
-[blog]: https://vsslog.netlify.app
+  https://vsslog.dev/privacy-policy/#information-we-collect
+[privacy policy]: https://vsslog.dev/privacy-policy/
+[blog]: https://vsslog.dev
 [blog repository]: https://github.com/vss-island/blog
