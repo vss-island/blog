@@ -1,0 +1,381 @@
+/* Site-wide look, on top of PaperMod. Colours come from the Poneglyph artwork. */
+@font-face {
+    font-family: "Schibsted Grotesk";
+    src: url("/fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+    font-weight: 400 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Schibsted Grotesk";
+    src: url("/fonts/schibsted-grotesk-latin-wght-italic.woff2") format("woff2");
+    font-weight: 400 900;
+    font-style: italic;
+    font-display: swap;
+}
+
+:root {
+    --nav-width: var(--main-width);
+    --primary: #14222e;
+    --content: #26343f;
+    --secondary: #586876;
+    --tertiary: #c3ced6;
+    --border: #e2e8ec;
+    --code-bg: #f0f4f6;
+    --accent: #1f6394;
+}
+
+:root[data-theme="dark"] {
+    --theme: #111b24;
+    --entry: #1a2732;
+    --primary: #e6edf2;
+    --content: #c8d3dc;
+    --secondary: #94a5b3;
+    --tertiary: #3b4e5d;
+    --border: #263643;
+    --code-bg: #1f2e3a;
+    --code-block-bg: #1a2732;
+    --accent: #8dbbe2;
+}
+
+/* "auto" only remains when JavaScript is off. */
+@media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] {
+        --theme: #111b24;
+        --entry: #1a2732;
+        --primary: #e6edf2;
+        --content: #c8d3dc;
+        --secondary: #94a5b3;
+        --tertiary: #3b4e5d;
+        --border: #263643;
+        --code-bg: #1f2e3a;
+        --code-block-bg: #1a2732;
+        --accent: #8dbbe2;
+    }
+}
+
+body {
+    font-family: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+body.list,
+[data-theme="dark"] body.list {
+    background: var(--theme);
+}
+
+h1,
+h2,
+h3 {
+    text-wrap: balance;
+}
+
+h1 {
+    letter-spacing: -0.02em;
+}
+
+a:focus-visible,
+button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: 2px;
+}
+
+/* Header */
+.logo a {
+    font-size: 20px;
+}
+
+.menu a {
+    color: var(--secondary);
+}
+
+.menu a:hover,
+.menu .active {
+    color: var(--primary);
+}
+
+.menu .active {
+    text-decoration-color: var(--accent);
+}
+
+/* Links in text */
+.md-content a:not(.anchor) {
+    color: var(--accent);
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 0.2em;
+}
+
+.md-content a:not(.anchor):hover {
+    text-decoration-color: currentColor;
+}
+
+/* Home */
+.first-entry.home-info {
+    min-height: 0;
+    margin: 56px 0 64px;
+}
+
+.first-entry.home-info h1 {
+    font-size: 48px;
+    line-height: 1.1;
+}
+
+.home-info .entry-content {
+    font-size: 20px;
+}
+
+.home-info .social-icons {
+    margin-inline-start: -10px;
+}
+
+.home-info .social-icons a:first-of-type {
+    padding-inline-start: 10px;
+}
+
+.social-icons a {
+    color: var(--secondary);
+}
+
+.social-icons a:hover {
+    color: var(--accent);
+}
+
+.social-icons a svg {
+    width: 22px;
+    height: 22px;
+}
+
+.home-section {
+    margin-bottom: 64px;
+}
+
+.home-section > h2 {
+    margin-bottom: 8px;
+    font-size: 28px;
+    letter-spacing: -0.01em;
+}
+
+.home-section > h2 a:hover {
+    color: var(--accent);
+}
+
+/* Post lists */
+.post-row {
+    position: relative;
+    padding: 20px 0;
+}
+
+.post-row + .post-row {
+    border-top: 1px solid var(--border);
+}
+
+.post-row h3 {
+    font-size: 21px;
+    line-height: 1.3;
+}
+
+/* The whole row is clickable. */
+.post-row h3 a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.post-row:hover h3 a {
+    color: var(--accent);
+}
+
+.post-row p {
+    margin-top: 4px;
+    color: var(--content);
+    font-size: 17px;
+    line-height: 1.5;
+    text-wrap: pretty;
+}
+
+.post-row-meta {
+    margin-top: 8px;
+    color: var(--secondary);
+    font-size: 15px;
+}
+
+.year {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    border-top: 1px solid var(--border);
+}
+
+.year h2 {
+    padding-top: 20px;
+    color: var(--secondary);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.page-header {
+    margin: 40px 0 32px;
+}
+
+/* Project tiles on the home page */
+.project-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px 24px;
+    margin-top: 20px;
+    list-style: none;
+}
+
+.project-tiles a {
+    display: block;
+}
+
+.project-tiles img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 16px;
+    /* Fills the transparent corners of the Synapse icon. */
+    background: #0b1020;
+}
+
+.project-tiles h3 {
+    margin-top: 12px;
+    font-size: 19px;
+}
+
+.project-tiles a:hover h3 {
+    color: var(--accent);
+}
+
+.project-tiles p {
+    margin-top: 4px;
+    color: var(--secondary);
+    font-size: 15px;
+    line-height: 1.45;
+    text-wrap: pretty;
+}
+
+/* Dark artwork needs an edge against the dark page. */
+[data-theme="dark"] .project-tiles img,
+[data-theme="dark"] .project-art img {
+    box-shadow: 0 0 0 1px var(--border);
+}
+
+/* Posts and pages */
+.post-header {
+    margin-top: 40px;
+}
+
+.post-title {
+    line-height: 1.15;
+}
+
+.post-description {
+    color: var(--secondary);
+    font-size: 20px;
+    line-height: 1.45;
+}
+
+.post-meta {
+    margin-top: 12px;
+    font-size: 15px;
+}
+
+.md-content h2 {
+    font-size: 28px;
+}
+
+.md-content figcaption {
+    margin-top: 12px;
+    color: var(--secondary);
+    font-size: 15px;
+}
+
+.md-content figure img {
+    border-radius: var(--radius);
+}
+
+.post-footer {
+    margin-top: 48px;
+}
+
+.post-tags:empty {
+    display: none;
+}
+
+.paginav,
+.share-buttons {
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+}
+
+.paginav a {
+    padding: 20px 0;
+}
+
+.paginav a:hover {
+    background: none;
+    color: var(--accent);
+}
+
+.paginav a:hover span:not(.title) {
+    color: var(--accent);
+}
+
+.paginav .title {
+    font-size: 15px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.share-buttons {
+    justify-content: flex-start;
+    padding: 20px 0 0;
+}
+
+.share-buttons a {
+    color: var(--secondary);
+}
+
+.share-buttons a:hover {
+    color: var(--accent);
+}
+
+.footer {
+    font-size: 14px;
+}
+
+@media (max-width: 768px) {
+    :root {
+        --gap: 20px;
+    }
+}
+
+@media (max-width: 600px) {
+    .first-entry.home-info {
+        margin: 32px 0 48px;
+    }
+
+    .first-entry.home-info h1 {
+        font-size: 40px;
+    }
+
+    .page-header h1,
+    .post-title {
+        font-size: 34px;
+    }
+
+    .year {
+        display: block;
+    }
+
+    .project-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px 16px;
+    }
+}

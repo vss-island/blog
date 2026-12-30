@@ -1,0 +1,8 @@
+{{- /* One post in a list: title, summary, date and reading time. */ -}}
+<article class="post-row">
+  <h3><a href="{{ .Permalink }}">{{ .Title }}</a></h3>
+  {{- with .Summary }}
+  <p>{{ . | plainify | htmlUnescape }}</p>
+  {{- end }}
+  <div class="post-row-meta">{{ partial "post_meta.html" . }}</div>
+</article>

@@ -55,6 +55,10 @@
     text-underline-offset: 0.3rem;
 }
 
+.md-content .project h3 a:not(.anchor) {
+    color: var(--primary);
+}
+
 .md-content .project h3 a:hover {
     text-decoration: underline;
     text-decoration-thickness: 2px;

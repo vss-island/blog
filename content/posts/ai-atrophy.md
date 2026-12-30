@@ -32,9 +32,7 @@ Sloppy code often comes from being rushed or not considering the consequences. I
 
 In other words: the code is on fire, but the deadline says everything is fine.
 
-![This is fine dog sitting in a burning room](/images/ai-atrophy-this-is-fine.gif)
-
-*The codebase, five minutes before the deadline. [GIF via GIPHY](https://giphy.com/gifs/meme-this-is-fine-its-3jbR27OLT5YJv0ewvN).*
+{{< figure src="/images/ai-atrophy-this-is-fine.gif" alt="This is fine dog sitting in a burning room" caption="The codebase, five minutes before the deadline. [GIF via GIPHY](https://giphy.com/gifs/meme-this-is-fine-its-3jbR27OLT5YJv0ewvN)." >}}
 
 I keep coming back to a building metaphor. Imagine a well-kept building with gleaming windows. If nobody looks after it, the building can fall into disrepair, and fixing it later will take more work than maintaining it along the way. A codebase is similar: regular care is easier than waiting until the problems pile up.
 
