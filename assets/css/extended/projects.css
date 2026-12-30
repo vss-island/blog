@@ -1,10 +1,10 @@
 /* Projects page: artwork beside each project's name, summary and links. */
 .project {
     display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: 160px minmax(0, 1fr);
     gap: 32px;
     align-items: center;
-    padding: 32px 0;
+    padding: 24px 0;
 }
 
 .project + .project {
@@ -28,9 +28,9 @@
     background: #0b1020;
 }
 
-.md-content .project h2 {
+.md-content .project h3 {
     margin: 0 0 8px;
-    font-size: 28px;
+    font-size: 24px;
     line-height: 1.2;
 }
 
@@ -55,7 +55,7 @@
     text-underline-offset: 0.3rem;
 }
 
-.md-content .project h2 a:hover {
+.md-content .project h3 a:hover {
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 0.3rem;
@@ -71,14 +71,14 @@
         grid-template-columns: 88px minmax(0, 1fr);
         gap: 16px;
         align-items: start;
-        padding: 24px 0;
+        padding: 20px 0;
     }
 
     .md-content .project-art img {
         border-radius: 12px;
     }
 
-    .md-content .project h2 {
-        font-size: 22px;
+    .md-content .project h3 {
+        font-size: 20px;
     }
 }
