@@ -1,4 +1,4 @@
-const GITHUB_PAGES_ORIGIN = "https://vss96.github.io";
+const GITHUB_PAGES_ORIGIN = "https://vss-island.github.io";
 
 export async function proxyProjectRequest(request, project, pathSegments = []) {
   const incomingUrl = new URL(request.url);
