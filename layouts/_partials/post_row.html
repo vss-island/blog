@@ -1,8 +1,11 @@
-{{- /* One post in a list: title, summary, date and reading time. */ -}}
+{{- /* One post in a list. `scene` in its front matter names a drawing in scenes/; the default is a message in a bottle. */ -}}
 <article class="post-row">
-  <h3><a href="{{ .Permalink }}">{{ .Title }}</a></h3>
-  {{- with .Summary }}
-  <p>{{ . | plainify | htmlUnescape }}</p>
-  {{- end }}
-  <div class="post-row-meta">{{ partial "post_meta.html" . }}</div>
+  <div class="scene">{{ partial (printf "scenes/%s.svg" (.Param "scene" | default "bottle")) . }}</div>
+  <div>
+    <h3><a href="{{ .Permalink }}">{{ .Title }}</a></h3>
+    {{- with .Summary }}
+    <p>{{ . | plainify | htmlUnescape }}</p>
+    {{- end }}
+    <div class="post-row-meta">{{ partial "post_meta.html" . }}</div>
+  </div>
 </article>

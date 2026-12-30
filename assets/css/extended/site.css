@@ -163,7 +163,11 @@ button:focus-visible {
 /* Post lists */
 .post-row {
     position: relative;
-    padding: 20px 0;
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+    padding: 24px 0;
 }
 
 .post-row + .post-row {
@@ -200,6 +204,23 @@ button:focus-visible {
     font-size: 15px;
 }
 
+/* The newest post leads the home page. */
+.home-blog .post-row:first-of-type {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 32px;
+}
+
+.home-blog .post-row:first-of-type h3 {
+    font-size: 30px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+}
+
+.home-blog .post-row:first-of-type p {
+    margin-top: 12px;
+    font-size: 18px;
+}
+
 .year {
     display: grid;
     grid-template-columns: 112px minmax(0, 1fr);
@@ -207,7 +228,7 @@ button:focus-visible {
 }
 
 .year h2 {
-    padding-top: 20px;
+    padding-top: 24px;
     color: var(--secondary);
     font-size: 21px;
     font-weight: 500;
@@ -331,5 +352,20 @@ button:focus-visible {
 
     .year {
         display: block;
+    }
+
+    .post-row {
+        grid-template-columns: 112px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+    }
+
+    .home-blog .post-row:first-of-type {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .home-blog .post-row:first-of-type h3 {
+        font-size: 26px;
     }
 }
