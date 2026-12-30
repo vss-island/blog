@@ -126,4 +126,4 @@ Agreement][terms of service].
   https://vsslog.netlify.app/privacy-policy/#information-we-collect
 [privacy policy]: https://vsslog.netlify.app/privacy-policy/
 [blog]: https://vsslog.netlify.app
-[blog repository]: https://github.com/vss96/blog
+[blog repository]: https://github.com/vss-island/blog
