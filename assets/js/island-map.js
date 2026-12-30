@@ -94,6 +94,9 @@
         }
     }, { rootMargin: "-50% 0px -50% 0px" });
 
+    // Turning reduced motion on mid-voyage docks the ship at once.
+    still.addEventListener("change", () => sail(current));
+
     new ResizeObserver(draw).observe(sea);
     islands.forEach((island) => visible.observe(island));
 })();
