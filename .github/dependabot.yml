@@ -9,7 +9,7 @@ updates:
     commit-message:
       prefix: "🔀"
     labels: ["github-actions"]
-    target-branch: "dev"
+    target-branch: "main"
     reviewers:
       - "vss96"
 
@@ -22,7 +22,7 @@ updates:
     commit-message:
       prefix: "🔀"
     labels: ["submodule"]
-    target-branch: "dev"
+    target-branch: "main"
     ignore:
       - dependency-name: "docs/blog.wiki"
     reviewers:

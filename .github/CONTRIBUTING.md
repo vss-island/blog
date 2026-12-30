@@ -271,35 +271,35 @@ They're available both for Issues & PRs.
 <!-- * Reference Links -->
 <!-- ? Links to Personal Stuff -->
 
-[blog repo]: https://github.com/Jarmos-san/blog
+[blog repo]: https://github.com/vss-island/blog
 [email]: mailto:somraj.mle@gmail.com
 [my twitter]: https://twitter.com/jarmosan
 
 <!-- ? Links to Documentations -->
 
-[labels]: https://github.com/Jarmos-san/blog/labels
+[labels]: https://github.com/vss-island/blog/labels
 [code of conduct]:
   https://github.com/Jarmos-san/.github/blob/master/CODE_OF_CONDUCT.md
 [github issue guide]: https://guides.github.com/features/issues/
 [markdown code blocks guide]: https://www.markdownguide.org/basic-syntax/#code
 [getting started section]:
-  https://github.com/Jarmos-san/blog#checkered_flag-getting-started
+  https://github.com/vss-island/blog#checkered_flag-getting-started
 [github status checks docs]:
   https://help.github.com/articles/about-status-checks/
 [github issues search docs]: https://help.github.com/articles/searching-issues/
 
 <!-- ? Links for Community -->
 
-[open an issue thread]: https://github.com/Jarmos-san/blog/issues/new/choose
-[discussion threads]: https://github.com/Jarmos-san/blog/discussions
+[open an issue thread]: https://github.com/vss-island/blog/issues/new/choose
+[discussion threads]: https://github.com/vss-island/blog/discussions
 [open issue threads]:
-  https://github.com/Jarmos-san/blog/issues?q=is%3Aopen+is%3Aissue
+  https://github.com/vss-island/blog/issues?q=is%3Aopen+is%3Aissue
 [enhancement issue threads]:
-  https://github.com/Jarmos-san/blog/labels/enhancement
+  https://github.com/vss-island/blog/labels/enhancement
 [beginner issues]:
-  https://github.com/Jarmos-san/blog/issues?q=is%3Aissue+is%3Aopen+blog+label%3A%22good+first+issue%22
+  https://github.com/vss-island/blog/issues?q=is%3Aissue+is%3Aopen+blog+label%3A%22good+first+issue%22
 [help wanted issues]:
-  https://github.com/Jarmos-san/blog/issues?q=is%3Aissue+is%3Aopen+blog+label%3A%22good+first+issue%22+label%3A%22help+wanted%22
+  https://github.com/vss-island/blog/issues?q=is%3Aissue+is%3Aopen+blog+label%3A%22good+first+issue%22+label%3A%22help+wanted%22
 
 <!-- ? Links to Tools to Use for the Community -->
 
