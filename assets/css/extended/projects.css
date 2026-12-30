@@ -1,0 +1,84 @@
+/* Projects page: artwork beside each project's name, summary and links. */
+.project {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+    padding: 24px 0;
+}
+
+.project + .project {
+    border-top: 1px solid var(--border);
+}
+
+.md-content .project a {
+    box-shadow: none;
+    text-decoration: none;
+}
+
+.md-content .project-art img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    margin: 0;
+    object-fit: cover;
+    border-radius: 16px;
+    /* Fills the transparent corners of the Synapse icon. */
+    background: #0b1020;
+}
+
+.md-content .project h3 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    line-height: 1.2;
+}
+
+.md-content .project p {
+    margin: 0;
+    text-wrap: pretty;
+}
+
+.md-content .project .project-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin-top: 12px;
+    font-size: 16px;
+}
+
+.md-content .project .project-links a {
+    padding: 4px 0;
+    color: var(--secondary);
+    text-decoration: underline;
+    text-decoration-color: var(--tertiary);
+    text-underline-offset: 0.3rem;
+}
+
+.md-content .project h3 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3rem;
+}
+
+.md-content .project .project-links a:hover {
+    color: var(--primary);
+    text-decoration-color: currentColor;
+}
+
+@media (max-width: 600px) {
+    .project {
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        padding: 20px 0;
+    }
+
+    .md-content .project-art img {
+        border-radius: 12px;
+    }
+
+    .md-content .project h3 {
+        font-size: 20px;
+    }
+}
