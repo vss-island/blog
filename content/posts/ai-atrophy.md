@@ -3,6 +3,7 @@ title: "AI atrophy isn't what you think"
 date: "2026-10-18"
 category: Tech
 slug: ai-atrophy
+scene: building
 summary:
   The real cost of AI isn't forgetting how to code. It's forgetting to ask what the system is for.
 description:

@@ -4,6 +4,7 @@ title:
 date: "2022-01-29"
 category: Personal
 slug: hello-world
+scene: first-voyage
 summary:
   The site is alive!
 description:

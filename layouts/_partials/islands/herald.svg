@@ -1,0 +1,12 @@
+<svg viewBox="0 0 240 190" aria-hidden="true">
+  <defs><linearGradient id="he-beam"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".75"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></linearGradient></defs>
+  <g class="foam"><ellipse cx="120" cy="160" rx="98" ry="19"/></g>
+  <g class="glow beam"><path fill="url(#he-beam)" d="M124 86l116-30v58z"/><path fill="url(#he-beam)" transform="matrix(-1 0 0 1 240 0)" d="M124 86l116-30v58z"/></g>
+  <g class="land">
+    <path fill="#5a3a63" d="M40 156l14-28 26-14 36-6 44 6 26 16 16 26c-22 13-140 13-162 0z"/><path fill="#7d5788" d="M40 156l14-28 26-14 36-6-18 24-8 32c-22 0-40-3-50-8z"/><path fill="#8dbb6a" d="M62 124l18-10 36-7 44 7 20 12c-16 8-26-2-42 4s-32-6-46 0-20 2-30-6z"/>
+    <path fill="#f3ead9" d="M103 124l4-32h26l4 32c-8 5-26 5-34 0z"/><path fill="#d9c9ae" d="M124 92h9l4 32c-4 2-8 3-13 4z"/><path fill="#c8573f" d="M105 111l1-9h28l1 9c-8 4-22 4-30 0z"/><path fill="#5b3f2c" d="M116 127c0-8 1-11 4-11s4 3 4 11z"/>
+    <path fill="#7a4a2f" d="M98 88h44v6H98z"/>
+    <g transform="translate(76 6) scale(1.38)"><g fill="#e9a23b"><path d="M25 27C19 14 12 10 6 10c0 6 1 10 4 13-1 5 1 9 5 11 0 5 5 8 11 7z"/><path d="M39 27c6-13 13-17 19-17 0 6-1 10-4 13 1 5-1 9-5 11 0 5-5 8-11 7z"/><path d="M27 52h4v8h-4zM33 52h4v8h-4z"/></g><path fill="#c97f24" d="M10 23c5 2 10 4 15 4l1 14c-6 1-11-2-11-7-4-2-6-6-5-11zM54 23c-5 2-10 4-15 4l-1 14c6 1 11-2 11-7 4-2 6-6 5-11z"/><path d="M20 22l6 3h12l6-3v16c0 9-5 15-12 15s-12-6-12-15z" fill="#fff3dc"/><path d="M30 38h4l-2 4z" fill="#e9a23b"/></g>
+  </g>
+  <g transform="translate(76 6) scale(1.38)" class="eyes"><circle cx="27" cy="33" r="3.7"/><circle cx="37" cy="33" r="3.7"/></g>
+</svg>

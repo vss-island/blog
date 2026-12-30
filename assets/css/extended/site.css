@@ -113,7 +113,7 @@ button:focus-visible {
 /* Home */
 .first-entry.home-info {
     min-height: 0;
-    margin: 56px 0 64px;
+    margin: 40px 0 48px;
 }
 
 .first-entry.home-info h1 {
@@ -163,7 +163,11 @@ button:focus-visible {
 /* Post lists */
 .post-row {
     position: relative;
-    padding: 20px 0;
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+    padding: 24px 0;
 }
 
 .post-row + .post-row {
@@ -200,6 +204,23 @@ button:focus-visible {
     font-size: 15px;
 }
 
+/* The newest post leads the home page. */
+.home-blog .post-row:first-of-type {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 32px;
+}
+
+.home-blog .post-row:first-of-type h3 {
+    font-size: 30px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+}
+
+.home-blog .post-row:first-of-type p {
+    margin-top: 12px;
+    font-size: 18px;
+}
+
 .year {
     display: grid;
     grid-template-columns: 112px minmax(0, 1fr);
@@ -207,7 +228,7 @@ button:focus-visible {
 }
 
 .year h2 {
-    padding-top: 20px;
+    padding-top: 24px;
     color: var(--secondary);
     font-size: 21px;
     font-weight: 500;
@@ -218,48 +239,7 @@ button:focus-visible {
     margin: 40px 0 32px;
 }
 
-/* Project tiles on the home page */
-.project-tiles {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px 24px;
-    margin-top: 20px;
-    list-style: none;
-}
-
-.project-tiles a {
-    display: block;
-}
-
-.project-tiles img {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
-    object-fit: cover;
-    border-radius: 16px;
-    /* Fills the transparent corners of the Synapse icon. */
-    background: #0b1020;
-}
-
-.project-tiles h3 {
-    margin-top: 12px;
-    font-size: 19px;
-}
-
-.project-tiles a:hover h3 {
-    color: var(--accent);
-}
-
-.project-tiles p {
-    margin-top: 4px;
-    color: var(--secondary);
-    font-size: 15px;
-    line-height: 1.45;
-    text-wrap: pretty;
-}
-
 /* Dark artwork needs an edge against the dark page. */
-[data-theme="dark"] .project-tiles img,
 [data-theme="dark"] .project-art img {
     box-shadow: 0 0 0 1px var(--border);
 }
@@ -374,8 +354,18 @@ button:focus-visible {
         display: block;
     }
 
-    .project-tiles {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 28px 16px;
+    .post-row {
+        grid-template-columns: 112px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+    }
+
+    .home-blog .post-row:first-of-type {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .home-blog .post-row:first-of-type h3 {
+        font-size: 26px;
     }
 }

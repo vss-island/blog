@@ -1,0 +1,11 @@
+<svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <path class="sky" d="M0 0h480v300H0z"/><circle class="sun" cx="386" cy="70" r="26"/>
+  <g class="cloud"><path d="M64 82c-8-12 8-24 20-16 6-16 32-16 36 2 14-4 24 8 16 16-10 6-62 6-72-2z"/></g>
+  <path class="water" d="M0 170h480v130H0z"/>
+  <g class="afloat"><g transform="rotate(-24 240 176)">
+    <path fill="#a77c50" d="M338 164h24v24h-24z"/><path fill="#7cc3b4" opacity=".55" d="M150 140h118c22 0 24 20 44 20h28v32h-28c-20 0-22 20-44 20H150c-14 0-20-10-20-36s6-36 20-36z"/>
+    <path fill="#fff6e3" d="M156 156h92v40h-92z"/><path fill="#e8d9b8" d="M156 156c-10 0-10 40 0 40 8 0 8-40 0-40z"/><path fill="#e0452f" d="M204 162l10 14-10 14-10-14z"/>
+    <path fill="#fff" opacity=".6" d="M152 146h104v5H152z"/><path fill="#5aa594" d="M326 156h14v40h-14z"/></g></g>
+  <path class="water" d="M96 236c30-14 56 2 88-6s60 6 96-4 60 2 104-4v78H96z"/><path class="foam" d="M116 234c30-12 48 2 78-6s56 6 88-4 50 0 72 0c-14 10-40 6-68 10s-60 0-90 6-62 4-80-6z"/>
+  <path class="ripple" d="M392 214q8-8 16 0t16 0 16 0M36 206q8-8 16 0t16 0M400 268q8-8 16 0t16 0M60 274q8-8 16 0t16 0 16 0"/>
+</svg>
