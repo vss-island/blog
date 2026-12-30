@@ -1,0 +1,353 @@
+/* Home page sea chart: day in the light theme, night in the dark one. */
+.sea {
+    --sea: #c3e6ec;
+    --foam: #edf9fa;
+    --wave: #8fc7d2;
+    --route: #48899a;
+    --window: #31556b;
+    --eyes: #2a1430;
+    --lit: 0;
+    --width: min(1040px, 100vw - 64px);
+    position: relative;
+    width: var(--width);
+    margin: 20px 0 0 calc(50% - var(--width) / 2);
+    --side: 88px;
+    --gap-x: 80px;
+    padding: 40px var(--side) 48px;
+    background: var(--sea);
+    border-radius: 24px;
+    overflow: hidden;
+}
+
+[data-theme="dark"] .sea {
+    --sea: #17344a;
+    --foam: #34607a;
+    --wave: #2f5a74;
+    --route: #7fa9c2;
+    --window: #ffd873;
+    --eyes: #ffd873;
+    --lit: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+    [data-theme="auto"] .sea {
+        --sea: #17344a;
+        --foam: #34607a;
+        --wave: #2f5a74;
+        --route: #7fa9c2;
+        --window: #ffd873;
+        --eyes: #ffd873;
+        --lit: 1;
+    }
+}
+
+.sea-route {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke-linecap: round;
+}
+
+.sea-route path {
+    stroke: var(--route);
+    stroke-width: 3;
+    stroke-dasharray: 1 10;
+}
+
+.ship {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 52px;
+    margin: -42px 0 0 -26px;
+    visibility: hidden;
+}
+
+.ship.ready {
+    visibility: visible;
+}
+
+.ship.west {
+    transform: scaleX(-1);
+}
+
+.ship svg {
+    display: block;
+    animation: bob 4s ease-in-out infinite;
+}
+
+.islands {
+    --column: (var(--width) - 2 * var(--side) - 2 * var(--gap-x)) / 3;
+    --waterline: calc(var(--column) * 0.63);
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: dense;
+    gap: 40px var(--gap-x);
+    list-style: none;
+}
+
+.island {
+    position: relative;
+}
+
+/* The route snakes: left to right, then right to left. */
+.island:nth-child(6n + 4) {
+    grid-column: 3;
+}
+
+.island:nth-child(6n + 5) {
+    grid-column: 2;
+}
+
+.island:nth-child(6n) {
+    grid-column: 1;
+}
+
+.island:nth-child(3n + 2) {
+    top: 20px;
+}
+
+.way {
+    position: absolute;
+    top: var(--waterline);
+    left: -36px;
+    --dock: 1;
+}
+
+.way + .way {
+    left: calc(100% + 8px);
+    --dock: 0;
+}
+
+.island:nth-child(6n + 4) .way:first-child,
+.island:nth-child(6n + 5) .way:first-child,
+.island:nth-child(6n) .way:first-child {
+    left: calc(100% + 36px);
+}
+
+.island:nth-child(6n + 4) .way + .way,
+.island:nth-child(6n + 5) .way + .way,
+.island:nth-child(6n) .way + .way {
+    left: -8px;
+}
+
+.island a {
+    display: block;
+}
+
+.island a:focus-visible {
+    border-radius: 16px;
+}
+
+.island-art svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+}
+
+.island-art .waves + svg {
+    position: relative;
+}
+
+.island-art {
+    position: relative;
+}
+
+.island-art .waves {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    stroke: var(--wave);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.island:nth-child(even) .waves {
+    transform: scaleX(-1);
+}
+
+.island-text {
+    text-align: center;
+}
+
+.island h3 {
+    font-size: 21px;
+}
+
+.island p {
+    margin-top: 4px;
+    color: var(--content);
+    font-size: 15px;
+    line-height: 1.45;
+    text-wrap: balance;
+}
+
+.island a:hover h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+}
+
+/* Island drawings */
+.island .foam {
+    fill: var(--foam);
+}
+
+.island .foam ellipse {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.6s ease-out;
+}
+
+.island a:hover .foam ellipse,
+.island a:focus-visible .foam ellipse {
+    transform: scale(1.08);
+}
+
+.island .window {
+    fill: var(--window);
+    transition: fill 0.4s;
+}
+
+.island .eyes {
+    fill: var(--eyes);
+}
+
+.island .glow {
+    opacity: var(--lit);
+    transition: opacity 0.4s;
+}
+
+[data-theme="dark"] .island .land {
+    filter: brightness(0.78);
+}
+
+/* Lights come on when you visit, even by day. */
+.island a:hover,
+.island a:focus-visible {
+    --window: #ffd873;
+}
+
+.island .signal {
+    stroke-dasharray: 6 200;
+    stroke-dashoffset: 6;
+}
+
+.island a:hover .signal,
+.island a:focus-visible .signal {
+    animation: signal 1.4s linear infinite;
+}
+
+.island .beam {
+    transform-origin: 120px 86px;
+    animation: sweep 9s ease-in-out infinite;
+}
+
+@keyframes bob {
+    50% {
+        transform: translateY(-3px) rotate(-3deg);
+    }
+}
+
+@keyframes signal {
+    to {
+        stroke-dashoffset: -90;
+    }
+}
+
+@keyframes sweep {
+    50% {
+        transform: scaleX(0.15);
+    }
+}
+
+@media (max-width: 959px) and (min-width: 760px) {
+    .sea {
+        --side: 64px;
+        --gap-x: 64px;
+    }
+}
+
+/* Phones: one winding column, edge to edge. */
+@media (max-width: 759px) {
+    .sea {
+        --width: 100vw;
+        padding: 32px 20px 72px;
+        border-radius: 0;
+    }
+
+    .islands {
+        display: block;
+        max-width: 480px;
+        margin: 0 auto;
+    }
+
+    .island:nth-child(n) {
+        top: 0;
+    }
+
+    .island + .island {
+        margin-top: 64px;
+    }
+
+    .island a {
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr);
+        gap: 16px;
+        align-items: center;
+    }
+
+    .island-art .waves {
+        display: none;
+    }
+
+    .island-text {
+        text-align: start;
+    }
+
+    .island p {
+        text-wrap: pretty;
+    }
+
+    .island:nth-child(even) a {
+        grid-template-columns: minmax(0, 1fr) 150px;
+    }
+
+    .island:nth-child(even) .island-art {
+        order: 1;
+    }
+
+    .island:nth-child(n) .way:nth-child(n) {
+        top: -32px;
+        left: 75px;
+        --dock: 0;
+    }
+
+    .island:nth-child(n) .way + .way {
+        top: calc(100% + 32px);
+        --dock: 1;
+    }
+
+    .island:nth-child(even) .way:nth-child(n) {
+        left: calc(100% - 75px);
+    }
+
+    .island:first-child .way:first-child {
+        top: 60px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ship svg,
+    .island .beam,
+    .island a .signal {
+        animation: none !important;
+    }
+
+    .island .foam ellipse {
+        transition: none;
+    }
+}
