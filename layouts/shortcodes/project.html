@@ -1,0 +1,10 @@
+{{- $name := .Get "name" -}}
+{{- $site := .Get "site" | relURL -}}
+<section class="project">
+<a class="project-art" href="{{ $site }}" tabindex="-1" aria-hidden="true"><img src="{{ .Get "image" | relURL }}" alt="" width="400" height="400"></a>
+<div class="project-body">
+<h2 id="{{ $name | anchorize }}"><a href="{{ $site }}">{{ $name }}</a></h2>
+<p>{{ .Inner | strings.TrimSpace | .Page.RenderString }}</p>
+<p class="project-links"><a href="{{ $site }}" aria-label="{{ $name }} project site">Project site</a><a href="{{ .Get "repo" }}" aria-label="{{ $name }} on GitHub">GitHub</a></p>
+</div>
+</section>

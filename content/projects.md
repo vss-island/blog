@@ -6,28 +6,16 @@ disableShare: true
 summary: A few projects I'm building.
 ---
 
-Here are a few projects I'm working on. Open the project site to learn more, or visit the repository to browse the code.
+Here are a few projects I'm working on.
 
-{{< project-logo src="/images/projects/synapse.svg" alt="Synapse project icon" >}}
-
-## [Synapse](/synapse/)
-
+{{< project name="Synapse" site="/synapse/" repo="https://github.com/vss-island/synapse" image="/images/projects/synapse.svg" >}}
 A live plan, code, and mental model mindmap for coding agents.
+{{< /project >}}
 
-[Project site](/synapse/) · [GitHub repository](https://github.com/vss-island/synapse)
-
-{{< project-logo src="/images/projects/ohara-tree.webp" alt="Ohara and the Tree of Knowledge" >}}
-
-## [Ohara](/ohara/)
-
+{{< project name="Ohara" site="/ohara/" repo="https://github.com/vss-island/ohara" image="/images/projects/ohara-tree.webp" >}}
 A context index built on git history.
+{{< /project >}}
 
-[Project site](/ohara/) · [GitHub repository](https://github.com/vss-island/ohara)
-
-{{< project-logo src="/images/projects/punk-records.webp" alt="Punk Records, a glass apple-shaped brain above an island" >}}
-
-## [Punk Records](/punk-records/)
-
+{{< project name="Punk Records" site="/punk-records/" repo="https://github.com/vss-island/punk-records" image="/images/projects/punk-records.webp" >}}
 A shared, searchable knowledge store for agent sessions.
-
-[Project site](/punk-records/) · [GitHub repository](https://github.com/vss-island/punk-records)
+{{< /project >}}
