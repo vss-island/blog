@@ -14,14 +14,14 @@ For anything bigger than a small fix, open an issue before you start, so we can 
 
 ## Making a change
 
-The site is built by a small program written in [Blood](https://blood-lang.org/). The
-[builder's README](../blood/README.md) explains how to write a post, add a project and run the site on your own computer.
+The site is built with [Bloodpress](https://vsslog.dev/bloodpress/), and its theme is written in
+[Blood](https://blood-lang.org/). The [theme's README](../blood/README.md) explains how to write a post, add a project and run the site on your own computer.
 
 1. Fork the repository and make your change on a new branch.
 2. Leave `blood/site/` alone. GitHub builds it.
 3. Run the tests that fit your change:
-   - The builder: `blood check && blood test`, in `blood/`.
-   - The map or the sea: `blood/build.sh`, then `npm ci && npm test`, in the main folder. Then undo the changes to
+   - The theme: `blood/bloodpress.sh test`.
+   - The map or the sea: `blood/bloodpress.sh build`, then `npm ci && npm test`, in the main folder. Then undo the changes to
      `blood/site/` with `git restore blood/site && git clean -fd blood/site`.
 4. Open a pull request. If the change is visible on the site, add screenshots.
 

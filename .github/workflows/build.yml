@@ -27,10 +27,14 @@ jobs:
           mkdir "$HOME/blood"
           tar -xzf /tmp/blood.tar.gz -C "$HOME/blood"
           echo "$HOME/blood" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vsslog
+          key: bloodpress-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('blood/bloodpress.sh') }}
       - name: Test
-        run: cd blood && blood check && blood test
+        run: blood/bloodpress.sh test
       - name: Build
-        run: blood/build.sh
+        run: blood/bloodpress.sh build
       - name: Test in a browser
         run: npm ci && npm test
       # Cloudflare publishes this commit. It doesn't start this workflow again.
