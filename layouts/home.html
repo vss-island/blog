@@ -1,12 +1,7 @@
 {{- define "main" }}
-{{- partial "home_info.html" . }}
+{{ partial "island_map.html" . }}
 
-<section class="home-section">
-  <h2><a href="{{ "projects/" | relURL }}">Projects</a></h2>
-  {{ partial "island_map.html" . }}
-</section>
-
-<section class="home-section home-blog">
+<section class="home-blog">
   <h2><a href="{{ "blog/" | relURL }}">Blog</a></h2>
   {{- range first 5 (where site.RegularPages "Type" "in" site.Params.mainSections) }}
   {{ partial "post_row.html" . }}

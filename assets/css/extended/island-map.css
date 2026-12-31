@@ -1,40 +1,63 @@
-/* Home page sea chart: day in the light theme, night in the dark one. */
-.sea {
-    --sea: #c3e6ec;
-    --foam: #edf9fa;
-    --wave: #8fc7d2;
-    --route: #48899a;
+/* The sea of light behind every page, and the islands that hover over it. A bright lab by day, holograms by night. */
+body {
+    overflow-x: clip;
+}
+
+:root {
+    --top: #f4f8fa;
+    --water: #d3ebf2;
+    --light: #1f8aa3;
+    --ring: #3aa3bb;
+    --beam: #7fd4e6;
     --window: #31556b;
     --eyes: #2a1430;
     --lit: 0;
-    --width: min(1040px, 100vw - 64px);
-    position: relative;
-    width: var(--width);
-    margin: 20px 0 0 calc(50% - var(--width) / 2);
-    --side: 88px;
-    --gap-x: 80px;
-    padding: 40px var(--side) 48px;
-    background: var(--sea);
-    border-radius: 24px;
-    overflow: hidden;
 }
 
-[data-theme="dark"] .sea {
-    --sea: #17344a;
-    --foam: #34607a;
-    --wave: #2f5a74;
-    --route: #7fa9c2;
+.sea {
+    --width: min(1040px, 100vw - 2 * var(--gap));
+    --side: 72px;
+    --gap-x: 88px;
+    position: relative;
+    margin: calc(-1 * (var(--header-height) + var(--gap))) calc(50% - 50vw) 0;
+    padding: calc(var(--header-height) + 72px) calc(50vw - var(--width) / 2) 120px;
+}
+
+/* The colour of the water sits below the moving dots, which sit below the page. */
+.sea::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: linear-gradient(var(--top), var(--water) 45%, var(--water) 70%, var(--theme));
+}
+
+.sea-water {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
+:root[data-theme="dark"] {
+    --top: #070f16;
+    --water: #0b2431;
+    --light: #7fe3ea;
+    --ring: #7fe3ea;
+    --beam: #58d3e0;
     --window: #ffd873;
     --eyes: #ffd873;
     --lit: 1;
 }
 
 @media (prefers-color-scheme: dark) {
-    [data-theme="auto"] .sea {
-        --sea: #17344a;
-        --foam: #34607a;
-        --wave: #2f5a74;
-        --route: #7fa9c2;
+    :root[data-theme="auto"] {
+        --top: #070f16;
+        --water: #0b2431;
+        --light: #7fe3ea;
+        --ring: #7fe3ea;
+        --beam: #58d3e0;
         --window: #ffd873;
         --eyes: #ffd873;
         --lit: 1;
@@ -46,22 +69,42 @@
     inset: 0;
     width: 100%;
     height: 100%;
+}
+
+.sea-route {
     fill: none;
+    stroke: var(--ring);
+    stroke-width: 1.5;
     stroke-linecap: round;
 }
 
-.sea-route path {
-    stroke: var(--route);
+.sea-route path:first-child {
+    opacity: 0.55;
+}
+
+/* A signal running along the route. */
+.sea-route .pulse {
+    stroke: var(--signal);
     stroke-width: 3;
-    stroke-dasharray: 1 10;
+    stroke-dasharray: 26 620;
+    animation: pulse 9s linear infinite;
+}
+
+.sea-greeting,
+.sea-title {
+    position: relative;
+}
+
+.sea-title {
+    margin: 72px 0 32px;
 }
 
 .ship {
     position: absolute;
     top: 0;
     left: 0;
-    width: 52px;
-    margin: -42px 0 0 -26px;
+    width: 118px;
+    margin: -96px 0 0 -59px;
     visibility: hidden;
 }
 
@@ -75,17 +118,43 @@
 
 .ship svg {
     display: block;
-    animation: bob 4s ease-in-out infinite;
+    animation: hover 3.5s ease-in-out infinite;
+}
+
+/* Keeps the name on the sail readable when the ship turns round. */
+.crew-name {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.ship.west .crew-name {
+    transform: scaleX(-1);
+}
+
+.thrust {
+    fill: #ff4d33;
+    opacity: 0.55;
+}
+
+/* Lantern light, brighter at night. */
+.lamp {
+    fill: #ffb13d;
+    opacity: calc(0.12 + 0.2 * var(--lit));
+}
+
+.ports {
+    fill: #ffb13d;
 }
 
 .islands {
     --column: (var(--width) - 2 * var(--side) - 2 * var(--gap-x)) / 3;
-    --waterline: calc(var(--column) * 0.63);
+    --waterline: calc(var(--column) * 0.8);
     position: relative;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-flow: dense;
-    gap: 40px var(--gap-x);
+    gap: 56px var(--gap-x);
+    padding: 0 var(--side);
     list-style: none;
 }
 
@@ -113,7 +182,7 @@
 .way {
     position: absolute;
     top: var(--waterline);
-    left: -36px;
+    left: -48px;
     --dock: 1;
 }
 
@@ -125,7 +194,7 @@
 .island:nth-child(6n + 4) .way:first-child,
 .island:nth-child(6n + 5) .way:first-child,
 .island:nth-child(6n) .way:first-child {
-    left: calc(100% + 36px);
+    left: calc(100% + 46px);
 }
 
 .island:nth-child(6n + 4) .way + .way,
@@ -142,113 +211,163 @@
     border-radius: 16px;
 }
 
-.island-art svg {
+.island-art .pad,
+.float > svg {
     display: block;
     width: 100%;
     overflow: visible;
-}
-
-.island-art .waves + svg {
-    position: relative;
 }
 
 .island-art {
     position: relative;
 }
 
-.island-art .waves {
+/* The ring of light that holds each island up. */
+.pad {
     position: absolute;
     inset: 0;
     fill: none;
-    stroke: var(--wave);
-    stroke-width: 2;
-    stroke-linecap: round;
+    stroke: var(--ring);
+    stroke-width: 1.2;
 }
 
-.island:nth-child(even) .waves {
-    transform: scaleX(-1);
+.pad .lift {
+    fill: color-mix(in srgb, var(--beam) 22%, transparent);
+    stroke: none;
+}
+
+.pad .ticks {
+    stroke-width: 4;
+    stroke-dasharray: 2 9;
+    opacity: 0.7;
+    animation: ticks 6s linear infinite;
+}
+
+.pad .core {
+    fill: color-mix(in srgb, var(--beam) 45%, transparent);
+    stroke: none;
+}
+
+.float {
+    position: relative;
+    animation: hover 6s ease-in-out infinite;
+}
+
+.island:nth-child(even) .float {
+    animation-delay: -2s;
+}
+
+.island:nth-child(3n) .float {
+    animation-delay: -4s;
+}
+
+.float > svg {
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.island a:hover .float > svg,
+.island a:focus-visible .float > svg,
+.project:hover .float > svg {
+    transform: translateY(-10px);
+}
+
+.island a:hover .pad,
+.island a:focus-visible .pad,
+.project:hover .pad {
+    --ring: var(--signal);
 }
 
 .island-text {
+    margin-top: 28px;
     text-align: center;
 }
 
 .island h3 {
-    font-size: 21px;
+    font-size: 18px;
 }
 
 .island p {
-    margin-top: 4px;
+    margin-top: 8px;
     color: var(--content);
     font-size: 15px;
     line-height: 1.45;
     text-wrap: balance;
 }
 
-.island a:hover h3 {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.2em;
-}
-
 /* Island drawings */
-.island .foam {
-    fill: var(--foam);
+.island-art .foam {
+    fill: color-mix(in srgb, var(--beam) 35%, transparent);
+    stroke: var(--ring);
+    stroke-width: 1.2;
 }
 
-.island .foam ellipse {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition: transform 0.6s ease-out;
-}
-
-.island a:hover .foam ellipse,
-.island a:focus-visible .foam ellipse {
-    transform: scale(1.08);
-}
-
-.island .window {
+.island-art .window {
     fill: var(--window);
     transition: fill 0.4s;
 }
 
-.island .eyes {
+.island-art .eyes {
     fill: var(--eyes);
 }
 
-.island .glow {
+.island-art .glow {
     opacity: var(--lit);
     transition: opacity 0.4s;
 }
 
-[data-theme="dark"] .island .land {
-    filter: brightness(0.78);
+[data-theme="dark"] .island-art .land {
+    filter: brightness(0.88);
+}
+
+.island-art .glass {
+    fill: color-mix(in srgb, var(--beam) 40%, transparent);
+    stroke: #f7fbfc;
+    stroke-width: 1.5;
+}
+
+.island-art .light {
+    fill: var(--beam);
+    opacity: 0.35;
 }
 
 /* Lights come on when you visit, even by day. */
 .island a:hover,
-.island a:focus-visible {
+.island a:focus-visible,
+.project:hover {
     --window: #ffd873;
 }
 
-.island .signal {
+.island-art .signal {
     stroke-dasharray: 6 200;
     stroke-dashoffset: 6;
 }
 
 .island a:hover .signal,
-.island a:focus-visible .signal {
+.island a:focus-visible .signal,
+.project:hover .signal {
     animation: signal 1.4s linear infinite;
 }
 
-.island .beam {
+.island-art .beam {
     transform-origin: 120px 86px;
     animation: sweep 9s ease-in-out infinite;
 }
 
-@keyframes bob {
+@keyframes hover {
     50% {
-        transform: translateY(-3px) rotate(-3deg);
+        transform: translateY(-5px);
+    }
+}
+
+@keyframes pulse {
+    to {
+        stroke-dashoffset: -646;
+    }
+}
+
+@keyframes ticks {
+    to {
+        stroke-dashoffset: -110;
     }
 }
 
@@ -264,26 +383,36 @@
     }
 }
 
+@media (max-width: 1119px) {
+    .ship {
+        width: 88px;
+        margin: -72px 0 0 -44px;
+    }
+}
+
 @media (max-width: 959px) and (min-width: 760px) {
     .sea {
-        --side: 64px;
+        --side: 72px;
         --gap-x: 64px;
     }
 }
 
-/* Phones: one winding column, edge to edge. */
+/* Phones: one winding column. */
 @media (max-width: 759px) {
     .sea {
-        width: auto;
         margin-inline: calc(-1 * var(--gap));
-        padding: 32px 20px 72px;
-        border-radius: 0;
+        padding: calc(var(--header-height) + 40px) var(--gap) 110px;
+    }
+
+    .sea-title {
+        margin: 48px 0 24px;
     }
 
     .islands {
         display: block;
         max-width: 480px;
         margin: 0 auto;
+        padding: 0;
     }
 
     .island:nth-child(n) {
@@ -291,7 +420,7 @@
     }
 
     .island + .island {
-        margin-top: 64px;
+        margin-top: 120px;
     }
 
     .island a {
@@ -301,11 +430,8 @@
         align-items: center;
     }
 
-    .island-art .waves {
-        display: none;
-    }
-
     .island-text {
+        margin-top: 0;
         text-align: start;
     }
 
@@ -322,13 +448,13 @@
     }
 
     .island:nth-child(n) .way:nth-child(n) {
-        top: -32px;
+        top: -36px;
         left: 75px;
         --dock: 0;
     }
 
     .island:nth-child(n) .way + .way {
-        top: calc(100% + 32px);
+        top: calc(100% + 88px);
         --dock: 1;
     }
 
@@ -337,18 +463,24 @@
     }
 
     .island:first-child .way:first-child {
-        top: 60px;
+        top: calc(100% + 24px);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .ship svg,
-    .island .beam,
-    .island a .signal {
+    .float,
+    .pad .ticks,
+    .island-art .beam,
+    .island-art .signal {
         animation: none !important;
     }
 
-    .island .foam ellipse {
+    .float > svg {
         transition: none;
+    }
+
+    .sea-route .pulse {
+        display: none;
     }
 }

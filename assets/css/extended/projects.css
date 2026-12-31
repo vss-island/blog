@@ -1,14 +1,20 @@
-/* Projects page: artwork beside each project's name, summary and links. */
-.project {
+/* Projects page: an island beside each project's name, summary and links. */
+.projects {
     display: grid;
-    grid-template-columns: 160px minmax(0, 1fr);
-    gap: 32px;
-    align-items: center;
-    padding: 24px 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 64px 48px;
+    margin: 40px 0 88px;
 }
 
-.project + .project {
-    border-top: 1px solid var(--border);
+.project {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+}
+
+.project:nth-child(even) .float {
+    animation-delay: -3s;
 }
 
 .md-content .project a {
@@ -16,21 +22,9 @@
     text-decoration: none;
 }
 
-.md-content .project-art img {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
-    margin: 0;
-    object-fit: cover;
-    border-radius: 16px;
-    /* Fills the transparent corners of the Synapse icon. */
-    background: #0b1020;
-}
-
 .md-content .project h3 {
     margin: 0 0 8px;
-    font-size: 24px;
+    font-size: 20px;
     line-height: 1.2;
 }
 
@@ -70,19 +64,20 @@
     text-decoration-color: currentColor;
 }
 
+@media (max-width: 959px) {
+    .projects {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 48px;
+    }
+}
+
 @media (max-width: 600px) {
     .project {
-        grid-template-columns: 88px minmax(0, 1fr);
-        gap: 16px;
-        align-items: start;
-        padding: 20px 0;
-    }
-
-    .md-content .project-art img {
-        border-radius: 12px;
+        grid-template-columns: 120px minmax(0, 1fr);
+        gap: 20px;
     }
 
     .md-content .project h3 {
-        font-size: 20px;
+        font-size: 18px;
     }
 }

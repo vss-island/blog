@@ -1,4 +1,11 @@
-/* Site-wide look, on top of PaperMod. Colours come from the Poneglyph artwork. */
+/* Site-wide look, on top of PaperMod. */
+@font-face {
+    font-family: "Unbounded";
+    src: url("/fonts/unbounded-latin-wght-normal.woff2") format("woff2");
+    font-weight: 200 900;
+    font-display: swap;
+}
+
 @font-face {
     font-family: "Schibsted Grotesk";
     src: url("/fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
@@ -16,42 +23,47 @@
 }
 
 :root {
-    --nav-width: var(--main-width);
-    --primary: #14222e;
-    --content: #26343f;
-    --secondary: #586876;
-    --tertiary: #c3ced6;
-    --border: #e2e8ec;
-    --code-bg: #f0f4f6;
-    --accent: #1f6394;
+    --nav-width: 1040px;
+    --theme: #f4f8fa;
+    --primary: #0d1b26;
+    --content: #243440;
+    --secondary: #50636f;
+    --tertiary: #b9cbd4;
+    --border: #d5e2e8;
+    --code-bg: #e6eff3;
+    --accent: #0c6a82;
+    --signal: #e8432a;
+    --display: "Unbounded", "Schibsted Grotesk", sans-serif;
 }
 
 :root[data-theme="dark"] {
-    --theme: #111b24;
-    --entry: #1a2732;
-    --primary: #e6edf2;
-    --content: #c8d3dc;
-    --secondary: #94a5b3;
-    --tertiary: #3b4e5d;
-    --border: #263643;
-    --code-bg: #1f2e3a;
-    --code-block-bg: #1a2732;
-    --accent: #8dbbe2;
+    --theme: #070f16;
+    --entry: #0e1d27;
+    --primary: #eaf5f8;
+    --content: #c3d3db;
+    --secondary: #8fa6b2;
+    --tertiary: #2f4a59;
+    --border: #1b303d;
+    --code-bg: #12242f;
+    --code-block-bg: #0e1d27;
+    --accent: #7fe3ea;
+    --signal: #ff5a40;
 }
 
 /* "auto" only remains when JavaScript is off. */
 @media (prefers-color-scheme: dark) {
     :root[data-theme="auto"] {
-        --theme: #111b24;
-        --entry: #1a2732;
-        --primary: #e6edf2;
-        --content: #c8d3dc;
-        --secondary: #94a5b3;
-        --tertiary: #3b4e5d;
-        --border: #263643;
-        --code-bg: #1f2e3a;
-        --code-block-bg: #1a2732;
-        --accent: #8dbbe2;
+        --theme: #070f16;
+        --entry: #0e1d27;
+        --primary: #eaf5f8;
+        --content: #c3d3db;
+        --secondary: #8fa6b2;
+        --tertiary: #2f4a59;
+        --border: #1b303d;
+        --code-bg: #12242f;
+        --code-block-bg: #0e1d27;
+        --accent: #7fe3ea;
+        --signal: #ff5a40;
     }
 }
 
@@ -70,8 +82,17 @@ h3 {
     text-wrap: balance;
 }
 
+h1,
+h2,
+h3,
+.logo a {
+    font-family: var(--display);
+    font-weight: 500;
+}
+
 h1 {
-    letter-spacing: -0.02em;
+    font-weight: 400;
+    letter-spacing: -0.03em;
 }
 
 a:focus-visible,
@@ -82,8 +103,13 @@ button:focus-visible {
 }
 
 /* Header */
+.header {
+    position: relative;
+    z-index: 1;
+}
+
 .logo a {
-    font-size: 20px;
+    font-size: 17px;
 }
 
 .menu a {
@@ -96,7 +122,41 @@ button:focus-visible {
 }
 
 .menu .active {
-    text-decoration-color: var(--accent);
+    text-decoration-color: var(--signal);
+}
+
+/* Every page shares the header's width; text keeps a readable line. */
+.main {
+    max-width: calc(var(--nav-width) + 2 * var(--gap));
+}
+
+.md-content > :not(.projects),
+.post-footer,
+details.toc {
+    max-width: var(--main-width);
+    margin-inline: 0;
+}
+
+/* Page tops */
+.page-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 64px;
+    align-items: center;
+    margin-bottom: 8px;
+    padding-top: calc(var(--header-height) + 40px);
+    padding-bottom: 88px;
+}
+
+.page-top h1 {
+    font-size: clamp(32px, 4.6vw, 56px);
+    font-weight: 300;
+    line-height: 1.15;
+}
+
+.page-top .island-art {
+    width: 280px;
+    justify-self: center;
 }
 
 /* Links in text */
@@ -113,16 +173,18 @@ button:focus-visible {
 /* Home */
 .first-entry.home-info {
     min-height: 0;
-    margin: 40px 0 48px;
+    margin: 0;
 }
 
 .first-entry.home-info h1 {
-    font-size: 48px;
+    font-size: clamp(38px, 6.4vw, 76px);
+    font-weight: 300;
     line-height: 1.1;
 }
 
 .home-info .entry-content {
-    font-size: 20px;
+    margin: 12px 0 8px;
+    font-size: 21px;
 }
 
 .home-info .social-icons {
@@ -146,17 +208,19 @@ button:focus-visible {
     height: 22px;
 }
 
-.home-section {
-    margin-bottom: 64px;
+.home-blog {
+    margin: 24px 0 64px;
 }
 
-.home-section > h2 {
-    margin-bottom: 8px;
-    font-size: 28px;
-    letter-spacing: -0.01em;
+.sea-title,
+.home-blog > h2 {
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
 }
 
-.home-section > h2 a:hover {
+.sea-title a:hover,
+.home-blog > h2 a:hover {
     color: var(--accent);
 }
 
@@ -175,7 +239,7 @@ button:focus-visible {
 }
 
 .post-row h3 {
-    font-size: 21px;
+    font-size: 19px;
     line-height: 1.3;
 }
 
@@ -206,14 +270,15 @@ button:focus-visible {
 
 /* The newest post leads the home page. */
 .home-blog .post-row:first-of-type {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: 32px;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 48px;
 }
 
 .home-blog .post-row:first-of-type h3 {
-    font-size: 30px;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
+    font-size: 32px;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
 }
 
 .home-blog .post-row:first-of-type p {
@@ -227,33 +292,28 @@ button:focus-visible {
     border-top: 1px solid var(--border);
 }
 
+.year .post-row {
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 40px;
+    padding: 32px 0;
+}
+
+.year h3 {
+    font-size: 24px;
+    font-weight: 400;
+}
+
 .year h2 {
-    padding-top: 24px;
+    padding-top: 32px;
     color: var(--secondary);
     font-size: 21px;
     font-weight: 500;
     line-height: 1.3;
 }
 
-.page-header {
-    margin: 40px 0 32px;
-}
-
-/* Dark artwork needs an edge against the dark page. */
-[data-theme="dark"] .project-art img {
-    box-shadow: 0 0 0 1px var(--border);
-}
-
 /* Posts and pages */
-.post-header {
-    margin-top: 40px;
-}
-
-.post-title {
-    line-height: 1.15;
-}
-
 .post-description {
+    margin-top: 16px;
     color: var(--secondary);
     font-size: 20px;
     line-height: 1.45;
@@ -265,7 +325,7 @@ button:focus-visible {
 }
 
 .md-content h2 {
-    font-size: 28px;
+    font-size: 25px;
 }
 
 .md-content figcaption {
@@ -280,10 +340,6 @@ button:focus-visible {
 
 .post-footer {
     margin-top: 48px;
-}
-
-.post-tags:empty {
-    display: none;
 }
 
 .paginav,
@@ -336,28 +392,33 @@ button:focus-visible {
     }
 }
 
-@media (max-width: 600px) {
-    .first-entry.home-info {
-        margin: 32px 0 48px;
+@media (max-width: 759px) {
+    .page-top {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+        padding-top: calc(var(--header-height) + 24px);
+        padding-bottom: 64px;
     }
 
-    .first-entry.home-info h1 {
-        font-size: 40px;
-    }
-
-    .page-header h1,
-    .post-title {
-        font-size: 34px;
+    .page-top .island-art {
+        width: 200px;
     }
 
     .year {
         display: block;
     }
 
+    .year .post-row,
     .post-row {
         grid-template-columns: 112px minmax(0, 1fr);
         gap: 16px;
         align-items: start;
+        padding: 24px 0;
+    }
+
+    .year h3 {
+        font-size: 19px;
+        font-weight: 500;
     }
 
     .home-blog .post-row:first-of-type {
@@ -366,6 +427,6 @@ button:focus-visible {
     }
 
     .home-blog .post-row:first-of-type h3 {
-        font-size: 26px;
+        font-size: 24px;
     }
 }

@@ -1,40 +1,34 @@
 # Used by the projects page and the home page.
-# `island` names the drawing in layouts/_partials/islands/ for the home page map;
+# `island` names the drawing in layouts/_partials/islands/ for both pages;
 # without it, the project gets a plain island.
 # `site` is optional: without it, the project's name links to its repository.
 agents:
   - name: Synapse
     island: synapse
     summary: A live plan, code, and mental model mindmap for coding agents.
-    image: /images/projects/synapse.svg
     site: /synapse/
     repo: https://github.com/vss-island/synapse
   - name: Ohara
     island: ohara
     summary: A context index built on git history.
-    image: /images/projects/ohara-tree.webp
     site: /ohara/
     repo: https://github.com/vss-island/ohara
   - name: Punk Records
     island: punk-records
     summary: A shared, searchable knowledge store for agent sessions.
-    image: /images/projects/punk-records.webp
     site: /punk-records/
     repo: https://github.com/vss-island/punk-records
   - name: Herald
     island: herald
     summary: Runs many Claude Code sessions in one terminal and brings up the one that needs you.
-    image: /images/projects/herald.svg
     repo: https://github.com/vss-island/herald
 databases:
   - name: Poneglyph
     island: poneglyph
     summary: A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.
-    image: /images/projects/poneglyph.svg
     site: https://vss-island.github.io/poneglyph/
     repo: https://github.com/vss-island/poneglyph
   - name: Tortoise
     island: tortoise
     summary: A key-value and vector store for Redis clients, with cheap branches.
-    image: /images/projects/tortoise.svg
     repo: https://github.com/vss-island/tortoise-datastore

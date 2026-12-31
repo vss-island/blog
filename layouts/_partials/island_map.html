@@ -1,24 +1,21 @@
-{{- /* Sea chart of every project in data/projects.yaml. assets/js/island-map.js draws the route and sails the ship. */ -}}
+{{- /* The top of the home page: the greeting, then every project in data/projects.yaml as an island hovering over a
+       sea of light. assets/js/sea.js, on every page, moves the water; assets/js/island-map.js draws the route and flies the ship. */ -}}
 <div class="sea">
-  <svg class="sea-route" aria-hidden="true"><path/></svg>
+  <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
   <div class="ship" aria-hidden="true">
-    <svg viewBox="0 0 64 60">
-      <path fill="#6b4630" d="M4 42h56c-3 9-8 14-14 14H18C11 56 6 51 4 42z"/><path fill="#8f6244" d="M4 42h56l-1 4H5z"/>
-      <path stroke="#4a2f20" stroke-width="2.500" d="M32 42V5M46 42V18"/>
-      <path fill="#fff6e3" d="M16 12c8 3 20 3 28 0 3 8 3 16 0 24-8-3-20-3-28 0 3-8 3-16 0-24z"/><path fill="#e0452f" d="M31 16l5 7-5 7-5-7z"/>
-      <path fill="#efe0c4" d="M47 20c5 4 9 10 11 17H47z"/><path fill="#e0452f" d="M32 4l-10 3 10 3z"/>
-    </svg>
+    <svg viewBox="0 0 252 216">{{ partial "ship.svg" . }}</svg>
   </div>
+  <div class="sea-greeting">
+    {{ partial "home_info.html" . }}
+  </div>
+  <h2 class="sea-title"><a href="{{ "projects/" | relURL }}">Projects</a></h2>
   <ul class="islands">
     {{- range slice "agents" "databases" }}
     {{- range index site.Data.projects . }}
     <li class="island">
       <i class="way"></i><i class="way"></i>
       <a href="{{ with .site }}{{ . | relURL }}{{ else }}{{ .repo }}{{ end }}">
-        <div class="island-art">
-          <svg class="waves" viewBox="0 0 240 190" aria-hidden="true"><path d="M-24 38q6-6 12 0t12 0 12 0M196 12q6-6 12 0t12 0M-52 86q6-6 12 0t12 0M238 74q6-6 12 0t12 0 12 0M60 8q6-6 12 0t12 0"/></svg>
-          {{ partial (printf "islands/%s.svg" (.island | default "plain")) . }}
-        </div>
+        {{ partial "hover_art.html" .island }}
         <div class="island-text">
           <h3>{{ .name }}</h3>
           <p>{{ .summary }}</p>
