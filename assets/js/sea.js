@@ -24,7 +24,6 @@
     let clock = 4000; // Only runs while the sea does, so it never jumps after a pause.
     let last = 0;
     let frame = 0;
-    let lastRipple = { x: 0, y: 0 };
 
     // Dots near words are dimmed so the text stays easy to read.
     function quiet(x, y, words) {
@@ -128,16 +127,22 @@
         if (moving()) frame = requestAnimationFrame(tick);
     }
 
-    function ripple(x, y) {
-        if (still.matches || Math.hypot(x - lastRipple.x, y - lastRipple.y) < 70) return;
-        lastRipple = { x, y };
-        ripples.push({ x, y, start: clock });
-        if (ripples.length > 10) ripples.shift();
-        run();
+    // The pointer and the ship each leave their own trail, so neither crowds out the other.
+    function trail() {
+        let from = { x: 0, y: 0 };
+        return (x, y) => {
+            if (still.matches || Math.hypot(x - from.x, y - from.y) < 70) return;
+            from = { x, y };
+            ripples.push({ x, y, start: clock });
+            if (ripples.length > 10) ripples.shift();
+            run();
+        };
     }
 
-    document.addEventListener("wake", ({ detail }) => ripple(detail.x, detail.y));
-    document.addEventListener("pointermove", ({ pageX, pageY }) => ripple(pageX, pageY));
+    const shipTrail = trail();
+    const pointerTrail = trail();
+    document.addEventListener("wake", ({ detail }) => shipTrail(detail.x, detail.y));
+    document.addEventListener("pointermove", ({ pageX, pageY }) => pointerTrail(pageX, pageY));
     addEventListener("scroll", () => frame || draw(), { passive: true });
 
     new ResizeObserver(layout).observe(document.body);
