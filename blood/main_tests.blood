@@ -1,0 +1,112 @@
+/// Tests for the whole build in main.blood, on a tiny site held in memory.
+namespace blog
+
+/// Noon on 2002-02-02, when these builds run.
+const MIDDAY: u64 = 1_012_651_200_000_000_000
+
+fn save(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let slash = path.rfind("/") ?? 0
+    let folder: str = path[0..slash]
+    std.sys.Fs.make_dir_all(folder.clone())?
+    std.sys.write_text(path, text)?
+}
+
+/// A site with two posts, the newer from today, a draft, a post for tomorrow and two pages.
+fn save_site() needs { std.sys.Fs } fails { std.sys.IoError } {
+    save("/in/layouts/_partials/ship.svg", "{{- /* The ship. */ -}}\n<ship/>")?
+    save("/in/layouts/_partials/islands/plain.svg", "<plain/>")?
+    save("/in/layouts/_partials/scenes/bottle.svg", "<bottle>{{ partial \"ship.svg\" . }}</bottle>")?
+    save("/in/data/projects.yaml", "agents:\n  - name: Synapse\n    repo: https://x/s\n")?
+    save("/in/content/posts/old.md", "---\ntitle: Old\ndate: 2001-01-01\ntags: [Go]\n---\nOld words\n")?
+    save("/in/content/posts/new.md", "---\ntitle: New\ndate: 2002-02-02\ntags: [Go, Rust]\ncategories: Tech\n---\nNew words\n")?
+    save("/in/content/posts/draft.md", "---\ntitle: Secret draft\ndate: 2001-03-03\ndraft: true\n---\n")?
+    save("/in/content/posts/later.md", "---\ntitle: Not yet\ndate: 2002-02-03\n---\n")?
+    save("/in/content/about.md", "---\ntitle: About\n---\nMe\n")?
+    save("/in/content/archives.md", "---\ntitle: Blog\nurl: /blog/\nlayout: archives\n---\n")?
+    save("/in/static/icons/a.txt", "icon")?
+    save("/in/blood/templates/page.html", "<title>{{full_title}}</title><link href=\"{{stylesheet}}\"><script src=\"{{sea_js}}\"></script>{{main}}")?
+    save("/in/blood/templates/greeting.html", "Welcome")?
+    save("/in/blood/templates/share.html", "")?
+    save("/in/assets/js/sea.js", "sea()")?
+    save("/in/assets/js/island-map.js", "map()")?
+    save("/in/assets/css/extended/site.css", "/* gone */\n.mine { a: b }\n")?
+    let theme = "/in/themes/PaperMod/assets/css"
+    for name in ["core/theme-vars", "core/reset", "core/zmedia", "core/license", "common/post", "includes/chroma-styles", "includes/chroma-mod"] {
+        save("$theme/$name.css", ".$name { a: b }\n")?
+    }
+}
+
+/// The one file in a folder, whose name holds a hash.
+fn only_file(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found = names(dir, "")?
+    assert found.len() == 1
+    found[0].clone()
+}
+
+test "the build writes every page and leaves out drafts and later posts" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        // Home, 2 posts, 2 pages, the post list, tags with 2 terms and categories with 1.
+        assert build("/in", "/out")? == 11
+        for path in ["/", "/posts/old/", "/posts/new/", "/about/", "/blog/", "/posts/", "/tags/", "/tags/go/", "/tags/rust/", "/categories/", "/categories/tech/"] {
+            assert std.sys.Fs.read_text("/out${path}index.html")?.starts_with("<title>")
+        }
+        assert names("/out", "")?.len() == 5
+        let map = std.sys.Fs.read_text("/out/sitemap.xml")?
+        assert map.split("<loc>").len() == 12
+        for hidden in ["draft", "later"] {
+            assert !map.contains(hidden)
+            assert !std.sys.Fs.list("/out/posts")?.any { e => e.name == hidden }
+        }
+        assert !std.sys.Fs.read_text("/out/index.xml")?.contains("Secret draft")
+        assert std.sys.Fs.read_text("/out/icons/a.txt")? == "icon"
+    }
+}
+
+test "posts are newest first and linked in order" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        let _ = build("/in", "/out")?
+        let list = std.sys.Fs.read_text("/out/posts/index.html")?
+        assert list.find("/posts/new/")? < list.find("/posts/old/")?
+        assert std.sys.Fs.read_text("/out/posts/new/index.html")?.contains("class=\"next\" href=\"/posts/old/\"")
+        assert std.sys.Fs.read_text("/out/posts/old/index.html")?.contains("class=\"prev\" href=\"/posts/new/\"")
+        let go = std.sys.Fs.read_text("/out/tags/go/index.html")?
+        assert go.contains("/posts/new/")
+        assert go.contains("/posts/old/")
+        assert !std.sys.Fs.read_text("/out/tags/rust/index.html")?.contains("/posts/old/")
+    }
+}
+
+test "pages point at styles and scripts whose names follow their content" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        let _ = build("/in", "/out")?
+        let home = std.sys.Fs.read_text("/out/index.html")?
+        let sheet = only_file("/out/assets/css")?
+        assert home.contains("/assets/css/$sheet")
+        for script in names("/out/js", ".js")? { assert home.contains("/js/$script") }
+        let css = std.sys.Fs.read_text("/out/assets/css/$sheet")?
+        assert css.ends_with(".mine { a: b }\n")
+        assert !css.contains("gone")
+
+        save("/in/assets/css/extended/site.css", ".mine { a: c }\n")?
+        let _ = build("/in", "/again")?
+        assert only_file("/again/assets/css")? != sheet
+    }
+}
+
+test "a missing file or a bad post stops the build" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        let empty: Option<u64> = try build("/in", "/out")
+        assert empty is .None
+        save_site()?
+        save("/in/content/posts/bad.md", "no front matter")?
+        let bad: Option<u64> = try build("/in", "/out")
+        assert bad is .None
+    }
+}

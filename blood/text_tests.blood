@@ -1,0 +1,58 @@
+/// Tests for the text helpers in text.blood.
+namespace blog
+
+test "single quotes, dashes and dots become typographic" {
+    assert smart("<p>She said 'hi' -- then left...</p>")? == "<p>She said ‘hi’ – then left…</p>"
+    assert smart("<p>(\"so\") I&#39;m</p>")? == "<p>(“so”) I’m</p>"
+}
+
+test "code blocks keep their straight quotes and dashes" {
+    let block = "<pre><code class=\"language-sh\">ls --all 'x' ...</code></pre>"
+    assert smart(block)? == block
+    assert smart("$block<p>'x'</p>")? == "$block<p>‘x’</p>"
+}
+
+test "text outside English survives" {
+    assert smart("<p>Olá “mundo” 👋</p>")? == "<p>Olá “mundo” 👋</p>"
+    assert smart("")? == ""
+}
+
+test "emoji names become emoji and unknown ones stay" {
+    assert emoji("Hi :wave: :smile: :shrug:") == "Hi 👋 😄 :shrug:"
+}
+
+test "templates replace every use of a name and leave unknown names" {
+    assert fill("{{a}}{{a}}{{z}}", [("a", "1")]) == "11{{z}}"
+}
+
+test "only code blocks that name a language are coloured" {
+    let plain = "<pre><code>let a = 1;\n</code></pre>"
+    assert highlight(plain)? == plain
+    let two = highlight("<pre><code class=\"language-rust\">let a = 1;\n</code></pre>\n<p>let</p>\n<pre><code class=\"language-rust\">let b = 2;\n</code></pre>")?
+    assert two.split("<span class=\"code-keyword\">let</span>").len() == 3
+    assert two.contains("<p>let</p>")
+    assert two.ends_with("</code></pre>")
+}
+
+test "coloured code stays escaped" {
+    let out = highlight("<pre><code class=\"language-rust\">a &lt; b &amp;&amp; c\n</code></pre>")?
+    assert out.contains("&lt;")
+    assert out.contains("&amp;")
+    assert !out.contains(" < ")
+}
+
+test "names become addresses" {
+    assert slugify(" Punk Records ") == "punk-records"
+    assert slugify("rust") == "rust"
+}
+
+test "words joined by tags or split over lines are counted once each" {
+    assert count_words("") == 0
+    assert count_words("<img alt=\"not these words\">") == 0
+    assert count_words("un<b>believ</b>able\n\tstory") == 2
+}
+
+test "a stylesheet with an unfinished comment keeps what came before" {
+    assert squeeze_css("a { b: c }\n/* oops") == "a { b: c }\n"
+    assert squeeze_css("") == ""
+}

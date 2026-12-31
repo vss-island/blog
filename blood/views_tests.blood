@@ -1,0 +1,123 @@
+/// Tests for the HTML, feeds and site map in views.blood.
+namespace blog
+
+fn drawings() -> Art {
+    let islands: Map<str, str> = Map.new()
+    islands.insert("plain", "<plain/>")
+    islands.insert("synapse", "<synapse/>")
+    let scenes: Map<str, str> = Map.new()
+    scenes.insert("bottle", "<bottle/>")
+    scenes.insert("building", "<building/>")
+    Art { islands, scenes, ship: "<ship/>" }
+}
+
+fn small_shell() -> Shell {
+    Shell {
+        page: "<title>{{full_title}}</title><link href=\"{{permalink}}\">{{alternate}}{{article_meta}}<meta content=\"{{og_type}}\"><body{{body_class}}><ul>{{menu}}</ul>{{main}}<footer>{{year}}</footer>"
+        greeting: "<p>Welcome</p>"
+        share: "<share>{{title_url}} {{link_url}}</share>"
+        stylesheet: "/s.css"
+        sea_js: "/sea.js"
+        map_js: "/map.js"
+        year: 2026
+    }
+}
+
+fn a_post(title: str, slug: str, day: str) -> Page fails { BadContent, std.Malformed } {
+    let source = "---\ntitle: '$title'\ndate: $day\nslug: $slug\nsummary: About $title\ntags: [Go fast]\n---\nHello there.\n"
+    parse_page("content/posts/$slug.md", source, true, Projects { agents: [], databases: [] }, drawings())?
+}
+
+fn a_project(name: str, site: str) -> Project {
+    Project { name: name.clone(), island: "synapse", summary: "Sums & more", story: "A story", finds: ["First", "Second"], site: site.clone(), repo: "https://x/repo" }
+}
+
+test "a project without a site links to its repository" {
+    let rows = project_rows([a_project("A & B", ""), a_project("C", "/c/")], drawings())
+    assert rows.contains("<a href=\"https://x/repo\">A &amp; B</a>")
+    assert rows.contains("<a href=\"/c/\">C</a>")
+    assert rows.contains("Sums &amp; more")
+    assert rows.split("Project site</a>").len() == 2
+}
+
+test "unknown drawings fall back to the plain island and the bottle" {
+    let art = drawings()
+    assert hover_art("nowhere", art).contains("<plain/>")
+    assert hover_art("synapse", art).contains("<synapse/>")
+    assert scene("", art).contains("<bottle/>")
+    assert scene("building", art).contains("<building/>")
+}
+
+test "the home page shows every island and the five newest posts" {
+    let posts: Vec<Page> = []
+    for n in 1..7 { posts.push(a_post("Post $n", "p$n", "2026-01-0$n")?) }
+    let projects = Projects { agents: [a_project("One", "")], databases: [a_project("Two", "/two/")] }
+    let out = home_page(small_shell(), posts, projects, drawings())?
+    assert out.contains("<title>Vss Log</title>")
+    assert out.contains("Island 1 of 2")
+    assert out.contains("Island 2 of 2")
+    assert out.contains("<li>First</li><li>Second</li>")
+    assert out.contains("/posts/p5/")
+    assert !out.contains("/posts/p6/")
+    assert out.contains("href=\"/index.xml\"")
+}
+
+test "the blog page groups posts by year" {
+    let posts: Vec<Page> = [a_post("C", "c", "2026-05-01")?, a_post("B", "b", "2026-01-01")?, a_post("A", "a", "2022-01-01")?]
+    let page = parse_page("content/archives.md", "---\ntitle: Blog\nurl: /blog/\n---\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = blog_page(small_shell(), page, posts, drawings())
+    assert out.split("<section class=\"year\">").len() == 3
+    assert out.split("</section>").len() == 3
+    assert out.find("id=\"2026\"")? < out.find("id=\"2022\"")?
+    assert out.contains("<span class=\"active\">Blog</span>")
+}
+
+test "a post links to its neighbours, tags and share buttons" {
+    let post = a_post("Q & A", "q", "2026-10-18")?
+    let out = single_page(small_shell(), post, .Some(a_post("New", "new", "2026-11-01")?), .Some(a_post("Old", "old", "2026-01-01")?), drawings())?
+    assert out.contains("<title>Q &amp; A | Vss Log</title>")
+    assert out.contains("<h1>Q &amp; A</h1>")
+    assert out.contains("<a class=\"prev\" href=\"/posts/new/\">")
+    assert out.contains("<a class=\"next\" href=\"/posts/old/\">")
+    assert out.contains("<a href=\"/tags/go-fast/\">Go fast</a>")
+    assert out.contains("<share>Q%20%26%20A https%3A%2F%2Fvsslog.dev%2Fposts%2Fq%2F</share>")
+    assert out.contains("October 18, 2026")
+    assert out.contains("\"datePublished\":\"2026-10-18T00:00:00+00:00\"")
+    assert out.contains("<body>")
+    let alone = single_page(small_shell(), post, .None, .None, drawings())?
+    assert !alone.contains("paginav")
+}
+
+test "a page can hide its share buttons and has no post details" {
+    let page = parse_page("content/about.md", "---\ntitle: About\ndisableShare: true\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = single_page(small_shell(), page, .None, .None, drawings())?
+    assert !out.contains("<share>")
+    assert !out.contains("BlogPosting")
+    assert out.contains("<span class=\"active\">About</span>")
+}
+
+test "a title can't break out of the page or its structured data" {
+    let out = single_page(small_shell(), a_post("</script><b>", "x", "2026-01-01")?, .None, .None, drawings())?
+    assert !out.contains("</script><b>")
+}
+
+test "tags are listed with how many posts they have" {
+    let terms: std.OrderedMap<str, Vec<Page>> = std.OrderedMap.new()
+    terms.insert("Go fast", [a_post("A", "a", "2026-01-01")?, a_post("B", "b", "2026-01-02")?])
+    let out = terms_page(small_shell(), "Tags", "/tags/", terms, drawings())
+    assert out.contains("<a href=\"/tags/go-fast/\">Go fast <sup><strong><sup>2</sup></strong></sup></a>")
+}
+
+test "the feed holds each post with its date" {
+    let out = feed("Vss Log", "/", [a_post("Q & A", "q", "2026-10-18")?])
+    assert out.starts_with("<?xml version=\"1.0\"")
+    assert out.contains("<title>Q &amp; A</title><link>https://vsslog.dev/posts/q/</link><pubDate>Sun, 18 Oct 2026 00:00:00 +0000</pubDate>")
+    assert out.contains("<atom:link href=\"https://vsslog.dev/index.xml\"")
+    assert !feed("Empty", "/tags/", []).contains("<item>")
+}
+
+test "the site map gives a date only where there is one" {
+    let out = sitemap([("/", .Some(std.time.Date { year: 2026, month: 1, day: 2 })), ("/about/", .None)])
+    assert out.contains("<url><loc>https://vsslog.dev/</loc><lastmod>2026-01-02</lastmod></url>")
+    assert out.contains("<url><loc>https://vsslog.dev/about/</loc></url>")
+}
