@@ -6,6 +6,6 @@
   <path class="ring" opacity=".9" stroke-width="3" d="M84 262q70-10 116-24"/>
   <g class="land"><path fill="#f7fbfc" d="M0 250h92c10 0 10 14 0 14H0z"/><path fill="#b9d3dc" d="M0 264h92l-14 12H0z"/><path fill="none" stroke="#f7fbfc" stroke-width="9" d="M46 252a44 58 0 0 1 60-54"/></g>
   <path class="ring" stroke-width="3" d="M56 250a36 50 0 0 1 48-44"/>
-  <g class="afloat"><g transform="translate(172 78) scale(2.3)"><ellipse class="beam" cx="35" cy="59" rx="30" ry="4"/><path fill="#9fc3d0" d="M18 46h34l-6 6H26z"/><path fill="#f7fbfc" d="M3 36l66-3c-3 8-10 14-21 14H20C11 47 5 43 3 36z"/><path fill="#c6dde5" d="M6 41c18 2 40 1 60-3-4 6-10 9-18 9H20c-7 0-11-2-14-6z"/><path fill="#15303f" d="M46 34c1-5 6-7 12-6l5 5z"/><path class="glass" d="M35 33V3c12 4 18 14 17 27zM31 34V9C21 14 14 23 13 35z"/><path fill="#ff4d33" d="M41 14l5 7-5 7-5-7z"/></g></g>
+  <g class="afloat"><g transform="translate(150 24) scale(1.8)">{{ partial "ship.svg" . }}</g></g>
   <path fill="#ff4d33" d="M106 192l8 10-8 10-8-10z"/>
 </svg>

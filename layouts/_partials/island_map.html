@@ -1,17 +1,9 @@
 {{- /* The top of the home page: the greeting, then every project in data/projects.yaml as an island hovering over a
-       sea of light. assets/js/sea.js moves the water; assets/js/island-map.js draws the route and flies the ship. */ -}}
+       sea of light. assets/js/sea.js, on every page, moves the water; assets/js/island-map.js draws the route and flies the ship. */ -}}
 <div class="sea">
-  <canvas class="sea-water" aria-hidden="true"></canvas>
   <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
   <div class="ship" aria-hidden="true">
-    <svg viewBox="0 0 72 60">
-      <ellipse class="thrust" cx="35" cy="55" rx="25" ry="3.5"/>
-      <path fill="#9fc3d0" d="M18 46h34l-6 6H26z"/>
-      <path fill="#f7fbfc" d="M3 36l66-3c-3 8-10 14-21 14H20C11 47 5 43 3 36z"/><path fill="#c6dde5" d="M6 41c18 2 40 1 60-3-4 6-10 9-18 9H20c-7 0-11-2-14-6z"/>
-      <path fill="#15303f" d="M46 34c1-5 6-7 12-6l5 5z"/>
-      <path class="sail" d="M35 33V3c12 4 18 14 17 27z"/><path class="sail" d="M31 34V9C21 14 14 23 13 35z"/>
-      <path fill="#ff4d33" d="M41 14l5 7-5 7-5-7z"/>
-    </svg>
+    <svg viewBox="0 0 120 112">{{ partial "ship.svg" . }}</svg>
   </div>
   <div class="sea-greeting">
     {{ partial "home_info.html" . }}
@@ -23,13 +15,7 @@
     <li class="island">
       <i class="way"></i><i class="way"></i>
       <a href="{{ with .site }}{{ . | relURL }}{{ else }}{{ .repo }}{{ end }}">
-        <div class="island-art">
-          <svg class="pad" viewBox="0 0 240 190" aria-hidden="true">
-            <path class="lift" d="M30 150L8 186a112 22 0 0 0 224 0l-22-36z"/>
-            <ellipse cx="120" cy="186" rx="112" ry="22"/><ellipse class="ticks" cx="120" cy="186" rx="96" ry="18"/><ellipse class="core" cx="120" cy="186" rx="62" ry="11"/>
-          </svg>
-          <div class="float">{{ partial (printf "islands/%s.svg" (.island | default "plain")) . }}</div>
-        </div>
+        {{ partial "hover_art.html" .island }}
         <div class="island-text">
           <h3>{{ .name }}</h3>
           <p>{{ .summary }}</p>
@@ -40,5 +26,5 @@
     {{- end }}
   </ul>
 </div>
-{{- $js := slice (resources.Get "js/island-map.js") (resources.Get "js/sea.js") | resources.Concat "js/home.js" | minify | fingerprint }}
+{{- $js := resources.Get "js/island-map.js" | minify | fingerprint }}
 <script defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>

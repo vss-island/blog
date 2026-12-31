@@ -1,9 +1,9 @@
-/* Top of the home page: islands hovering over a sea of light. A bright lab by day, holograms by night. */
-body.list {
+/* The sea of light behind every page, and the islands that hover over it. A bright lab by day, holograms by night. */
+body {
     overflow-x: clip;
 }
 
-.sea {
+:root {
     --top: #f4f8fa;
     --water: #d3ebf2;
     --light: #1f8aa3;
@@ -12,17 +12,35 @@ body.list {
     --window: #31556b;
     --eyes: #2a1430;
     --lit: 0;
-    --width: min(1040px, 100vw - 64px);
+}
+
+.sea {
+    --width: min(1040px, 100vw - 2 * var(--gap));
     --side: 72px;
     --gap-x: 88px;
     position: relative;
     margin: calc(-1 * (var(--header-height) + var(--gap))) calc(50% - 50vw) 0;
     padding: calc(var(--header-height) + 72px) calc(50vw - var(--width) / 2) 120px;
-    background: linear-gradient(var(--top), var(--water) 45%, var(--water) 70%, var(--theme));
-    overflow: hidden;
 }
 
-[data-theme="dark"] .sea {
+/* The colour of the water sits below the moving dots, which sit below the page. */
+.sea::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: linear-gradient(var(--top), var(--water) 45%, var(--water) 70%, var(--theme));
+}
+
+.sea-water {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
+:root[data-theme="dark"] {
     --top: #070f16;
     --water: #0b2431;
     --light: #7fe3ea;
@@ -34,7 +52,7 @@ body.list {
 }
 
 @media (prefers-color-scheme: dark) {
-    [data-theme="auto"] .sea {
+    :root[data-theme="auto"] {
         --top: #070f16;
         --water: #0b2431;
         --light: #7fe3ea;
@@ -46,7 +64,6 @@ body.list {
     }
 }
 
-.sea-water,
 .sea-route {
     position: absolute;
     inset: 0;
@@ -86,8 +103,8 @@ body.list {
     position: absolute;
     top: 0;
     left: 0;
-    width: 68px;
-    margin: -52px 0 0 -34px;
+    width: 96px;
+    margin: -86px 0 0 -48px;
     visibility: hidden;
 }
 
@@ -104,16 +121,29 @@ body.list {
     animation: hover 3.5s ease-in-out infinite;
 }
 
-.ship .sail {
-    fill: color-mix(in srgb, var(--beam) 55%, transparent);
-    stroke: #f7fbfc;
-    stroke-width: 1.5;
-    stroke-linejoin: round;
+/* Keeps the name on the sail readable when the ship turns round. */
+.crew-name {
+    transform-box: fill-box;
+    transform-origin: center;
 }
 
-.ship .thrust {
-    fill: var(--beam);
-    opacity: 0.8;
+.ship.west .crew-name {
+    transform: scaleX(-1);
+}
+
+.thrust {
+    fill: #ff4d33;
+    opacity: 0.55;
+}
+
+.boat .strip {
+    fill: none;
+    stroke: #ff8a5c;
+    stroke-width: 1.5;
+}
+
+.ports {
+    fill: #ffb13d;
 }
 
 .islands {
@@ -152,7 +182,7 @@ body.list {
 .way {
     position: absolute;
     top: var(--waterline);
-    left: -36px;
+    left: -48px;
     --dock: 1;
 }
 
@@ -164,7 +194,7 @@ body.list {
 .island:nth-child(6n + 4) .way:first-child,
 .island:nth-child(6n + 5) .way:first-child,
 .island:nth-child(6n) .way:first-child {
-    left: calc(100% + 36px);
+    left: calc(100% + 46px);
 }
 
 .island:nth-child(6n + 4) .way + .way,
@@ -181,14 +211,11 @@ body.list {
     border-radius: 16px;
 }
 
-.island-art svg {
+.island-art .pad,
+.float > svg {
     display: block;
     width: 100%;
     overflow: visible;
-}
-
-.island-art .waves + svg {
-    position: relative;
 }
 
 .island-art {
@@ -239,12 +266,14 @@ body.list {
 }
 
 .island a:hover .float > svg,
-.island a:focus-visible .float > svg {
+.island a:focus-visible .float > svg,
+.project:hover .float > svg {
     transform: translateY(-10px);
 }
 
 .island a:hover .pad,
-.island a:focus-visible .pad {
+.island a:focus-visible .pad,
+.project:hover .pad {
     --ring: var(--signal);
 }
 
@@ -266,47 +295,60 @@ body.list {
 }
 
 /* Island drawings */
-.island .foam {
+.island-art .foam {
     fill: color-mix(in srgb, var(--beam) 35%, transparent);
     stroke: var(--ring);
     stroke-width: 1.2;
 }
 
-.island .window {
+.island-art .window {
     fill: var(--window);
     transition: fill 0.4s;
 }
 
-.island .eyes {
+.island-art .eyes {
     fill: var(--eyes);
 }
 
-.island .glow {
+.island-art .glow {
     opacity: var(--lit);
     transition: opacity 0.4s;
 }
 
-[data-theme="dark"] .island .land {
+[data-theme="dark"] .island-art .land {
     filter: brightness(0.88);
+}
+
+.island-art .glass {
+    fill: color-mix(in srgb, var(--beam) 40%, transparent);
+    stroke: #f7fbfc;
+    stroke-width: 1.5;
+}
+
+.island-art .light {
+    fill: var(--beam);
+    opacity: 0.35;
 }
 
 /* Lights come on when you visit, even by day. */
 .island a:hover,
-.island a:focus-visible {
+.island a:focus-visible,
+.project:hover {
     --window: #ffd873;
 }
 
-.island .signal {
+.island-art .signal {
     stroke-dasharray: 6 200;
     stroke-dashoffset: 6;
 }
 
 .island a:hover .signal,
-.island a:focus-visible .signal {
+.island a:focus-visible .signal,
+.project:hover .signal {
     animation: signal 1.4s linear infinite;
 }
 
-.island .beam {
+.island-art .beam {
     transform-origin: 120px 86px;
     animation: sweep 9s ease-in-out infinite;
 }
@@ -346,14 +388,18 @@ body.list {
         --side: 44px;
         --gap-x: 64px;
     }
+
+    .ship {
+        width: 72px;
+        margin: -65px 0 0 -36px;
+    }
 }
 
 /* Phones: one winding column. */
 @media (max-width: 759px) {
     .sea {
-        --width: calc(100vw - 40px);
         margin-inline: calc(-1 * var(--gap));
-        padding: calc(var(--header-height) + 40px) 20px 110px;
+        padding: calc(var(--header-height) + 40px) var(--gap) 110px;
     }
 
     .sea-title {
@@ -372,7 +418,7 @@ body.list {
     }
 
     .island + .island {
-        margin-top: 88px;
+        margin-top: 112px;
     }
 
     .island a {
@@ -400,8 +446,8 @@ body.list {
     }
 
     .ship {
-        width: 54px;
-        margin: -40px 0 0 -27px;
+        width: 72px;
+        margin: -65px 0 0 -36px;
     }
 
     .island:nth-child(n) .way:nth-child(n) {
@@ -411,7 +457,7 @@ body.list {
     }
 
     .island:nth-child(n) .way + .way {
-        top: calc(100% + 58px);
+        top: calc(100% + 82px);
         --dock: 1;
     }
 
@@ -428,8 +474,8 @@ body.list {
     .ship svg,
     .float,
     .pad .ticks,
-    .island .beam,
-    .island a .signal {
+    .island-art .beam,
+    .island-art .signal {
         animation: none !important;
     }
 

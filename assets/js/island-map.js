@@ -28,7 +28,7 @@
         position = at;
         const { x, y } = route.getPointAtLength(at);
         ship.style.translate = `${x}px ${y}px`;
-        sea.dispatchEvent(new CustomEvent("wake", { detail: { x, y } }));
+        sea.dispatchEvent(new CustomEvent("wake", { bubbles: true, detail: { x, y } }));
     }
 
     function draw() {

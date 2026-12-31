@@ -1,6 +1,7 @@
 ---
 title: Projects
 url: /projects/
+art: ship
 hidemeta: true
 disableShare: true
 summary: A few projects I'm building.

@@ -1,0 +1,5 @@
+<svg viewBox="0 0 240 190" aria-hidden="true">
+  <path class="light" d="M86 118L56 6h128l-30 112z"/>
+  <path class="glass" d="M58 0h124v72H58z"/><path fill="none" stroke="var(--ring)" stroke-width="4" stroke-linecap="round" d="M74 20h44M74 36h34M74 52h39"/><path fill="#ff4d33" d="M154 16l14 20-14 20-14-20z"/>
+  <g transform="rotate(-8 120 134)"><path class="glass" d="M58 108h124a26 26 0 0 1 0 52H58a26 26 0 0 1 0-52z"/><path fill="#f7fbfc" d="M64 108h-6a26 26 0 0 0 0 52h6zM176 108h6a26 26 0 0 1 0 52h-6z"/><path fill="#b9d3dc" d="M64 146H36c4 9 12 14 22 14h6zM176 146h28c-4 9-12 14-22 14h-6z"/><ellipse fill="var(--ring)" cx="120" cy="134" rx="32" ry="11"/><path fill="#fff" opacity=".7" d="M74 116h92v4H74z"/></g>
+</svg>
