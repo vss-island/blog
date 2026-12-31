@@ -1,4 +1,4 @@
-/// Builds the blog from the same content, drawings, styles and scripts as the Hugo site.
+/// Builds the blog from its content, drawings, styles and scripts.
 /// Usage: blood run -- SITE_FOLDER OUTPUT_FOLDER
 namespace blog
 
@@ -11,7 +11,7 @@ priv fn names(dir: str, ending: str) -> Vec<str> needs { std.sys.Fs } fails { st
     out
 }
 
-/// The drawings are Hugo templates: a comment on top, and some of them include the ship.
+/// The drawings can have a `{{/* comment */}}` on top, and some of them include the ship.
 pub fn plain_drawing(file: str, source: str, ship: str) -> str fails { BadContent } {
     let out = source.clone()
     if out.starts_with("{{") {
@@ -20,7 +20,7 @@ pub fn plain_drawing(file: str, source: str, ship: str) -> str fails { BadConten
         out = rest.trim()
     }
     out = out.replace("{{ partial \"ship.svg\" . }}", ship)
-    if out.contains("{{") { fail BadContent { file: file.clone(), problem: "it uses a Hugo feature this builder doesn't know" } }
+    if out.contains("{{") { fail BadContent { file: file.clone(), problem: "it has a `{{ }}` this builder doesn't know" } }
     out
 }
 
@@ -63,7 +63,7 @@ priv fn write_page(out: str, path: str, text: str) needs { std.sys.Fs } fails { 
     std.sys.write_text("$out${path}index.html", text)?
 }
 
-/// The theme's styles, then the site's own, in the order Hugo joins them.
+/// The theme's styles, then the site's own, in the order the theme expects.
 priv fn read_styles(site: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let theme = "$site/themes/PaperMod/assets/css"
     let files: Vec<str> = ["$theme/core/theme-vars.css", "$theme/core/reset.css"]
