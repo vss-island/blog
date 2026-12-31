@@ -3,5 +3,5 @@ Package {
     version: "0.1.0"
     entry: "blog.main"
     toolchain: "0.0.28"
-    deps: [Dep { name: "md", source: .Blood }, Dep { name: "yaml", source: .Blood }, Dep { name: "html", source: .Blood }]
+    deps: [Dep { name: "md", source: .Blood }, Dep { name: "yaml", source: .Blood }, Dep { name: "html", source: .Blood }, Dep { name: "syntax", source: .Blood }]
 }

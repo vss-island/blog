@@ -95,13 +95,15 @@ pub fn build(site: str, out: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fai
     let projects = parse_projects("data/projects.yaml", std.sys.Fs.read_text("$site/data/projects.yaml")?)?
 
     let posts: Vec<Page> = []
+    let today = std.time.wall_ns() / 86_400_000_000_000
     for name in names("$site/content/posts", ".md")? {
-        posts.push(parse_page("content/posts/$name", std.sys.Fs.read_text("$site/content/posts/$name")?, true, projects, art)?)
+        let post = parse_page("content/posts/$name", std.sys.Fs.read_text("$site/content/posts/$name")?, true, projects, art)?
+        let later = post.date is .Some(date) && std.time.days_from_civil(date) > today
+        if !post.hidden && !later { posts.push(post) }
     }
     posts.sort_by { a, b => newest_first(a, b) }
 
     copy_tree("$site/static", out)?
-    let today = std.time.civil_from_days(std.time.wall_ns() / 86_400_000_000_000)
     let templates = "$site/blood/templates"
     let shell = Shell {
         page: std.sys.Fs.read_text("$templates/page.html")?
@@ -110,24 +112,50 @@ pub fn build(site: str, out: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fai
         stylesheet: write_hashed(out, "assets/css", "stylesheet", "css", read_styles(site)?)?
         sea_js: write_hashed(out, "js", "sea", "js", std.sys.Fs.read_text("$site/assets/js/sea.js")?)?
         map_js: write_hashed(out, "js", "island-map", "js", std.sys.Fs.read_text("$site/assets/js/island-map.js")?)?
-        year: today.year
+        year: std.time.civil_from_days(today).year
     }
 
-    let paths: Vec<str> = ["/"]
-    write_page(out, "/", home_page(shell, posts, projects, art))?
+    let newest: Option<std.time.Date> = if posts.len() > 0 { posts[0].date } else { .None }
+    let paths: Vec<(str, Option<std.time.Date>)> = [("/", newest)]
+    write_page(out, "/", home_page(shell, posts, projects, art)?)?
     for i in 0..posts.len() {
         let newer: Option<Page> = if i > 0 { posts.get_cloned(i - 1) } else { .None }
-        write_page(out, posts[i].path, single_page(shell, posts[i], newer, posts.get_cloned(i + 1), art))?
-        paths.push(posts[i].path.clone())
+        write_page(out, posts[i].path, single_page(shell, posts[i], newer, posts.get_cloned(i + 1), art)?)?
+        paths.push((posts[i].path.clone(), posts[i].date))
     }
     for name in names("$site/content", ".md")? {
         let page = parse_page("content/$name", std.sys.Fs.read_text("$site/content/$name")?, false, projects, art)?
-        let text = if page.layout == "archives" { blog_page(shell, page, posts, art) } else { single_page(shell, page, .None, .None, art) }
+        if page.hidden { continue }
+        let text = if page.layout == "archives" { blog_page(shell, page, posts, art) } else { single_page(shell, page, .None, .None, art)? }
         write_page(out, page.path, text)?
-        paths.push(page.path.clone())
+        paths.push((page.path.clone(), .None))
+    }
+
+    write_page(out, "/posts/", list_page(shell, "Posts", "/posts/", posts, art))?
+    std.sys.write_text("$out/posts/index.xml", feed("Posts on Vss Log", "/posts/", posts))?
+    paths.push(("/posts/", newest))
+    for kind in [("Tags", "/tags/"), ("Categories", "/categories/")] {
+        let terms: std.OrderedMap<str, Vec<Page>> = std.OrderedMap.new()
+        for post in posts {
+            for term in (if kind.1 == "/tags/" { post.tags.clone() } else { post.categories.clone() }) {
+                let with_term = terms.get_cloned(term) ?? []
+                with_term.push(post.clone())
+                terms.insert(term.clone(), with_term)
+            }
+        }
+        write_page(out, kind.1, terms_page(shell, kind.0, kind.1, terms, art))?
+        std.sys.write_text("$out${kind.1}index.xml", feed("${kind.0} on Vss Log", kind.1, []))?
+        paths.push((kind.1.clone(), .None))
+        for name in terms.keys() {
+            let with_term = terms.get_cloned(name) ?? []
+            let path = "${kind.1}${slugify(name)}/"
+            write_page(out, path, list_page(shell, name, path, with_term, art))?
+            std.sys.write_text("$out${path}index.xml", feed("$name on Vss Log", path, with_term))?
+            paths.push((path, with_term[0].date))
+        }
     }
     std.sys.write_text("$out/404.html", missing_page(shell, art))?
-    std.sys.write_text("$out/index.xml", feed(posts))?
+    std.sys.write_text("$out/index.xml", feed("Vss Log", "/", posts))?
     std.sys.write_text("$out/sitemap.xml", sitemap(paths))?
     std.sys.write_text("$out/robots.txt", "User-agent: *\nDisallow:\nSitemap: $SITE/sitemap.xml\n")?
     paths.len()

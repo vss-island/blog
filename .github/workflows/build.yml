@@ -1,0 +1,44 @@
+name: Build the site
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BLOOD_VERSION: 0.0.28
+      BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install Blood
+        run: |
+          curl -fsSL -o /tmp/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  /tmp/blood.tar.gz" | sha256sum -c
+          mkdir "$HOME/blood"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/blood"
+          echo "$HOME/blood" >> "$GITHUB_PATH"
+      - name: Test
+        run: cd blood && blood check && blood test
+      - name: Build
+        run: blood/build.sh
+      # Cloudflare publishes this commit. It doesn't start this workflow again.
+      - name: Save the built site
+        run: |
+          git add -A blood/site
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build the site"
+          git push

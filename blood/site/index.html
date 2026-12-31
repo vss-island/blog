@@ -7,7 +7,7 @@
 <title>Vss Log</title>
 <meta name="description" content="Personal website for Vikas Shetty">
 <link rel="canonical" href="https://vsslog.dev/">
-<link crossorigin="anonymous" href="/assets/css/stylesheet.a92345a5b76c708d.css" rel="preload stylesheet" as="style">
+<link crossorigin="anonymous" href="/assets/css/stylesheet.6e374fde22e27f3b.css" rel="preload stylesheet" as="style">
 <link rel="icon" href="/icons/favicon.ico">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
@@ -59,13 +59,14 @@
 </script><link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
-<script defer src="/js/sea.0cb030cb11073fbf.js"></script>
+<script defer src="/js/sea.d0b2099d1c97f360.js"></script>
 <meta property="og:url" content="https://vsslog.dev/">
 <meta property="og:site_name" content="Vss Log">
 <meta property="og:title" content="Vss Log">
 <meta property="og:description" content="Personal website for Vikas Shetty">
 <meta property="og:locale" content="en_us">
 <meta property="og:type" content="website">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Vss Log","url":"https://vsslog.dev/","description":"Personal website for Vikas Shetty","logo":"https://vsslog.dev/icons/favicon.ico","sameAs":["https://twitter.com/@vikas_sshetty","https://github.com/vss96","https://medium.com/@vikassshetty","https://www.instagram.com/vikas_sshetty/","https://www.linkedin.com/in/vikas-shetty-456b73114/"]}</script>
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Vss Log">
 <meta name="twitter:description" content="Personal website for Vikas Shetty">
@@ -104,8 +105,8 @@
 <main class="main">
 <div class="sea">
   <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
-  <div class="ship" aria-hidden="true">
-    <svg viewBox="0 0 252 216"><defs><linearGradient id="sh-sail" x1="0" x2="1"><stop offset="0" stop-color="#121114"/><stop offset=".55" stop-color="#38343b"/><stop offset="1" stop-color="#19171c"/></linearGradient><linearGradient id="sh-hull" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4c3a30"/><stop offset=".55" stop-color="#33261f"/><stop offset="1" stop-color="#1b1412"/></linearGradient></defs>
+  <button type="button" class="ship" aria-label="Sail the ship with the arrow keys">
+    <svg viewBox="0 0 252 216" aria-hidden="true"><defs><linearGradient id="sh-sail" x1="0" x2="1"><stop offset="0" stop-color="#121114"/><stop offset=".55" stop-color="#38343b"/><stop offset="1" stop-color="#19171c"/></linearGradient><linearGradient id="sh-hull" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4c3a30"/><stop offset=".55" stop-color="#33261f"/><stop offset="1" stop-color="#1b1412"/></linearGradient></defs>
 <g class="boat">
 <ellipse class="thrust" cx="116" cy="206" rx="92" ry="9"/><path fill="#5c1a22" d="M54 184h34l-7 16H62zM138 184h34l-8 16h-19z"/>
 <path fill="none" stroke="#8f7478" stroke-width=".7" d="M62 64L36 100M62 64L84 100M62 64L40 100M62 64L80 100M62 64L44 100M62 64L76 100M62 64L48 100M62 64L72 100M104 38L74 126M104 38L128 126M104 38L78 126M104 38L124 126M104 38L82 126M104 38L120 126M104 38L86 126M104 38L116 126M164 44L140 116M164 44L190 116M164 44L144 116M164 44L186 116M164 44L148 116M164 44L182 116M164 44L152 116M164 44L178 116M164 16L222 80M164 56L214 84M104 10L164 18M62 36L104 12M62 36L16 92"/>
@@ -183,7 +184,7 @@
 <path fill="#efe6d0" d="M230 101l2 3 1-4 2 4 1.5-4 1.5 4 2-4v-2h-10zM232 113l1-3 2 2 1-3 1 3 2-2v4q-3 3-7-1z"/><path fill="none" stroke="#6f6252" stroke-width=".7" d="M224 82l5 3-1 3M236 77l-1 5"/>
 <path fill="#c9a24a" d="M186 111c6-4 11-1 10 5s-5 6-4 12 6 7 3 14-6 6-8 12l-4-3c4-6 3-9 5-13s-3-8-3-14 3-7 1-13z"/><path fill="none" stroke="#7d5f22" stroke-width=".9" d="M190 114a2 2 0 1 1 0 4M191 133a2 2 0 1 1-1 4"/>
 </g></svg>
-  </div>
+  </button>
   <div class="sea-greeting">
 <article class="first-entry home-info">
     <header class="entry-header">
@@ -249,8 +250,9 @@
 
   </div>
   <h2 class="sea-title"><a href="/projects/">Projects</a></h2>
+  <p class="sea-guide" hidden><span class="sea-help"></span> <span class="sea-count" role="status"></span></p>
   <ul class="islands">
-<li class="island">
+<li class="island" data-name="Synapse">
   <i class="way"></i><i class="way"></i>
   <a href="/synapse/">
     <div class="island-art">
@@ -281,8 +283,16 @@
       <p>A live plan, code, and mental model mindmap for coding agents.</p>
     </div>
   </a>
+  <div class="log" id="log-synapse" role="region" aria-labelledby="log-synapse-name" tabindex="-1" hidden>
+  <p class="log-number">Island 1 of 6</p>
+  <h3 id="log-synapse-name">Synapse</h3>
+  <p>It gives a coding agent a live map to draw on while it works, so you can follow what it plans, how it understands the code and which files it touches.</p>
+  <ul><li>Shows the plan and the code it touches on one canvas</li><li>Works with Claude Code, Cursor, OpenCode, Codex and others</li><li>Points out blocked steps, and files two agents are both changing</li></ul>
+  <p class="log-links"><a href="/synapse/">Project site</a><a href="https://github.com/vss-island/synapse">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
-<li class="island">
+<li class="island" data-name="Ohara">
   <i class="way"></i><i class="way"></i>
   <a href="/ohara/">
     <div class="island-art">
@@ -313,8 +323,16 @@
       <p>A context index built on git history.</p>
     </div>
   </a>
+  <div class="log" id="log-ohara" role="region" aria-labelledby="log-ohara-name" tabindex="-1" hidden>
+  <p class="log-number">Island 2 of 6</p>
+  <h3 id="log-ohara-name">Ohara</h3>
+  <p>It indexes a repository&#39;s commits, then answers questions like &quot;how was this done before?&quot; for Claude Code and other agents, all on your own machine. It&#39;s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.</p>
+  <ul><li>Finds past changes by meaning, not only by keyword</li><li>Explains why a piece of code looks the way it does</li><li>Reads Rust, TypeScript, JavaScript, Python, Java and Kotlin</li></ul>
+  <p class="log-links"><a href="/ohara/">Project site</a><a href="https://github.com/vss-island/ohara">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
-<li class="island">
+<li class="island" data-name="Punk Records">
   <i class="way"></i><i class="way"></i>
   <a href="/punk-records/">
     <div class="island-art">
@@ -344,8 +362,16 @@
       <p>A shared, searchable knowledge store for agent sessions.</p>
     </div>
   </a>
+  <div class="log" id="log-punk-records" role="region" aria-labelledby="log-punk-records-name" tabindex="-1" hidden>
+  <p class="log-number">Island 3 of 6</p>
+  <h3 id="log-punk-records-name">Punk Records</h3>
+  <p>What one agent session discovers, the others can look up. It&#39;s named after Vegapunk&#39;s shared cloud brain in One Piece.</p>
+  <ul><li>Searches your team first, then your unit and the whole company</li><li>Agents reach it over MCP, and people from a terminal</li><li>Written in Go, on PostgreSQL</li></ul>
+  <p class="log-links"><a href="/punk-records/">Project site</a><a href="https://github.com/vss-island/punk-records">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
-<li class="island">
+<li class="island" data-name="Herald">
   <i class="way"></i><i class="way"></i>
   <a href="https://github.com/vss-island/herald">
     <div class="island-art">
@@ -409,8 +435,16 @@
       <p>Runs many Claude Code sessions in one terminal and brings up the one that needs you.</p>
     </div>
   </a>
+  <div class="log" id="log-herald" role="region" aria-labelledby="log-herald-name" tabindex="-1" hidden>
+  <p class="log-number">Island 4 of 6</p>
+  <h3 id="log-herald-name">Herald</h3>
+  <p>You work on one thing while Herald watches the rest, and it brings up whichever session has a question, an error or a finished task.</p>
+  <ul><li>Errors come first, then permission prompts, then finished work</li><li>Sessions keep running if Herald restarts or crashes</li><li>Shows what each session has changed as it works</li></ul>
+  <p class="log-links"><a href="https://github.com/vss-island/herald">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
-<li class="island">
+<li class="island" data-name="Poneglyph">
   <i class="way"></i><i class="way"></i>
   <a href="https://vss-island.github.io/poneglyph/">
     <div class="island-art">
@@ -443,8 +477,16 @@
       <p>A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.</p>
     </div>
   </a>
+  <div class="log" id="log-poneglyph" role="region" aria-labelledby="log-poneglyph-name" tabindex="-1" hidden>
+  <p class="log-number">Island 5 of 6</p>
+  <h3 id="log-poneglyph-name">Poneglyph</h3>
+  <p>Payments between shards never happen in part, and every reader sees sums as of one instant. It&#39;s written in Rust and still young, so don&#39;t keep real money in it yet.</p>
+  <ul><li>Connects with psql and other Postgres clients</li><li>Runs on one machine or several, or inside a Rust program</li><li>Keeps an append-only log of everything</li></ul>
+  <p class="log-links"><a href="https://vss-island.github.io/poneglyph/">Project site</a><a href="https://github.com/vss-island/poneglyph">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
-<li class="island">
+<li class="island" data-name="Tortoise">
   <i class="way"></i><i class="way"></i>
   <a href="https://github.com/vss-island/tortoise-datastore">
     <div class="island-art">
@@ -475,11 +517,19 @@
       <p>A key-value and vector store for Redis clients, with cheap branches.</p>
     </div>
   </a>
+  <div class="log" id="log-tortoise" role="region" aria-labelledby="log-tortoise-name" tabindex="-1" hidden>
+  <p class="log-number">Island 6 of 6</p>
+  <h3 id="log-tortoise-name">Tortoise</h3>
+  <p>An agent can try changes in a branch, compare them, then merge the branch or drop it. It&#39;s a work in progress, with no release yet.</p>
+  <ul><li>Branches take the same short time to make, however much data there is</li><li>Searches vectors by similarity, attributes and words, also inside a branch</li><li>Confirms a write only once it&#39;s on disk</li></ul>
+  <p class="log-links"><a href="https://github.com/vss-island/tortoise-datastore">GitHub</a><button type="button" class="log-next">Next island</button></p>
+  <button type="button" class="log-close" aria-label="Close">×</button>
+</div>
 </li>
 
   </ul>
 </div>
-<script defer src="/js/island-map.77a84020728b0985.js"></script>
+<script defer src="/js/island-map.22e681e15148845b.js"></script>
 <section class="home-blog">
   <h2><a href="/blog/">Blog</a></h2>
 <article class="post-row">

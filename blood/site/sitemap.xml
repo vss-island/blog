@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://vsslog.dev/</loc></url>
-<url><loc>https://vsslog.dev/posts/ai-atrophy/</loc></url>
-<url><loc>https://vsslog.dev/posts/hello-world/</loc></url>
+<url><loc>https://vsslog.dev/</loc><lastmod>2026-10-18</lastmod></url>
+<url><loc>https://vsslog.dev/posts/ai-atrophy/</loc><lastmod>2026-10-18</lastmod></url>
+<url><loc>https://vsslog.dev/posts/hello-world/</loc><lastmod>2022-01-29</lastmod></url>
 <url><loc>https://vsslog.dev/about/</loc></url>
 <url><loc>https://vsslog.dev/blog/</loc></url>
 <url><loc>https://vsslog.dev/privacy-policy/</loc></url>
 <url><loc>https://vsslog.dev/projects/</loc></url>
 <url><loc>https://vsslog.dev/terms-of-service-agreement/</loc></url>
+<url><loc>https://vsslog.dev/posts/</loc><lastmod>2026-10-18</lastmod></url>
+<url><loc>https://vsslog.dev/tags/</loc></url>
+<url><loc>https://vsslog.dev/categories/</loc></url>
 </urlset>

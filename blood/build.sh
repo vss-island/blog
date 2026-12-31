@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the site into blood/site, which Cloudflare publishes on this branch. Files from static/ are left out.
+# Builds the site into blood/site. Files from static/ are left out, because Cloudflare adds them itself.
 set -eu
 cd "$(dirname "$0")"
 rm -rf site

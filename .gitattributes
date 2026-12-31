@@ -18,3 +18,6 @@
 *.jpg   binary
 *.png   binary
 *.gif   binary
+
+# Built by GitHub, not by hand.
+blood/site/** linguist-generated

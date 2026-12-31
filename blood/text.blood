@@ -65,6 +65,68 @@ pub fn smart(source: str) -> str fails { std.Malformed } {
     out.to_str()?
 }
 
+priv fn tone_class(tone: syntax.Tone) -> str {
+    match tone {
+        .Keyword | .Operator => "code-keyword",
+        .StringLit | .Constant => "code-string",
+        .Comment | .Info => "code-comment",
+        .Number => "code-number",
+        .Type | .Function | .Property => "code-name",
+        .Addition => "code-added",
+        .Deletion => "code-removed",
+        _ => "",
+    }
+}
+
+priv fn highlight_code(language: str, code: str) -> str {
+    let out = ""
+    let lexer = syntax.start(language)
+    for line in code.lines() {
+        let spans: Vec<syntax.Span> = []
+        syntax.lex_line(mut lexer, line, mut spans)
+        for span in spans {
+            let part: str = line[span.start..span.end]
+            let piece = part.clone()
+            let class = tone_class(span.tone)
+            let text = html.escape_attr(piece)
+            out.push(if class.is_empty() { text } else { "<span class=\"$class\">$text</span>" })
+        }
+        out.push("\n")
+    }
+    out
+}
+
+/// Colours the code blocks that name their language.
+pub fn highlight(source: str) -> str fails { std.Malformed } {
+    let opening = "<pre><code class=\"language-"
+    let out = ""
+    let from: u64 = 0
+    loop {
+        let start = source.find_from(opening, from) ?? break
+        let name_end = source.find_from("\">", start + opening.len()) ?? break
+        let end = source.find_from("</code></pre>", name_end) ?? break
+        let before: str = source[from..name_end + 2]
+        let language: str = source[start + opening.len()..name_end]
+        let code: str = source[name_end + 2..end]
+        out.push(before)
+        out.push(highlight_code(language, html.decode_entities(code.clone())))
+        from = end
+    }
+    let rest: str = source[from..source.len()]
+    out.push(rest)
+    out
+}
+
+/// A word as part of an address: `Go fast` becomes `go-fast`.
+pub fn slugify(name: str) -> str { std.text.ascii_lower_str(name.trim()).replace(" ", "-") }
+
+/// Text as a JSON string that is safe inside a script element.
+pub fn json_text(text: str) -> str fails { std.Malformed } {
+    let out = std.bytes.Bytes.new()
+    std.json.push_str(mut out, text)
+    out.to_str()?.replace("<", "\\u003c")
+}
+
 /// The words in `html`, without its tags.
 pub fn count_words(html: str) -> u64 {
     let words: u64 = 0
@@ -122,4 +184,8 @@ test "words are counted outside tags" {
 
 test "stylesheets lose comments and blank lines" {
     assert squeeze_css("/* a */\na {\n  b: c;\n}\n\n/* d */") == "a {\nb: c;\n}\n"
+}
+
+test "JSON text can't close its script" {
+    assert json_text("a \"b\" </script>")? == "\"a \\\"b\\\" \\u003c/script>\""
 }

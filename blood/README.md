@@ -1,22 +1,28 @@
-# The blog in Blood
+# The blog's builder
 
-An experiment: builds the blog with a small program written in [Blood](https://blood-lang.org/) instead of Hugo.
-The live site still uses Hugo. Both read the same posts, project list, drawings, styles and scripts.
+A small program in [Blood](https://blood-lang.org/) that turns the posts, project list, drawings, styles and scripts
+in this repository into the site.
+
+- **To publish:** push a post or any other change. GitHub builds the site and saves it in `site/`, and Cloudflare
+  publishes that. Every branch gets its own test address.
+- **To write a post:** add a file to `content/posts/`, starting like the ones there. `scene` picks its picture, `draft: true` hides it, and a post
+  with a date in the future waits for the first build after that date.
+- **To add a project:** add it to `data/projects.yaml`. `story` and `finds` are what its island says when the ship arrives.
+- **In a post:** besides Markdown, `{{< figure src="" alt="" caption="" >}}`, `{{< video src="" >}}` and
+  `{{< audio src="" >}}` work, each on a line of its own.
+
+## On your own computer
+
+You need Blood 0.0.28 and Clang 16 or newer.
 
 ```sh
 git submodule update --init   # the PaperMod styles
 cd blood
 blood test
-blood run -- .. ../public     # writes the site to public/
+blood run -- .. ../public     # the whole site, in public/
 ```
 
-It needs Blood 0.0.28 and Clang 16 or newer.
+`templates/` holds the page frame, the greeting and the share buttons. If `site/` has a merge conflict, take either
+side: GitHub builds it again after the merge.
 
-Not carried over from Hugo: tag and category pages, the `/posts/` list, the structured data for search engines,
-publication dates in the page head, code highlighting, and shortcodes other than `figure` and `projects`.
-`templates/` holds the page frame, the greeting and the share buttons, copied from the Hugo site's output.
-
-## Test address
-
-Cloudflare builds this branch with Hugo, so `hugo.yaml` here makes no pages of its own and publishes `blood/site` as it is.
-Run `./preview.sh` and commit `site/` after a change. Don't merge that part: it would switch the live site to this version.
+Blood is very new and changes often. The version is pinned in `package.blood` and `.github/workflows/build.yml`.

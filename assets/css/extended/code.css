@@ -1,0 +1,13 @@
+/* Colours for code blocks. The block itself is dark in both themes. */
+.code-keyword { color: #7fb8ff; }
+.code-string { color: #f0b48a; }
+.code-comment { color: #9aa4ad; }
+.code-number { color: #8fd6c2; }
+.code-name { color: #e6d08a; }
+.code-added { color: #8fd694; }
+.code-removed { color: #ff9b93; }
+
+/* PaperMod lays code out as a grid, which would put every coloured piece on its own line. */
+.md-content pre code {
+    display: block;
+}

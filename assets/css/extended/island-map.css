@@ -105,7 +105,15 @@ body {
     left: 0;
     width: 118px;
     margin: -96px 0 0 -59px;
+    padding: 0;
+    border-radius: 16px;
+    cursor: grab;
     visibility: hidden;
+}
+
+.ship:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 6px;
 }
 
 .ship.ready {
@@ -203,7 +211,7 @@ body {
     left: -8px;
 }
 
-.island a {
+.island > a {
     display: block;
 }
 
@@ -292,6 +300,145 @@ body {
     font-size: 15px;
     line-height: 1.45;
     text-wrap: balance;
+}
+
+/* How to play, and how far you've got. */
+.sea-guide {
+    position: relative;
+    margin: -16px 0 40px;
+    color: var(--secondary);
+    font-size: 16px;
+}
+
+.sea-count {
+    color: var(--content);
+    font-weight: 600;
+}
+
+/* A flag goes up on the islands you've been to. */
+.island.explored .island-art::after {
+    content: "";
+    position: absolute;
+    right: 6%;
+    bottom: 4%;
+    width: 22px;
+    height: 34px;
+    background: linear-gradient(var(--signal), var(--signal)) 2px 0 / 20px 14px no-repeat, linear-gradient(var(--ring), var(--ring)) 0 0 / 2px 100% no-repeat;
+    clip-path: polygon(0 0, 100% 20%, 2px 42%, 2px 100%, 0 100%);
+}
+
+/* An island's log, which opens when the ship arrives. */
+.log {
+    position: absolute;
+    top: calc(var(--waterline) + 16px);
+    left: 50%;
+    z-index: 3;
+    scroll-margin: 24px;
+    width: 340px;
+    margin-left: -170px;
+    padding: 20px 22px;
+    background: var(--theme);
+    border: 1.5px solid var(--ring);
+    border-radius: 16px;
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--beam) 18%, transparent), 0 24px 48px rgb(0 20 30 / 0.28);
+    text-align: start;
+    animation: unfold 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.log[hidden] {
+    display: none;
+}
+
+.log:focus {
+    outline: none;
+}
+
+.island.open {
+    z-index: 2;
+}
+
+.island .log p {
+    margin: 0 0 12px;
+    text-wrap: pretty;
+}
+
+.island .log .log-number {
+    margin-bottom: 4px;
+    color: var(--secondary);
+    font-size: 14px;
+}
+
+.island .log h3 {
+    margin-bottom: 10px;
+    font-size: 22px;
+}
+
+.log ul {
+    margin: 0 0 16px;
+    padding-left: 18px;
+    color: var(--content);
+    font-size: 15px;
+    line-height: 1.45;
+    list-style: disc;
+}
+
+.log li + li {
+    margin-top: 6px;
+}
+
+.log li::marker {
+    color: var(--signal);
+}
+
+.island .log .log-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+    margin: 0;
+}
+
+.island .log-links a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-decoration-color: var(--ring);
+    text-underline-offset: 0.3rem;
+}
+
+.log-next {
+    margin-left: auto;
+    padding: 7px 14px;
+    border: 1.5px solid var(--ring);
+    border-radius: 999px;
+    color: var(--primary);
+    font: inherit;
+    font-weight: 600;
+}
+
+.log-next:hover {
+    background: color-mix(in srgb, var(--beam) 25%, transparent);
+}
+
+.log-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 40px;
+    height: 40px;
+    color: var(--secondary);
+    font-size: 24px;
+    line-height: 1;
+}
+
+.log-close:hover {
+    color: var(--primary);
+}
+
+@keyframes unfold {
+    from {
+        opacity: 0;
+        transform: translateY(-12px) scale(0.96);
+    }
 }
 
 /* Island drawings */
@@ -423,7 +570,7 @@ body {
         margin-top: 120px;
     }
 
-    .island a {
+    .island > a {
         display: grid;
         grid-template-columns: 150px minmax(0, 1fr);
         gap: 16px;
@@ -439,7 +586,7 @@ body {
         text-wrap: pretty;
     }
 
-    .island:nth-child(even) a {
+    .island:nth-child(even) > a {
         grid-template-columns: minmax(0, 1fr) 150px;
     }
 
@@ -465,10 +612,25 @@ body {
     .island:first-child .way:first-child {
         top: calc(100% + 24px);
     }
+
+    .island {
+        scroll-margin-top: 24px;
+    }
+
+    /* The log slides up from the bottom of the screen. */
+    .log {
+        position: fixed;
+        inset: auto 12px 12px;
+        width: auto;
+        max-height: 70vh;
+        margin: 0;
+        overflow-y: auto;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .ship svg,
+    .log,
     .float,
     .pad .ticks,
     .island-art .beam,
