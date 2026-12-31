@@ -1,7 +1,7 @@
 /// Tests for reading posts, pages and projects in content.blood.
 namespace blog
 
-fn no_projects() -> Projects { Projects { agents: [], databases: [] } }
+fn no_projects() -> Projects { Projects { agents: [], databases: [], docs: [] } }
 
 fn no_art() -> Art { Art { islands: Map.new(), scenes: Map.new(), ship: "" } }
 
@@ -113,9 +113,10 @@ test "Markdown tables, links and raw HTML work" {
 }
 
 test "projects are read into their groups" {
-    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    island: synapse\n    summary: Maps.\n    site: /synapse/\n    repo: https://x/s\n    story: 'It''s live.'\n    finds:\n      - One\n      - Two\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\n")?
+    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    island: synapse\n    summary: Maps.\n    site: /synapse/\n    repo: https://x/s\n    story: 'It''s live.'\n    finds:\n      - One\n      - Two\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\ndocs:\n  - name: Kozuki\n    repo: https://x/k\n")?
     assert all.agents.len() == 1
     assert all.databases.len() == 1
+    assert all.docs[0].name == "Kozuki"
     let p = all.agents[0].clone()
     assert p.name == "Synapse"
     assert p.island == "synapse"

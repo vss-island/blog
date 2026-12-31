@@ -15,3 +15,7 @@ intro: Here are a few projects I'm working on.
 ## Databases
 
 {{< projects "databases" >}}
+
+## Documentation
+
+{{< projects "docs" >}}

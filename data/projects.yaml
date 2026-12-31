@@ -65,3 +65,14 @@ databases:
       - 'Branches take the same short time to make, however much data there is'
       - 'Searches vectors by similarity, attributes and words, also inside a branch'
       - 'Confirms a write only once it''s on disk'
+docs:
+  - name: Kozuki
+    island: kozuki
+    summary: Turns a folder of Markdown into a documentation website.
+    site: https://vss-island.github.io/kozuki/
+    repo: https://github.com/vss-island/kozuki
+    story: 'It builds the docs of Harald, Poneglyph and Tortoise. It''s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it''s written in a language called Blood.'
+    finds:
+      - 'Every page can be read without JavaScript'
+      - 'A broken link stops the build'
+      - 'Search, diagrams and a dark mode come with it'
