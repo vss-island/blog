@@ -1,0 +1,260 @@
+/// The HTML of every page. Drawings, styles and scripts are the Hugo site's own files.
+namespace blog
+
+pub const SITE: str = "https://vsslog.dev"
+
+pub struct Art {
+    pub islands: Map<str, str>
+    pub scenes: Map<str, str>
+    pub ship: str
+}
+
+pub struct Shell {
+    pub page: str
+    pub greeting: str
+    pub share: str
+    pub stylesheet: str
+    pub sea_js: str
+    pub map_js: str
+    pub year: i32
+}
+
+priv fn drawing(from: Map<str, str>, name: str, fallback: str) -> str {
+    from.lookup(name) ?? from.lookup(fallback) ?? ""
+}
+
+priv fn hover_art(name: str, art: Art) -> str {
+    """
+    <div class="island-art">
+      <svg class="pad" viewBox="0 0 240 190" aria-hidden="true">
+        <path class="lift" d="M30 150L8 186a112 22 0 0 0 224 0l-22-36z"/>
+        <ellipse cx="120" cy="186" rx="112" ry="22"/><ellipse class="ticks" cx="120" cy="186" rx="96" ry="18"/><ellipse class="core" cx="120" cy="186" rx="62" ry="11"/>
+      </svg>
+      <div class="float">${drawing(art.islands, name, "plain")}</div>
+    </div>
+    """
+}
+
+priv fn scene(name: str, art: Art) -> str {
+    "<div class=\"scene\">${drawing(art.scenes, name, "bottle")}</div>"
+}
+
+priv fn civil(date: std.time.Date, format: str) -> str {
+    std.time.format_civil(std.time.DateTime { date, time: std.time.TimeOfDay { hour: 0, minute: 0, second: 0, nano: 0 } }, format)
+}
+
+priv fn long_date(date: std.time.Date) -> str { "${civil(date, "%B")} ${date.day.to_u64()}, ${date.year}" }
+
+priv fn post_meta(page: Page) -> str {
+    let minutes = "<span>${page.minutes} min</span>"
+    if page.date is .Some(date) { "<span title='$date'>${long_date(date)}</span>&nbsp;·&nbsp;$minutes" } else { minutes }
+}
+
+pub fn project_rows(projects: Vec<Project>, art: Art) -> str {
+    let out = "<div class=\"projects\">\n"
+    for p in projects {
+        let name = html.escape_text(p.name)
+        let main = html.escape_attr(if p.site.is_empty() { p.repo } else { p.site })
+        let repo = html.escape_attr(p.repo)
+        let id = std.text.ascii_lower_str(p.name).replace(" ", "-")
+        let site = if p.site.is_empty() { "" } else { "<a href=\"$main\" aria-label=\"$name project site\">Project site</a>" }
+        out.push("""
+            <section class="project">
+            <a class="project-art" href="$main" tabindex="-1" aria-hidden="true">${hover_art(p.island, art)}</a>
+            <div class="project-body">
+            <h3 id="$id"><a href="$main">$name</a></h3>
+            <p>${html.escape_text(p.summary)}</p>
+            <p class="project-links">$site<a href="$repo" aria-label="$name on GitHub">GitHub</a></p>
+            </div>
+            </section>
+
+            """)
+    }
+    out.push("</div>")
+    out
+}
+
+priv fn post_row(page: Page, art: Art) -> str {
+    """
+    <article class="post-row">
+      ${scene(page.scene, art)}
+      <div>
+        <h3><a href="$SITE${page.path}">${html.escape_text(page.title)}</a></h3>
+        <p>${html.escape_text(page.summary)}</p>
+        <div class="post-row-meta">${post_meta(page)}</div>
+      </div>
+    </article>
+
+    """
+}
+
+priv fn page_top(page: Page, art: Art) -> str {
+    let described = if page.is_post { "\n<p class=\"post-description\">${html.escape_text(page.description)}</p>" } else { "" }
+    let meta = if page.is_post && !page.hide_meta { "\n<div class=\"post-meta\">${post_meta(page)}</div>" } else { "" }
+    let picture = if page.is_post { scene(page.scene, art) } else { hover_art(page.art, art) }
+    """
+    <header class="sea page-top">
+      <div>
+        <h1>${html.escape_text(page.title)}</h1>$described$meta
+      </div>
+      $picture
+    </header>
+    """
+}
+
+/// Everything around `main`: the head, menu and footer.
+priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, main: str) -> str {
+    let menu = ""
+    for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/projects/")] {
+        let active = if item.1 == path { " class=\"active\"" } else { "" }
+        menu.push("<li><a href=\"$SITE${item.1}\" title=\"${item.0}\"><span$active>${item.0}</span></a></li>")
+    }
+    let home = path == "/"
+    let feed = if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"$SITE/index.xml\" title=\"rss\">" } else { "" }
+    let safe_title = html.escape_attr(title)
+    fill(shell.page, [
+        ("full_title", if home { "Vss Log" } else { "$safe_title | Vss Log" }),
+        ("title", safe_title),
+        ("description", html.escape_attr(description)),
+        ("permalink", "$SITE$path"),
+        ("stylesheet", shell.stylesheet.clone()),
+        ("sea_js", shell.sea_js.clone()),
+        ("alternate", feed),
+        ("article_meta", ""),
+        ("og_type", if home || path == "/404.html" { "website" } else { "article" }),
+        ("body_class", if kind == "list" { " class=\"list\"" } else { "" }),
+        ("menu", menu),
+        ("year", "${shell.year}"),
+        ("main", main.clone()),
+    ])
+}
+
+pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -> str {
+    let islands = ""
+    for group in [projects.agents.clone(), projects.databases.clone()] {
+        for p in group {
+            let link = html.escape_attr(if p.site.is_empty() { p.repo } else { p.site })
+            islands.push("""
+                <li class="island">
+                  <i class="way"></i><i class="way"></i>
+                  <a href="$link">
+                    ${hover_art(p.island, art)}
+                    <div class="island-text">
+                      <h3>${html.escape_text(p.name)}</h3>
+                      <p>${html.escape_text(p.summary)}</p>
+                    </div>
+                  </a>
+                </li>
+
+                """)
+        }
+    }
+    let rows = ""
+    for i in 0..std.num.min(posts.len(), 5) { rows.push(post_row(posts[i], art)) }
+    let main = """
+        <div class="sea">
+          <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
+          <div class="ship" aria-hidden="true">
+            <svg viewBox="0 0 252 216">${art.ship}</svg>
+          </div>
+          <div class="sea-greeting">
+        ${shell.greeting}
+          </div>
+          <h2 class="sea-title"><a href="/projects/">Projects</a></h2>
+          <ul class="islands">
+        $islands
+          </ul>
+        </div>
+        <script defer src="${shell.map_js}"></script>
+        <section class="home-blog">
+          <h2><a href="/blog/">Blog</a></h2>
+        $rows
+        </section>
+        """
+    wrap(shell, "Vss Log", "Personal website for Vikas Shetty", "/", "list", main)
+}
+
+pub fn blog_page(shell: Shell, page: Page, posts: Vec<Page>, art: Art) -> str {
+    let main = page_top(page, art)
+    let year: i32 = 0
+    for post in posts {
+        if post.date is .Some(date) && date.year != year {
+            if year != 0 { main.push("</div></section>") }
+            year = date.year
+            main.push("\n<section class=\"year\"><h2 id=\"$year\">$year</h2><div>\n")
+        }
+        main.push(post_row(post, art))
+    }
+    if year != 0 { main.push("</div></section>") }
+    wrap(shell, page.title, page.description, page.path, "list", main)
+}
+
+priv fn post_link(class: str, label: str, post: Page) -> str {
+    "<a class=\"$class\" href=\"$SITE${post.path}\"><span class=\"title\">$label</span><span>${html.escape_text(post.title)}</span></a>"
+}
+
+/// A post or a page. `newer` and `older` are the posts either side of it.
+pub fn single_page(shell: Shell, page: Page, newer: Option<Page>, older: Option<Page>, art: Art) -> str {
+    let nav = ""
+    if newer is .Some(post) { nav.push(post_link("prev", "« Prev", post)) }
+    if older is .Some(post) { nav.push(post_link("next", "Next »", post)) }
+    if !nav.is_empty() { nav = "<nav class=\"paginav\">$nav</nav>" }
+    let share = ""
+    if !page.hide_share {
+        let title_url = ""
+        std.url.encode_component(mut title_url, page.title)
+        let link_url = ""
+        std.url.encode_component(mut link_url, "$SITE${page.path}")
+        share = fill(shell.share, [("title", html.escape_attr(page.title)), ("title_url", title_url), ("link_url", link_url)])
+    }
+    let main = """
+        <article class="post-single">
+        ${page_top(page, art)}
+        <div class="post-content md-content">
+        ${page.body}
+        </div>
+        <footer class="post-footer">
+        $nav
+        $share
+        </footer>
+        </article>
+        """
+    wrap(shell, page.title, page.description, page.path, "single", main)
+}
+
+pub fn missing_page(shell: Shell, art: Art) -> str {
+    let main = "<header class=\"sea page-top\"><h1>404</h1>${hover_art("ship", art)}</header>"
+    wrap(shell, "404 Page not found", "Personal website for Vikas Shetty", "/404.html", "list", main)
+}
+
+/// The RSS feed, which holds posts only.
+pub fn feed(posts: Vec<Page>) -> str {
+    let items = ""
+    for post in posts {
+        let date = if post.date is .Some(d) { civil(d, "%a, %d %b %Y %T +0000") } else { "" }
+        let link = "$SITE${post.path}"
+        items.push("""
+            <item><title>${html.escape_text(post.title)}</title><link>$link</link><pubDate>$date</pubDate><guid>$link</guid><description>${html.escape_text(html.escape_text(post.description))}</description></item>
+
+            """)
+    }
+    """
+    <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+    <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+    <title>Vss Log</title><link>$SITE/</link><description>Recent content on Vss Log</description><language>en-us</language>
+    <atom:link href="$SITE/index.xml" rel="self" type="application/rss+xml"/>
+    $items</channel></rss>
+
+    """
+}
+
+pub fn sitemap(pages: Vec<str>) -> str {
+    let urls = ""
+    for path in pages { urls.push("<url><loc>$SITE$path</loc></url>\n") }
+    """
+    <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    $urls</urlset>
+
+    """
+}
