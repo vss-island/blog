@@ -1,8 +1,0 @@
-{{- /* A drawing from islands/ hovering over a ring of light. The context is the drawing's name; it defaults to a plain island. */ -}}
-<div class="island-art">
-  <svg class="pad" viewBox="0 0 240 190" aria-hidden="true">
-    <path class="lift" d="M30 150L8 186a112 22 0 0 0 224 0l-22-36z"/>
-    <ellipse cx="120" cy="186" rx="112" ry="22"/><ellipse class="ticks" cx="120" cy="186" rx="96" ry="18"/><ellipse class="core" cx="120" cy="186" rx="62" ry="11"/>
-  </svg>
-  <div class="float">{{ partial (printf "islands/%s.svg" (. | default "plain")) . }}</div>
-</div>

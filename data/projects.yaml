@@ -1,6 +1,7 @@
 # Used by the projects page and the home page.
 # `island` names the drawing in layouts/_partials/islands/ for both pages;
 # without it, the project gets a plain island.
+# `story` and `finds` are what the home page tells you when the ship arrives.
 # `site` is optional: without it, the project's name links to its repository.
 agents:
   - name: Synapse
@@ -8,28 +9,58 @@ agents:
     summary: A live plan, code, and mental model mindmap for coding agents.
     site: /synapse/
     repo: https://github.com/vss-island/synapse
+    story: 'It gives a coding agent a live map to draw on while it works, so you can follow what it plans, how it understands the code and which files it touches.'
+    finds:
+      - 'Shows the plan and the code it touches on one canvas'
+      - 'Works with Claude Code, Cursor, OpenCode, Codex and others'
+      - 'Points out blocked steps, and files two agents are both changing'
   - name: Ohara
     island: ohara
     summary: A context index built on git history.
     site: /ohara/
     repo: https://github.com/vss-island/ohara
+    story: 'It indexes a repository''s commits, then answers questions like "how was this done before?" for Claude Code and other agents, all on your own machine. It''s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.'
+    finds:
+      - 'Finds past changes by meaning, not only by keyword'
+      - 'Explains why a piece of code looks the way it does'
+      - 'Reads Rust, TypeScript, JavaScript, Python, Java and Kotlin'
   - name: Punk Records
     island: punk-records
     summary: A shared, searchable knowledge store for agent sessions.
     site: /punk-records/
     repo: https://github.com/vss-island/punk-records
+    story: 'What one agent session discovers, the others can look up. It''s named after Vegapunk''s shared cloud brain in One Piece.'
+    finds:
+      - 'Searches your team first, then your unit and the whole company'
+      - 'Agents reach it over MCP, and people from a terminal'
+      - 'Written in Go, on PostgreSQL'
   - name: Herald
     island: herald
     summary: Runs many Claude Code sessions in one terminal and brings up the one that needs you.
     repo: https://github.com/vss-island/herald
+    story: 'You work on one thing while Herald watches the rest, and it brings up whichever session has a question, an error or a finished task.'
+    finds:
+      - 'Errors come first, then permission prompts, then finished work'
+      - 'Sessions keep running if Herald restarts or crashes'
+      - 'Shows what each session has changed as it works'
 databases:
   - name: Poneglyph
     island: poneglyph
     summary: A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.
     site: https://vss-island.github.io/poneglyph/
     repo: https://github.com/vss-island/poneglyph
+    story: 'Payments between shards never happen in part, and every reader sees sums as of one instant. It''s written in Rust and still young, so don''t keep real money in it yet.'
+    finds:
+      - 'Connects with psql and other Postgres clients'
+      - 'Runs on one machine or several, or inside a Rust program'
+      - 'Keeps an append-only log of everything'
   - name: Tortoise
     island: tortoise
     summary: A key-value and vector store for Redis clients, with cheap branches.
     site: /tortoise/
     repo: https://github.com/vss-island/tortoise-datastore
+    story: 'An agent can try changes in a branch, compare them, then merge the branch or drop it. It''s a work in progress, with no release yet.'
+    finds:
+      - 'Branches take the same short time to make, however much data there is'
+      - 'Searches vectors by similarity, attributes and words, also inside a branch'
+      - 'Confirms a write only once it''s on disk'

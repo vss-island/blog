@@ -1,0 +1,239 @@
+/// Reads the posts and pages in content/ and the projects in data/projects.yaml.
+namespace blog
+
+pub struct Page {
+    pub title: str
+    pub description: str
+    pub summary: str
+    pub path: str
+    pub date: Option<std.time.Date>
+    pub art: str
+    pub scene: str
+    pub layout: str
+    pub is_post: bool
+    pub hide_meta: bool
+    pub hide_share: bool
+    pub hidden: bool
+    pub tags: Vec<str>
+    pub categories: Vec<str>
+    pub body: str
+    pub minutes: u64
+}
+
+pub struct Project {
+    pub name: str
+    pub island: str
+    pub summary: str
+    pub story: str
+    pub finds: Vec<str>
+    pub site: str
+    pub repo: str
+}
+
+pub struct Projects {
+    pub agents: Vec<Project>
+    pub databases: Vec<Project>
+}
+
+pub struct BadContent {
+    pub file: str
+    pub problem: str
+}
+
+priv fn field(doc: yaml.Doc, node: yaml.NodeId, key: str) -> str {
+    if doc.get(node, key) is .Some(id) && !doc.is_null(id) { doc.as_str(id) ?? "" } else { "" }
+}
+
+/// A list of words, or one word on its own.
+priv fn list_field(doc: yaml.Doc, node: yaml.NodeId, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(id) = doc.get(node, key) else { return out }
+    if doc.kind(id) == .Seq {
+        for i in 0..doc.child_count(id) {
+            if doc.at(id, i) is .Some(item) && doc.as_str(item) is .Some(text) { out.push(text) }
+        }
+    } else {
+        let text = field(doc, node, key)
+        if !text.is_empty() { out.push(text) }
+    }
+    out
+}
+
+priv fn parse_yaml(file: str, source: str) -> yaml.Doc fails { BadContent } {
+    yaml.Doc.parse(source) catch {
+        e => fail BadContent { file: file.clone(), problem: "line ${e.line}: ${e.msg}" },
+    }
+}
+
+priv fn parse_date(file: str, text: str) -> Option<std.time.Date> fails { BadContent } {
+    if text.is_empty() { return .None }
+    let parts = text.split("-")
+    if parts.len() == 3 {
+        let year = std.num.parse_u64(parts[0]) ?? 0
+        let month = std.num.parse_u64(parts[1]) ?? 0
+        let day = std.num.parse_u64(parts[2]) ?? 0
+        if year > 0 && year < 10_000 && month >= 1 && month <= 12 && day >= 1 && day <= 31 {
+            let date = std.time.civil_from_days(std.time.days_from_civil(std.time.Date { year: year.to_i32(), month: 1, day: 1 }))
+            let start = std.time.add_months(date, month.to_i64() - 1)
+            return .Some(std.time.add_days(start, day.to_i64() - 1))
+        }
+    }
+    fail BadContent { file: file.clone(), problem: "the date should look like 2026-12-31, not $text" }
+}
+
+priv fn attribute(tag: str, name: str) -> str {
+    let key = "$name=\""
+    let start = (tag.find(key) ?? return "") + key.len()
+    let end = tag.find_from("\"", start) ?? return ""
+    let value: str = tag[start..end]
+    value.clone()
+}
+
+priv fn markdown(source: str) -> str fails { std.Malformed } {
+    let options = md.Options { flavor: .Gfm, unsafe_html: true, heading_ids: true }
+    smart(md.to_html_with(emoji(source), options))?
+}
+
+/// The HTML for a line holding a shortcode, such as `{{< figure src="..." >}}`.
+priv fn shortcode(file: str, tag: str, projects: Projects, art: Art) -> str fails { BadContent, std.Malformed } {
+    if tag.starts_with("{{< figure ") {
+        let caption = markdown(attribute(tag, "caption").replace("\\\"", "\""))?
+        let src = html.escape_attr(attribute(tag, "src"))
+        let alt = html.escape_attr(attribute(tag, "alt"))
+        return "<figure><img loading=\"lazy\" src=\"$src\" alt=\"$alt\"><figcaption>$caption</figcaption></figure>"
+    }
+    if tag.starts_with("{{< video ") {
+        return "<video controls preload=\"metadata\" src=\"${html.escape_attr(attribute(tag, "src"))}\"></video>"
+    }
+    if tag.starts_with("{{< audio ") {
+        return "<audio controls preload=\"metadata\" src=\"${html.escape_attr(attribute(tag, "src"))}\"></audio>"
+    }
+    if tag == "{{< projects \"agents\" >}}" { return project_rows(projects.agents, art) }
+    if tag == "{{< projects \"databases\" >}}" { return project_rows(projects.databases, art) }
+    fail BadContent { file: file.clone(), problem: "unknown shortcode $tag" }
+}
+
+/// Markdown to HTML. Shortcodes wait in comments so they don't break up the text around them.
+priv fn render_body(file: str, source: str, projects: Projects, art: Art) -> str fails { BadContent, std.Malformed } {
+    let text = ""
+    let blocks: Vec<str> = []
+    for line in source.lines() {
+        if line.starts_with("{{<") {
+            text.push("<!--shortcode ${blocks.len()}-->\n")
+            blocks.push(shortcode(file, line.trim(), projects, art)?)
+        } else {
+            text.push(line)
+            text.push("\n")
+        }
+    }
+    let out = markdown(text)?
+    for i in 0..blocks.len() {
+        out = out.replace("<!--shortcode $i-->", blocks[i])
+    }
+    link_headings(highlight(out)?)
+}
+
+/// Adds the hidden `#` link that the theme shows beside a heading.
+priv fn link_headings(source: str) -> str {
+    let out = ""
+    for line in source.lines() {
+        let id = if line.starts_with("<h") { attribute(line, " id") } else { "" }
+        if !id.is_empty() && line.len() > 5 && line.starts_with("<h${line[2..3]} id=") && line.ends_with("</h${line[2..3]}>") {
+            let head: str = line[0..line.len() - 5]
+            let tail: str = line[line.len() - 5..line.len()]
+            out.push("$head<a hidden class=\"anchor\" aria-hidden=\"true\" href=\"#$id\">#</a>$tail\n")
+        } else {
+            out.push(line)
+            out.push("\n")
+        }
+    }
+    out
+}
+
+pub fn parse_page(file: str, source: str, is_post: bool, projects: Projects, art: Art) -> Page fails { BadContent, std.Malformed } {
+    if !source.starts_with("---\n") { fail BadContent { file: file.clone(), problem: "it should start with ---" } }
+    let end = source.find_from("\n---", 3) catch {
+        NotFound {} => fail BadContent { file: file.clone(), problem: "the front matter has no closing ---" },
+    }
+    let head: str = source[4..end + 1]
+    let rest: str = source[end + 4..source.len()]
+    let doc = parse_yaml(file, head)?
+    let .Some(root) = doc.root_id() else { fail BadContent { file: file.clone(), problem: "the front matter is empty" } }
+    let url = field(doc, root, "url")
+    let given = field(doc, root, "slug")
+    let slug = if given == "" { slugify(file.replace("content/", "").replace("posts/", "").replace(".md", "")) } else { given }
+    let path = if is_post { "/posts/$slug/" } else if url == "" { "/$slug/" } else if url.ends_with("/") { url.clone() } else { "$url/" }
+    let body = render_body(file, rest, projects, art)?
+    let minutes = (count_words(body) + 212) / 213
+    let summary = smart(field(doc, root, "summary"))?
+    let described = field(doc, root, "description")
+    Page {
+        title: field(doc, root, "title")
+        description: if described.is_empty() { summary.clone() } else { described }
+        summary
+        path
+        date: parse_date(file, field(doc, root, "date"))?
+        art: field(doc, root, "art")
+        scene: field(doc, root, "scene")
+        layout: field(doc, root, "layout")
+        is_post
+        hide_meta: field(doc, root, "hidemeta") == "true"
+        hide_share: field(doc, root, "disableShare") == "true"
+        hidden: field(doc, root, "draft") == "true"
+        tags: list_field(doc, root, "tags")
+        categories: list_field(doc, root, "categories")
+        body
+        minutes
+    }
+}
+
+priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project> fails { std.Malformed } {
+    let out: Vec<Project> = []
+    let .Some(group) = doc.get(root, name) else { return out }
+    for i in 0..doc.child_count(group) {
+        if doc.at(group, i) is .Some(item) {
+            out.push(Project {
+                name: field(doc, item, "name")
+                island: field(doc, item, "island")
+                summary: field(doc, item, "summary")
+                story: smart(field(doc, item, "story"))?
+                finds: list_field(doc, item, "finds")
+                site: field(doc, item, "site")
+                repo: field(doc, item, "repo")
+            })
+        }
+    }
+    out
+}
+
+pub fn parse_projects(file: str, source: str) -> Projects fails { BadContent, std.Malformed } {
+    let doc = parse_yaml(file, source)?
+    let .Some(root) = doc.root_id() else { fail BadContent { file: file.clone(), problem: "it is empty" } }
+    Projects { agents: parse_group(doc, root, "agents")?, databases: parse_group(doc, root, "databases")? }
+}
+
+test "a post gets its address, date and reading time" {
+    let projects = Projects { agents: [], databases: [] }
+    let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
+    let source = "---\ntitle: \"Hi\"\ndate: \"2026-10-18\"\nslug: hi\nsummary:\n  It's on.\n---\n\n### One two\n\nIt's text.\n"
+    let page = parse_page("hi.md", source, true, projects, art)?
+    assert page.path == "/posts/hi/"
+    assert page.summary == "It’s on."
+    assert page.minutes == 1
+    assert page.date == .Some(std.time.Date { year: 2026, month: 10, day: 18 })
+    assert page.body.contains("<h3 id=\"one-two\">One two<a hidden")
+    assert page.body.contains("<p>It’s text.</p>")
+    assert !page.hidden
+}
+
+test "drafts, tags and code are read" {
+    let projects = Projects { agents: [], databases: [] }
+    let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
+    let source = "---\ntitle: Hi\ndate: 2026-10-18\ndraft: true\ntags: [Rust, \"Go fast\"]\n---\n\n```rust\nlet a = \"<b>\";\n```\n"
+    let page = parse_page("content/posts/Go fast.md", source, true, projects, art)?
+    assert page.path == "/posts/go-fast/"
+    assert page.hidden
+    assert page.tags.len() == 2
+    assert page.body.contains("<span class=\"code-keyword\">let</span>")
+    assert page.body.contains("<span class=\"code-string\">&quot;&lt;b&gt;&quot;</span>")
+}
