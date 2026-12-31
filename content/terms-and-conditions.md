@@ -8,7 +8,7 @@ summary: "Terms of Service Agreement for using Vss's blog."
 draft: false
 ---
 
-Last Revision Made On: **22-02-2021**
+Last Revision Made On: **31-12-2026**
 
 PLEASE READ THIS TERMS OF SERVICE AGREEMENT CAREFULLY. BY USING THIS WEBSITE,
 SUBSRIBING TO OUR PRODUCTS AND/OR USING OUR SERVICES FROM THIS WEBSITE YOU AGREE
@@ -50,7 +50,7 @@ further emails and solicitations from Vikas Shetty.
 **Proprietary Rights**. Vikas Shetty has proprietary rights and trade secrets in
 the Products & Services mentioned in this Website. You may copy, reproduce,
 resell or redistribute any Products & Services manufactured and/or distributed
-by Vikas Shetty under the Terms & Conditions of the [CC BY-NA 4.0][cc by-na 4.0].
+by Vikas Shetty under the terms of the [MIT License][mit license].
 
 **Sales Tax**. If you purchase any Products and/or Services, you will be
 responsible for paying any applicable sales tax (_**if any**_).
@@ -66,8 +66,8 @@ instead the information is often gathered from other sources. To the extent that
 Vikas Shetty does create the content on this Website, such content is protected
 by intellectual property laws of the India, foreign nations, and international
 bodies. Unauthorized use of the material may violate copyright, trademark,
-and/or other laws. You acknowledge that your use of the content on this Website
-is for personal, noncommercial use. Any links to third-party websites are
+and/or other laws. You may use the content that Vikas Shetty creates, also
+commercially, as described under "License" below. Any links to third-party websites are
 provided solely as a convenience to you. Vikas Shetty does not endorse the
 contents on any such third-party websites. Vikas Shetty is not responsible for
 the content of or any damage that may result from your access to or reliance on
@@ -79,18 +79,15 @@ use of this website by anyone. You will not use the Website for illegal
 purposes. You will (1) abide by all applicable local, state, national, and
 international laws and regulations in your use of the Website (including laws
 regarding intellectual property), (2) not interfere with or disrupt the use and
-enjoyment of the Website by other users, (3) not resell material on the Website,
-(4) not engage, directly or indirectly, in transmission of "spam", chain
-letters, junk mail or any other type of unsolicited communication, and (5) not
+enjoyment of the Website by other users, (3) not engage, directly or indirectly, in transmission of "spam", chain
+letters, junk mail or any other type of unsolicited communication, and (4) not
 defame, harass, abuse, or disrupt other users of the Website
 
-License. By using this Website, you are granted a limited, non-exclusive,
-non-transferable right to use the content and materials on the Website in
-connection with your normal, noncommercial, use of the Website under the Terms &
-Conditions laid down by [CC BY-NA 4.0][cc by-na 4.0]. You may copy, reproduce,
-transmit, distribute, or create derivative works of such content or information
-with/without express written authorization from Vikas Shetty or the applicable
-third party (if third party content is at issue).
+License. The content on this Website that Vikas Shetty creates is available under
+the [MIT License][mit license]. You may use, copy, change, distribute and sell
+it, as long as you include the copyright notice and the text of that license.
+Content of third parties, such as pictures and fonts, stays under the terms of
+its owners.
 
 Sharing Information. By sharing your personal information, storing, or
 transmitting any content with us on the Website, you hereby grant Vikas Shetty a
@@ -256,5 +253,5 @@ BOUND BY ALL OF THE TERMS AND CONDITIONS OF THIS AGREEMENT.
 
 <!-- Reference Links -->
 
-[cc by-na 4.0]: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+[mit license]: https://github.com/vss-island/blog/blob/main/LICENSE
 [supreme court of india]: https://main.sci.gov.in/jurisdiction
