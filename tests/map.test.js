@@ -170,3 +170,42 @@ test("a trip still ends at its island when the window changes size on the way", 
     await page.locator("#log-kozuki").waitFor({ timeout: 5000 });
     await close();
 });
+
+// What each project is built with, as its repository says.
+const USES = {
+    Synapse: ["TypeScript"], Ohara: ["Rust", "SQLite"], "Punk Records": ["Go", "PostgreSQL"], Harald: ["Rust"],
+    Poneglyph: ["Rust"], Tortoise: ["Rust"], Kozuki: ["Blood"],
+};
+
+for (const [device, options] of Object.entries({
+    desktop: {},
+    tablet: { viewport: { width: 760, height: 900 } },
+    phone: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true },
+})) test(`every card shows what its project uses at its side on a ${device}`, async () => {
+    const { page, close } = await open("/", { reducedMotion: "reduce", ...options });
+    for (const name of ISLANDS) {
+        await island(page, name).locator("> a").evaluate((link) => link.click());
+        const card = island(page, name).locator(".log");
+        assert.ok(await card.isVisible(), name);
+        assert.deepEqual(await card.locator(".log-uses li").allInnerTexts(), USES[name], name);
+        const fits = await card.evaluate((log) => {
+            const box = log.getBoundingClientRect();
+            const uses = log.querySelector(".log-uses");
+            const side = uses.getBoundingClientRect();
+            return {
+                onScreen: box.left >= 0 && box.right <= innerWidth,
+                atTheSide: side.left > box.left + box.width / 2 && side.right < box.right,
+                clearOfClose: side.top >= log.querySelector(".log-close").getBoundingClientRect().bottom,
+                pictures: [...uses.querySelectorAll("li")].every((li) => li.querySelector("svg").getBoundingClientRect().height > 40),
+                names: uses.scrollWidth <= uses.clientWidth,
+            };
+        });
+        assert.ok(await card.locator(".log-next").evaluate((button) => {
+            button.scrollIntoView({ block: "nearest" });
+            const { left, top, width, height } = button.getBoundingClientRect();
+            return [0.1, 0.5, 0.9].every((part) => document.elementFromPoint(left + width * part, top + height / 2) === button);
+        }), `${name}: nothing covers its button`);
+        for (const [what, right] of Object.entries(fits)) assert.ok(right, `${name}: ${what}`);
+    }
+    await close();
+});

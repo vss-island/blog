@@ -11,6 +11,7 @@ in this repository into the site.
 - **Pictures, videos and sounds** go in `static/`. The build stops if a post shows one that isn't there or is on another site, or if a
   post starts with a setting the builder doesn't know, so nothing goes missing without a word. Drafts can show missing pictures.
 - **To add a project:** add it to `agents`, `databases` or `docs` in `data/projects.yaml`. `story` and `finds` are what its island says when the ship arrives.
+  `uses` is what it is built with. Each name there needs a picture in `layouts/_partials/tools/`, or the build stops.
 - **In a page:** `intro` is the line under its title.
 - **In a post:** besides Markdown, `{{< figure src="" alt="" caption="" >}}`, `{{< video src="" >}}` and
   `{{< audio src="" >}}` work, each on a line of its own.

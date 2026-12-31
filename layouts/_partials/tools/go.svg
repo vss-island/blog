@@ -1,0 +1,14 @@
+{{- /* The Go gopher, redrawn in blue. Designed by Renee French, CC BY 4.0. The card that shows it says so. */ -}}
+<svg viewBox="0 0 300 404" aria-hidden="true">
+  <g fill="#f6d2a2" stroke="#16232b" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M30 199C16 196 4 203 4 212c0 12 14 16 25 11l8-6z"/><path d="M269 196c14-4 27 2 27 11 0 13-14 17-25 11l-8-6z"/><path d="M60 372c-14 2-26 14-24 24 3 9 20 8 28 1l20-14z"/><path d="M238 370c14 2 26 14 23 24-3 9-19 8-27 1l-18-15z"/></g>
+  <path fill="none" stroke="#16232b" stroke-width="4" stroke-linecap="round" d="M5 211l12-1M295 206l-12-1M43 397l8-10M254 395l-7-10"/>
+  <g stroke="#16232b" stroke-width="7"><circle cx="34" cy="50" r="27" fill="#74cfe8"/><circle cx="254" cy="45" r="27" fill="#74cfe8"/></g>
+  <circle cx="35" cy="52" r="10" fill="#16232b"/><circle cx="253" cy="46" r="10" fill="#16232b"/>
+  <path fill="#74cfe8" stroke="#16232b" stroke-width="8" d="M150 5C96 4 56 24 39 66c-13 33-17 72-13 105 4 28 6 42 4 72-2 28-3 50-1 78 4 44 40 74 118 75 80 0 116-26 122-72 3-28 1-52-1-80-2-30 0-48 0-72 1-38-1-73-12-104C240 24 204 6 150 5z"/>
+  <path fill="#a9e4f3" d="M60 100c-14 32-14 74-8 98 3 14 14 10 13-4-3-32-2-62 5-86 2-9-6-16-10-8z"/>
+  <g fill="#fff" stroke="#16232b" stroke-width="6"><circle cx="96" cy="62" r="38"/><circle cx="190" cy="58" r="38"/></g>
+  <circle cx="76" cy="64" r="13" fill="#16232b"/><circle cx="170" cy="61" r="13" fill="#16232b"/><circle cx="80" cy="60" r="4" fill="#fff"/><circle cx="174" cy="57" r="4" fill="#fff"/>
+  <path fill="#fff" stroke="#16232b" stroke-width="5" stroke-linejoin="round" d="M128 116l1 24c1 8 14 8 16 0l1-10 1 10c2 8 15 8 16 0l1-24z"/>
+  <path fill="#f6d2a2" stroke="#16232b" stroke-width="5" d="M144 98c-14 0-29 8-29 19 0 12 18 13 29 5 11 8 31 6 31-6 0-11-16-18-31-18z"/>
+  <path fill="#16232b" d="M144 83c-10 0-18 6-17 11 2 7 10 8 18 8s16-2 16-9-8-10-17-10z"/><ellipse cx="139" cy="89" rx="5" ry="2.500" fill="#fff" opacity="0.6"/>
+</svg>
