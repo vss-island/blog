@@ -34,14 +34,15 @@ agents:
       - 'Searches your team first, then your unit and the whole company'
       - 'Agents reach it over MCP, and people from a terminal'
       - 'Written in Go, on PostgreSQL'
-  - name: Herald
-    island: herald
+  - name: Harald
+    island: harald
     summary: Runs many Claude Code sessions in one terminal and brings up the one that needs you.
-    repo: https://github.com/vss-island/herald
-    story: 'You work on one thing while Herald watches the rest, and it brings up whichever session has a question, an error or a finished task.'
+    site: /harald/
+    repo: https://github.com/vss-island/harald
+    story: 'You work on one thing while Harald watches the rest, and it brings up whichever session has a question, an error or a finished task.'
     finds:
       - 'Errors come first, then permission prompts, then finished work'
-      - 'Sessions keep running if Herald restarts or crashes'
+      - 'Sessions keep running if Harald restarts or crashes'
       - 'Shows what each session has changed as it works'
 databases:
   - name: Poneglyph
