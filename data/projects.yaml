@@ -2,6 +2,7 @@
 # `island` names the drawing in layouts/_partials/islands/ for both pages;
 # without it, the project gets a plain island.
 # `story` and `finds` are what the home page tells you when the ship arrives.
+# `uses` is what it is built with. Each has a picture in layouts/_partials/tools/.
 # `site` is optional: without it, the project's name links to its repository.
 agents:
   - name: Synapse
@@ -9,6 +10,7 @@ agents:
     summary: A live mindmap of what your coding agent is planning, thinking and changing.
     site: /synapse/
     repo: https://github.com/vss-island/synapse
+    uses: [TypeScript]
     story: 'The agent fills in the map while it works. When it gets stuck, you can answer its question right there, and a finished session can leave you a list of what to settle before you merge.'
     finds:
       - 'Shows the plan and the code it touches on one canvas'
@@ -19,6 +21,7 @@ agents:
     summary: Searches git history, so an agent can ask how something was done before and why code looks the way it does.
     site: /ohara/
     repo: https://github.com/vss-island/ohara
+    uses: [Rust, SQLite]
     story: 'It indexes a repository''s commits and their changes for Claude Code and other agents, and does all the indexing and searching on your own machine. It''s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.'
     finds:
       - 'Finds past changes by meaning, not only by keyword'
@@ -29,6 +32,7 @@ agents:
     summary: Shared memory for AI agents. What one session learns, the next one can find.
     site: /punk-records/
     repo: https://github.com/vss-island/punk-records
+    uses: [Go, PostgreSQL]
     story: 'Agents store facts as they learn them, and later sessions find them by asking in plain language. It''s named after Vegapunk''s shared cloud brain in One Piece.'
     finds:
       - 'Searches your team, unit, function and company together, and ranks the closer ones higher'
@@ -39,6 +43,7 @@ agents:
     summary: Runs many Claude Code sessions in one terminal and brings up the one that needs you.
     site: /harald/
     repo: https://github.com/vss-island/harald
+    uses: [Rust]
     story: 'You work on one thing while Harald watches the rest. Once you''re idle in its sidebar, it opens the session that needs you most, and it never pulls you out of one you''re working in.'
     finds:
       - 'Errors come first, then permission prompts and other questions, then finished work'
@@ -50,6 +55,7 @@ databases:
     summary: A write-optimized SQL database, built with ledgers in mind.
     site: /poneglyph/
     repo: https://github.com/vss-island/poneglyph
+    uses: [Rust]
     story: 'Payments between shards never happen in part, and every reader sees sums as of one instant. It''s written in Rust and still young, so don''t keep real money in it yet.'
     finds:
       - 'Connects with psql and other Postgres clients'
@@ -60,6 +66,7 @@ databases:
     summary: A key-value store and vector database with cheap branches.
     site: /tortoise/
     repo: https://github.com/vss-island/tortoise-datastore
+    uses: [Rust]
     story: 'An agent can try changes in a branch, compare them, then merge the branch or drop it. Redis clients can connect, though it has only a few of the commands of Redis. It''s a work in progress, with no release yet.'
     finds:
       - 'Branches take the same short time to make, however much data there is'
@@ -71,6 +78,7 @@ docs:
     summary: Turns a folder of Markdown into a documentation website.
     site: https://vss-island.github.io/kozuki/
     repo: https://github.com/vss-island/kozuki
+    uses: [Blood]
     story: 'It builds the docs of every project here, its own included. It''s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it''s written in a language called Blood.'
     finds:
       - 'Every page can be read without JavaScript'

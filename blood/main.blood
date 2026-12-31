@@ -80,6 +80,19 @@ priv fn check_media(site: str, file: str, page: Page) needs { std.sys.Fs } fails
     }
 }
 
+/// Stops the build if a project uses something that has no picture.
+pub fn check_tools(file: str, projects: Projects, art: Art) fails { BadContent } {
+    for group in [projects.agents.clone(), projects.databases.clone(), projects.docs.clone()] {
+        for project in group {
+            for tool in project.uses {
+                if art.tools.lookup(slugify(tool)) is .None {
+                    fail BadContent { file: file.clone(), problem: "${project.name} uses $tool, which needs a picture in layouts/_partials/tools/${slugify(tool)}.svg" }
+                }
+            }
+        }
+    }
+}
+
 priv fn newest_first(a: Page, b: Page) -> Ordering {
     let day_a = if a.date is .Some(d) { std.time.days_from_civil(d) } else { 0 }
     let day_b = if b.date is .Some(d) { std.time.days_from_civil(d) } else { 0 }
@@ -92,9 +105,11 @@ pub fn build(site: str, out: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fai
     let art = Art {
         islands: read_drawings("$partials/islands", ship)?
         scenes: read_drawings("$partials/scenes", ship)?
+        tools: read_drawings("$partials/tools", "")?
         ship
     }
     let projects = parse_projects("data/projects.yaml", std.sys.Fs.read_text("$site/data/projects.yaml")?)?
+    check_tools("data/projects.yaml", projects, art)?
 
     let posts: Vec<Page> = []
     let today = std.time.wall_ns() / 86_400_000_000_000

@@ -6,6 +6,8 @@ pub const SITE: str = "https://vsslog.dev"
 pub struct Art {
     pub islands: Map<str, str>
     pub scenes: Map<str, str>
+    /// What projects are built with, by lower-case name.
+    pub tools: Map<str, str>
     pub ship: str
 }
 
@@ -143,8 +145,23 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
     ])
 }
 
+/// What a project is built with, for the side of its card.
+priv fn use_list(project: Project, art: Art) -> str {
+    let items = ""
+    for tool in project.uses { items.push("<li>${art.tools.lookup(slugify(tool)) ?? ""}<span>${html.escape_text(tool)}</span></li>") }
+    if items.is_empty() { "" } else { "<div class=\"log-uses\"><h4>Uses</h4><ul>$items</ul></div>" }
+}
+
+/// The gopher's license asks for its maker's name wherever it is shown.
+priv fn credit(project: Project) -> str {
+    for tool in project.uses {
+        if tool == "Go" { return "<p class=\"log-credit\">Gopher redrawn from <a href=\"https://go.dev/blog/gopher\">Renee French’s</a>, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a></p>" }
+    }
+    ""
+}
+
 /// What an island tells you once the ship has arrived.
-priv fn log_card(project: Project, number: u64, count: u64) -> str {
+priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
     let id = slugify(project.name)
     let name = html.escape_text(project.name)
     let site = if project.site.is_empty() { "" } else { "<a href=\"${html.escape_attr(project.site)}\">Project site</a>" }
@@ -152,9 +169,11 @@ priv fn log_card(project: Project, number: u64, count: u64) -> str {
     <div class="log" id="log-$id" role="region" aria-labelledby="log-$id-name" tabindex="-1" hidden>
       <p class="log-number">Island $number of $count</p>
       <h3 id="log-$id-name">$name</h3>
+      ${use_list(project, art)}
       <p>${html.escape_text(project.story)}</p>
       ${find_list(project)}
       <p class="log-links">$site<a href="${html.escape_attr(project.repo)}">GitHub</a><button type="button" class="log-next">Next island</button></p>
+      ${credit(project)}
       <button type="button" class="log-close" aria-label="Close">×</button>
     </div>
     """
@@ -182,7 +201,7 @@ pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -
                   <p>${html.escape_text(p.summary)}</p>
                 </div>
               </a>
-              ${log_card(p, i + 1, all.len())}
+              ${log_card(p, i + 1, all.len(), art)}
             </li>
 
             """)

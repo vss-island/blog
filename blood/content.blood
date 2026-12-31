@@ -30,6 +30,8 @@ pub struct Project {
     pub summary: str
     pub story: str
     pub finds: Vec<str>
+    /// What it is built with, by the names shown on the card.
+    pub uses: Vec<str>
     pub site: str
     pub repo: str
 }
@@ -255,6 +257,7 @@ priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project>
                 summary: field(doc, item, "summary")
                 story: smart(field(doc, item, "story"))?
                 finds: list_field(doc, item, "finds")
+                uses: list_field(doc, item, "uses")
                 site: field(doc, item, "site")
                 repo: field(doc, item, "repo")
             })
@@ -271,7 +274,7 @@ pub fn parse_projects(file: str, source: str) -> Projects fails { BadContent, st
 
 test "a post gets its address, date and reading time" {
     let projects = Projects { agents: [], databases: [], docs: [] }
-    let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
+    let art = Art { islands: Map.new(), scenes: Map.new(), tools: Map.new(), ship: "" }
     let source = "---\ntitle: \"Hi\"\ndate: \"2026-10-18\"\nslug: hi\nsummary:\n  It's on.\n---\n\n### One two\n\nIt's text.\n"
     let page = parse_page("hi.md", source, true, projects, art)?
     assert page.path == "/posts/hi/"
@@ -285,7 +288,7 @@ test "a post gets its address, date and reading time" {
 
 test "drafts, tags and code are read" {
     let projects = Projects { agents: [], databases: [], docs: [] }
-    let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
+    let art = Art { islands: Map.new(), scenes: Map.new(), tools: Map.new(), ship: "" }
     let source = "---\ntitle: Hi\ndate: 2026-10-18\ndraft: true\ntags: [Rust, \"Go fast\"]\n---\n\n```rust\nlet a = \"<b>\";\n```\n"
     let page = parse_page("content/posts/Go fast.md", source, true, projects, art)?
     assert page.path == "/posts/go-fast/"

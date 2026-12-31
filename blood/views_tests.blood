@@ -8,7 +8,10 @@ fn drawings() -> Art {
     let scenes: Map<str, str> = Map.new()
     scenes.insert("bottle", "<bottle/>")
     scenes.insert("building", "<building/>")
-    Art { islands, scenes, ship: "<ship/>" }
+    let tools: Map<str, str> = Map.new()
+    tools.insert("rust", "<crab/>")
+    tools.insert("go", "<gopher/>")
+    Art { islands, scenes, tools, ship: "<ship/>" }
 }
 
 fn small_shell() -> Shell {
@@ -32,7 +35,7 @@ fn a_post(title: str, slug: str, day: str) -> Page fails { BadContent, std.Malfo
 }
 
 fn a_project(name: str, site: str) -> Project {
-    Project { name: name.clone(), island: "synapse", summary: "Sums & more", story: "A story", finds: ["First", "Second"], site: site.clone(), repo: "https://x/repo" }
+    Project { name: name.clone(), island: "synapse", summary: "Sums & more", story: "A story", finds: ["First", "Second"], uses: ["Rust"], site: site.clone(), repo: "https://x/repo" }
 }
 
 test "a project without a site links to its repository" {
@@ -70,6 +73,17 @@ test "the home page shows every island and the five newest posts" {
     assert out.contains("/posts/p5/")
     assert !out.contains("/posts/p6/")
     assert out.contains("href=\"/index.xml\"")
+}
+
+test "a card shows what the project is built with, and credits the gopher" {
+    let p = a_project("One", "")
+    let crab = log_card(p, 1, 1, drawings())
+    assert crab.contains("<h4>Uses</h4><ul><li><crab/><span>Rust</span></li></ul>")
+    assert !crab.contains("Renee French")
+    p.uses = ["Go"]
+    assert log_card(p, 1, 1, drawings()).contains("Renee French")
+    p.uses = []
+    assert !log_card(p, 1, 1, drawings()).contains("Uses")
 }
 
 test "the blog page groups posts by year" {

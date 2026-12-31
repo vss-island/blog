@@ -17,7 +17,8 @@ fn save_site() needs { std.sys.Fs } fails { std.sys.IoError } {
     save("/in/layouts/_partials/islands/plain.svg", "<plain/>")?
     save("/in/layouts/_partials/scenes/bottle.svg", "<bottle>{{ partial \"ship.svg\" . }}</bottle>")?
     save("/in/layouts/_partials/menu/about.svg", "<snail/>")?
-    save("/in/data/projects.yaml", "agents:\n  - name: Synapse\n    repo: https://x/s\n")?
+    save("/in/layouts/_partials/tools/rust.svg", "<crab/>")?
+    save("/in/data/projects.yaml", "agents:\n  - name: Synapse\n    repo: https://x/s\n    uses: [Rust]\n")?
     save("/in/content/posts/old.md", "---\ntitle: Old\ndate: 2001-01-01\ntags: [Go]\n---\nOld words\n")?
     save("/in/content/posts/new.md", "---\ntitle: New\ndate: 2002-02-02\ntags: [Go, Rust]\ncategories: Tech\n---\nNew words\n")?
     save("/in/content/posts/draft.md", "---\ntitle: Secret draft\ndate: 2001-03-03\ndraft: true\n---\n")?
@@ -106,6 +107,18 @@ test "a missing file or a bad post stops the build" {
         save("/in/content/posts/bad.md", "no front matter")?
         let bad: Option<u64> = try build("/in", "/out")
         assert bad is .None
+    }
+}
+
+test "a project that uses something without a picture stops the build" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        let _ = build("/in", "/out")?
+        assert std.sys.Fs.read_text("/out/index.html")?.contains("<crab/>")
+        save("/in/data/projects.yaml", "agents:\n  - name: Synapse\n    repo: https://x/s\n    uses: [Rust, Cobol]\n")?
+        let built: Option<u64> = try build("/in", "/out")
+        assert built is .None
     }
 }
 

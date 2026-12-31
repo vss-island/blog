@@ -3,7 +3,7 @@ namespace blog
 
 fn no_projects() -> Projects { Projects { agents: [], databases: [], docs: [] } }
 
-fn no_art() -> Art { Art { islands: Map.new(), scenes: Map.new(), ship: "" } }
+fn no_art() -> Art { Art { islands: Map.new(), scenes: Map.new(), tools: Map.new(), ship: "" } }
 
 /// Reads a post with these lines of front matter and this body.
 fn post(head: str, body: str) -> Page fails { BadContent, std.Malformed } {
@@ -136,7 +136,7 @@ test "Markdown tables, links and raw HTML work" {
 }
 
 test "projects are read into their groups" {
-    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    island: synapse\n    summary: Maps.\n    site: /synapse/\n    repo: https://x/s\n    story: 'It''s live.'\n    finds:\n      - One\n      - Two\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\ndocs:\n  - name: Kozuki\n    repo: https://x/k\n")?
+    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    island: synapse\n    summary: Maps.\n    site: /synapse/\n    repo: https://x/s\n    story: 'It''s live.'\n    finds:\n      - One\n      - Two\n    uses: [Go, SQLite]\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\ndocs:\n  - name: Kozuki\n    repo: https://x/k\n")?
     assert all.agents.len() == 1
     assert all.databases.len() == 1
     assert all.docs[0].name == "Kozuki"
@@ -147,6 +147,8 @@ test "projects are read into their groups" {
     assert p.repo == "https://x/s"
     assert p.story == "It’s live."
     assert p.finds.len() == 2
+    assert p.uses.len() == 2
+    assert p.uses[1] == "SQLite"
     assert all.databases[0].site == ""
     assert all.databases[0].finds.is_empty()
 }
