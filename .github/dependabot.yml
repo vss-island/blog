@@ -12,18 +12,3 @@ updates:
     target-branch: "main"
     reviewers:
       - "vss96"
-
-  - package-ecosystem: "gitsubmodule"
-    directory: "/"
-    schedule:
-      interval: "daily"
-      time: "06:00"
-      timezone: "Asia/Kolkata"
-    commit-message:
-      prefix: "🔀"
-    labels: ["submodule"]
-    target-branch: "main"
-    ignore:
-      - dependency-name: "docs/blog.wiki"
-    reviewers:
-      - "vss96"
