@@ -466,6 +466,11 @@ body {
     filter: brightness(0.88);
 }
 
+/* Keeps the black parts of a drawing visible at night. */
+[data-theme="dark"] .island-art .rim {
+    filter: brightness(0.92) drop-shadow(0 0 0.8px var(--ring)) drop-shadow(0 0 0.8px var(--ring));
+}
+
 .island-art .glass {
     fill: color-mix(in srgb, var(--beam) 40%, transparent);
     stroke: #f7fbfc;

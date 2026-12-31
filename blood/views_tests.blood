@@ -12,6 +12,8 @@ fn drawings() -> Art {
 }
 
 fn small_shell() -> Shell {
+    let icons: Map<str, str> = Map.new()
+    icons.insert("about", "<snail/>")
     Shell {
         page: "<title>{{full_title}}</title><link href=\"{{permalink}}\">{{alternate}}{{article_meta}}<meta content=\"{{og_type}}\"><body{{body_class}}><ul>{{menu}}</ul>{{main}}<footer>{{year}}</footer>"
         greeting: "<p>Welcome</p>"
@@ -19,6 +21,7 @@ fn small_shell() -> Shell {
         stylesheet: "/s.css"
         sea_js: "/sea.js"
         map_js: "/map.js"
+        icons
         year: 2026
     }
 }
@@ -109,6 +112,13 @@ test "a page can hide its share buttons and has no post details" {
     assert !out.contains("<share>")
     assert !out.contains("BlogPosting")
     assert out.contains("<span class=\"active\">About</span>")
+}
+
+test "the menu shows a picture beside each name and marks the current page" {
+    let page = parse_page("content/about.md", "---\ntitle: About\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = single_page(small_shell(), page, .None, .None, drawings())?
+    assert out.contains("<a href=\"/about/\" aria-current=\"page\"><snail/><span class=\"active\">About</span></a>")
+    assert out.contains("<a href=\"/blog/\"><span>Blog</span></a>")
 }
 
 test "a title can't break out of the page or its structured data" {

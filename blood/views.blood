@@ -16,6 +16,8 @@ pub struct Shell {
     pub stylesheet: str
     pub sea_js: str
     pub map_js: str
+    /// A small picture for each menu item, by its lower-case name.
+    pub icons: Map<str, str>
     pub year: i32
 }
 
@@ -117,7 +119,9 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
     let menu = ""
     for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/projects/")] {
         let active = if item.1 == path { " class=\"active\"" } else { "" }
-        menu.push("<li><a href=\"${item.1}\" title=\"${item.0}\"><span$active>${item.0}</span></a></li>")
+        let current = if item.1 == path { " aria-current=\"page\"" } else { "" }
+        let icon = shell.icons.lookup(slugify(item.0)) ?? ""
+        menu.push("<li><a href=\"${item.1}\"$current>$icon<span$active>${item.0}</span></a></li>")
     }
     let home = path == "/"
     let feed = if kind == "blog" { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/posts/index.xml\" title=\"rss\">" } else if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/index.xml\" title=\"rss\">" } else { "" }
@@ -226,9 +230,11 @@ pub fn blog_page(shell: Shell, page: Page, posts: Vec<Page>, art: Art) -> str {
 
 /// A small ship that sails down beside a post as you read, towards an island at the end.
 priv fn voyage(art: Art) -> str {
+    // Its colours need their own names: a picture further down can't use the ones in here while this is hidden.
+    let ship = art.ship.replace("sh-", "voyage-")
     """
     <div class="voyage" aria-hidden="true"><div class="voyage-route">
-      <svg class="voyage-ship" viewBox="0 0 252 216">${art.ship}</svg>
+      <svg class="voyage-ship" viewBox="0 0 252 216">$ship</svg>
       <div class="voyage-end island-art">${drawing(art.islands, "plain", "plain")}</div>
     </div></div>
     """
