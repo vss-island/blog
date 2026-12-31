@@ -22,6 +22,9 @@ blood test
 blood run -- .. ../public     # the whole site, in public/
 ```
 
+Tests sit beside the code they check, in `*_tests.blood`. `main_tests.blood` builds a tiny site in memory. GitHub runs
+them on every push, and a failure stops the build.
+
 `templates/` holds the page frame, the greeting and the share buttons. If `site/` has a merge conflict, take either
 side: GitHub builds it again after the merge.
 

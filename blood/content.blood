@@ -75,16 +75,20 @@ priv fn parse_date(file: str, text: str) -> Option<std.time.Date> fails { BadCon
         if year > 0 && year < 10_000 && month >= 1 && month <= 12 && day >= 1 && day <= 31 {
             let date = std.time.civil_from_days(std.time.days_from_civil(std.time.Date { year: year.to_i32(), month: 1, day: 1 }))
             let start = std.time.add_months(date, month.to_i64() - 1)
-            return .Some(std.time.add_days(start, day.to_i64() - 1))
+            let day_found = std.time.add_days(start, day.to_i64() - 1)
+            // A day past the end of its month lands in the next one.
+            if day_found.month == start.month { return .Some(day_found) }
         }
     }
     fail BadContent { file: file.clone(), problem: "the date should look like 2026-12-31, not $text" }
 }
 
+/// The value of `name="..."` in a tag. A quote inside the value is written `\"`, and is returned that way.
 priv fn attribute(tag: str, name: str) -> str {
     let key = "$name=\""
     let start = (tag.find(key) ?? return "") + key.len()
     let end = tag.find_from("\"", start) ?? return ""
+    while end > start && tag.byte(end - 1) == '\\' { end = tag.find_from("\"", end + 1) ?? return "" }
     let value: str = tag[start..end]
     value.clone()
 }

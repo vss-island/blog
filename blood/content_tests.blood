@@ -1,0 +1,141 @@
+/// Tests for reading posts, pages and projects in content.blood.
+namespace blog
+
+fn no_projects() -> Projects { Projects { agents: [], databases: [] } }
+
+fn no_art() -> Art { Art { islands: Map.new(), scenes: Map.new(), ship: "" } }
+
+/// Reads a post with these lines of front matter and this body.
+fn post(head: str, body: str) -> Page fails { BadContent, std.Malformed } {
+    parse_page("content/posts/a.md", "---\n$head\n---\n$body", true, no_projects(), no_art())?
+}
+
+fn page(head: str) -> Page fails { BadContent, std.Malformed } {
+    parse_page("content/about me.md", "---\n$head\n---\n", false, no_projects(), no_art())?
+}
+
+/// What the builder says is wrong with a post, or nothing if it's fine.
+fn problem(head: str, body: str) -> str fails { std.Malformed } {
+    try {
+        let _ = post(head, body)?
+        ""
+    } catch {
+        BadContent { file, problem } => "$file: $problem",
+        std.Malformed { at } => fail std.Malformed { at },
+    }
+}
+
+test "a page's address comes from url, then slug, then its file name" {
+    assert page("url: /about/")?.path == "/about/"
+    assert page("url: /about")?.path == "/about/"
+    assert page("slug: me")?.path == "/me/"
+    assert page("title: Me")?.path == "/about-me/"
+    assert post("title: A", "")?.path == "/posts/a/"
+}
+
+test "a missing description falls back to the summary" {
+    let both = post("summary: Short\ndescription: Long", "")?
+    assert both.summary == "Short"
+    assert both.description == "Long"
+    assert post("summary: Short", "")?.description == "Short"
+}
+
+test "page switches and pictures are read" {
+    let p = post("hidemeta: true\ndisableShare: true\nscene: building\nart: ship\nlayout: archives", "")?
+    assert p.hide_meta
+    assert p.hide_share
+    assert p.scene == "building"
+    assert p.art == "ship"
+    assert p.layout == "archives"
+    let plain = post("title: A\ndraft: false", "")?
+    assert !plain.hide_meta
+    assert !plain.hide_share
+    assert !plain.hidden
+}
+
+test "tags can be a list, one word or missing" {
+    assert post("tags: [Go, Rust]", "")?.tags.len() == 2
+    assert post("tags: Go", "")?.tags.len() == 1
+    assert post("title: A", "")?.tags.is_empty()
+    assert post("categories: [Tech]", "")?.categories.len() == 1
+}
+
+test "reading time rounds up at 213 words a minute" {
+    assert post("title: A", "")?.minutes == 0
+    assert post("title: A", "word ".repeat(213))?.minutes == 1
+    assert post("title: A", "word ".repeat(214))?.minutes == 2
+}
+
+test "leap days are read and a missing date is allowed" {
+    assert post("date: 2028-02-29", "")?.date == .Some(std.time.Date { year: 2028, month: 2, day: 29 })
+    assert post("title: A", "")?.date is .None
+}
+
+test "bad dates stop the build and name the file" {
+    for date in ["yesterday", "2026-13-01", "2026-00-10", "2026-10-32", "2026-10", "18-10-2026-1", "2026-02-31", "2027-02-29"] {
+        assert problem("date: \"$date\"", "")? == "content/posts/a.md: the date should look like 2026-12-31, not $date"
+    }
+}
+
+test "broken front matter stops the build" {
+    let bare: Option<Page> = try parse_page("a.md", "Hello", true, no_projects(), no_art())
+    assert bare is .None
+    let unclosed: Option<Page> = try parse_page("a.md", "---\ntitle: A\n", true, no_projects(), no_art())
+    assert unclosed is .None
+    assert problem("title: \"A", "")?.starts_with("content/posts/a.md: line ")
+}
+
+test "figures, videos and audio become HTML" {
+    let body = post("title: A", "Before\n\n{{< figure src=\"/a.gif\" alt=\"A & B\" caption=\"It's *here*\" >}}\n\nAfter\n\n{{< video src=\"/v.mp4\" >}}\n\n{{< audio src=\"/s.mp3\" >}}\n")?.body
+    assert body.contains("<img loading=\"lazy\" src=\"/a.gif\" alt=\"A &amp; B\">")
+    assert body.contains("It’s <em>here</em>")
+    assert body.contains("<video controls preload=\"metadata\" src=\"/v.mp4\"></video>")
+    assert body.contains("<audio controls preload=\"metadata\" src=\"/s.mp3\"></audio>")
+    assert body.contains("<p>Before</p>")
+    assert body.contains("<p>After</p>")
+    assert !body.contains("shortcode")
+}
+
+test "a caption can hold escaped quotes" {
+    let body = post("title: A", "{{< figure src=\"/a.gif\" caption=\"The \\\"wow\\\" face\" >}}\n")?.body
+    assert body.contains("The “wow” face")
+}
+
+test "an unknown shortcode stops the build" {
+    assert problem("title: A", "{{< tweet 1 >}}\n")? == "content/posts/a.md: unknown shortcode {{< tweet 1 >}}"
+}
+
+test "Markdown tables, links and raw HTML work" {
+    let body = post("title: A", "\n| a |\n|---|\n| b |\n\n[x](/y/) :wave:\n\n<div class=\"z\">raw</div>\n")?.body
+    assert body.contains("<td>b</td>")
+    assert body.contains("<a href=\"/y/\">x</a> 👋")
+    assert body.contains("<div class=\"z\">raw</div>")
+}
+
+test "projects are read into their groups" {
+    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    island: synapse\n    summary: Maps.\n    site: /synapse/\n    repo: https://x/s\n    story: 'It''s live.'\n    finds:\n      - One\n      - Two\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\n")?
+    assert all.agents.len() == 1
+    assert all.databases.len() == 1
+    let p = all.agents[0].clone()
+    assert p.name == "Synapse"
+    assert p.island == "synapse"
+    assert p.site == "/synapse/"
+    assert p.repo == "https://x/s"
+    assert p.story == "It’s live."
+    assert p.finds.len() == 2
+    assert all.databases[0].site == ""
+    assert all.databases[0].finds.is_empty()
+}
+
+test "a project file can leave out a group but can't be broken" {
+    assert parse_projects("p.yaml", "agents:\n  - name: A\n")?.databases.is_empty()
+    let broken: Option<Projects> = try parse_projects("p.yaml", "agents: [")
+    assert broken is .None
+}
+
+test "a page can list the projects in one group" {
+    let all = parse_projects("p.yaml", "agents:\n  - name: Synapse\n    repo: https://x/s\ndatabases:\n  - name: Tortoise\n    repo: https://x/t\n")?
+    let body = parse_page("content/projects.md", "---\ntitle: P\n---\n{{< projects \"agents\" >}}\n", false, all, no_art())?.body
+    assert body.contains("<h3 id=\"synapse\">")
+    assert !body.contains("Tortoise")
+}
