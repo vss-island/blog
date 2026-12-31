@@ -31,7 +31,9 @@
     let open = -1;
     let frame = 0;
     let steering = false;
-    let watching = false;
+    let chosen = false; // Whether the ship is on a trip you asked for.
+    let watching = false; // Whether the page follows the ship.
+    let scrolled = 0; // Where the page was left. Anywhere else means that you scrolled.
     const held = new Set();
 
     // Which islands you have been to, kept for your next visit where the browser allows it.
@@ -140,6 +142,7 @@
     function stop() {
         cancelAnimationFrame(frame);
         frame = 0;
+        chosen = false;
         speed = { x: 0, y: 0 };
     }
 
@@ -186,7 +189,10 @@
 
         // The page keeps up with the ship if you were watching it, until you scroll away yourself.
         const { top } = sea.getBoundingClientRect();
+        chosen = watch;
         watching = watch && at.y + top > 0 && at.y + top < innerHeight;
+        if (watching) scrollTo({ top: scrollY, behavior: "instant" }); // Ends a smooth scroll that is still going.
+        scrolled = scrollY;
 
         let [sailed, i, last] = [0, 0, performance.now()];
         const step = (now) => {
@@ -198,11 +204,14 @@
             while (i < way.length - 2 && marks[i + 1] < sailed) i++;
             const t = Math.min(1, (sailed - marks[i]) / (marks[i + 1] - marks[i] || 1));
             place(way[i].x + (way[i + 1].x - way[i].x) * t, way[i].y + (way[i + 1].y - way[i].y) * t);
+            watching &&= Math.abs(scrollY - scrolled) < 2;
             if (watching) keepInView();
+            scrolled = scrollY;
             if (total - sailed > 0.5) {
                 frame = requestAnimationFrame(step);
             } else {
                 frame = 0;
+                chosen = false;
                 place(to.x, to.y);
                 arrived?.();
             }
@@ -295,8 +304,6 @@
         logs[i].querySelector(".log-next").addEventListener("click", (event) => visit((i + 1) % islands.length, event.detail === 0));
     });
 
-    for (const scroll of ["wheel", "touchmove"]) addEventListener(scroll, () => (watching = false), { passive: true });
-
     // A click on open water sends the ship there, along the route, and gives you the arrow keys.
     sea.addEventListener("click", (event) => {
         if (event.target.closest("a, button, .log, .sea-greeting, .sea-guide")) return;
@@ -324,7 +331,7 @@
 
     // On phones, the ship follows you down the page until you open a log.
     const visible = new IntersectionObserver((entries) => {
-        if (!phone.matches || !docks.length || open >= 0) return;
+        if (!phone.matches || !docks.length || open >= 0 || chosen) return;
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             docked = islands.indexOf(entry.target);

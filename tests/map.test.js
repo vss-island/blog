@@ -116,3 +116,48 @@ test("the ship sails past the islands one by one", async () => {
     assert.ok(await page.locator("#log-kozuki").isVisible());
     await close();
 });
+
+test("on a phone, a trip you chose isn't cut short when the page scrolls along", async () => {
+    const { page, frames, close } = await open("/", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const sail = async () => {
+        for (let i = 0; i < 80 && (await page.locator(".log:visible").count()) === 0; i++) await frames(10);
+    };
+    await island(page, "Kozuki").scrollIntoViewIfNeeded();
+    await island(page, "Kozuki").locator("> a").tap();
+    await sail();
+    await page.locator("#log-kozuki .log-next").tap();
+    await sail();
+    assert.ok(await page.locator("#log-synapse").isVisible());
+    await close();
+});
+
+test("the page follows the ship until you scroll away", async () => {
+    const { page, frames, close } = await open();
+    await island(page, "Kozuki").locator("> a").evaluate((link) => link.click());
+    for (let i = 0; i < 28; i++) await frames(10);
+    assert.ok((await page.evaluate(() => scrollY)) > 100, "the page follows");
+    await page.evaluate(() => scrollTo(0, 0));
+    await frames(20);
+    assert.equal(await page.evaluate(() => scrollY), 0, "the page stays where you put it");
+    await close();
+});
+
+test("the waves come back after the browser took the graphics card away", async () => {
+    const { page, frames, errors, close } = await open();
+    await page.evaluate(() => {
+        const canvas = document.querySelector(".sea-water");
+        window.happened = [];
+        for (const name of ["webglcontextlost", "webglcontextrestored"]) canvas.addEventListener(name, () => window.happened.push(name));
+        window.card = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+        window.card.loseContext();
+    });
+    const wait = (count) => page.waitForFunction((count) => window.happened.length === count, count, { polling: 100, timeout: 5000 });
+    await wait(1);
+    await page.evaluate(() => window.card.restoreContext());
+    await wait(2);
+    await page.mouse.move(700, 250);
+    await frames(10);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea-water").getContext("webgl2").getError()), 0);
+    assert.deepEqual(errors, []);
+    await close();
+});
