@@ -28,11 +28,11 @@ These are the platforms you can find me on:
 
 - Email: shettyvikas209@gmail.com
 - LinkedIn: [Vikas Shetty][linkedin]
-- Twitter: [@vikas_sshetty][twitter]
+- Twitter: [@vss_96][twitter]
 
 **Note**: I'm more active on Twitter, so you'll definitely want to DM me there.
 
 <!-- Reference Links -->
 [thought-machine]: https://www.thoughtmachine.net/
-[twitter]: https://twitter.com/vikas_sshetty
+[twitter]: https://twitter.com/vss_96
 [linkedin]: https://www.linkedin.com/in/vikas-shetty-456b73114/
