@@ -40,6 +40,13 @@ test "a project without a site links to its repository" {
     assert rows.split("Project site</a>").len() == 2
 }
 
+test "a project lists what it can do" {
+    assert project_rows([a_project("C", "")], drawings()).contains("<ul><li>First</li><li>Second</li></ul>")
+    let quiet = a_project("C", "")
+    quiet.finds = []
+    assert !project_rows([quiet], drawings()).contains("<ul>")
+}
+
 test "unknown drawings fall back to the plain island and the bottle" {
     let art = drawings()
     assert hover_art("nowhere", art).contains("<plain/>")
@@ -86,6 +93,14 @@ test "a post links to its neighbours, tags and share buttons" {
     assert out.contains("<body>")
     let alone = single_page(small_shell(), post, .None, .None, drawings())?
     assert !alone.contains("paginav")
+    assert alone.contains("class=\"voyage\"")
+}
+
+test "a page shows its intro under the title, and has no ship beside it" {
+    let page = parse_page("content/about.md", "---\ntitle: About\nintro: It's _me_\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = single_page(small_shell(), page, .None, .None, drawings())?
+    assert out.contains("<div class=\"page-intro\"><p>It’s <em>me</em></p>")
+    assert !out.contains("voyage")
 }
 
 test "a page can hide its share buttons and has no post details" {

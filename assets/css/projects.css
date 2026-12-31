@@ -1,83 +1,155 @@
-/* Projects page: an island beside each project's name, summary and links. */
+/* Projects page: a voyage from island to island, with what each project does beside it. */
 .projects {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 64px 48px;
-    margin: 40px 0 88px;
+    margin: 24px 0 120px;
 }
 
 .project {
+    --art: 340px;
+    position: relative;
     display: grid;
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 28px;
+    grid-template-columns: var(--art) minmax(0, 1fr);
+    gap: 72px;
     align-items: center;
+}
+
+.project + .project {
+    margin-top: 104px;
+}
+
+/* Islands take turns on the left and the right. */
+.project:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr) var(--art);
+}
+
+.project:nth-child(even) .project-art {
+    order: 1;
 }
 
 .project:nth-child(even) .float {
     animation-delay: -3s;
 }
 
+/* The way from this island to the next one, passing behind both. */
+.project-route {
+    position: absolute;
+    top: calc(100% - 24px);
+    left: calc(var(--art) / 2);
+    z-index: -1;
+    width: calc(100% - var(--art));
+    height: 260px;
+    fill: none;
+    stroke: var(--ring);
+    stroke-width: 1.5;
+    opacity: 0.55;
+}
+
+.project-route path {
+    vector-effect: non-scaling-stroke;
+}
+
+.project:nth-child(even) .project-route {
+    transform: scaleX(-1);
+}
+
+.project:last-child .project-route {
+    display: none;
+}
+
 .md-content .project a {
-    box-shadow: none;
     text-decoration: none;
 }
 
 .md-content .project h3 {
-    margin: 0 0 8px;
-    font-size: 20px;
-    line-height: 1.2;
+    margin: 0 0 12px;
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
 }
 
 .md-content .project p {
+    max-width: 500px;
     margin: 0;
+    color: var(--primary);
+    font-size: 19px;
+    line-height: 1.5;
     text-wrap: pretty;
+}
+
+.md-content .project ul {
+    max-width: 500px;
+    margin: 16px 0 0;
+    font-size: 17px;
+    line-height: 1.5;
 }
 
 .md-content .project .project-links {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 24px;
-    margin-top: 12px;
-    font-size: 16px;
+    margin-top: 16px;
+    font-size: 17px;
 }
 
 .md-content .project .project-links a {
     padding: 4px 0;
-    color: var(--secondary);
     text-decoration: underline;
-    text-decoration-color: var(--tertiary);
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
     text-underline-offset: 0.3rem;
+}
+
+.md-content .project .project-links a:hover {
+    text-decoration-color: currentColor;
 }
 
 .md-content .project h3 a:not(.anchor) {
     color: var(--primary);
 }
 
-.md-content .project h3 a:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.3rem;
-}
-
-.md-content .project .project-links a:hover {
-    color: var(--primary);
-    text-decoration-color: currentColor;
+.md-content .project h3 a:not(.anchor):hover {
+    color: var(--accent);
 }
 
 @media (max-width: 959px) {
-    .projects {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 48px;
+    .project {
+        --art: 240px;
+        gap: 40px;
     }
 }
 
-@media (max-width: 600px) {
-    .project {
-        grid-template-columns: 120px minmax(0, 1fr);
-        gap: 20px;
+/* Phones: each island sits above its text, still on alternate sides. */
+@media (max-width: 759px) {
+    .projects {
+        margin-bottom: 80px;
+    }
+
+    .project:nth-child(n) {
+        --art: 210px;
+        display: block;
+    }
+
+    .project + .project {
+        margin-top: 72px;
+    }
+
+    .project:nth-child(even) .project-art {
+        margin-left: auto;
+    }
+
+    .project-art {
+        display: block;
+        width: var(--art);
+        margin-bottom: 24px;
+    }
+
+    .project-route {
+        display: none;
     }
 
     .md-content .project h3 {
+        font-size: 25px;
+    }
+
+    .md-content .project p {
         font-size: 18px;
     }
 }

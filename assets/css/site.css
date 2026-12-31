@@ -76,8 +76,7 @@ button:focus-visible {
     max-width: calc(var(--nav-width) + 2 * var(--gap));
 }
 
-.md-content > :not(.projects),
-.post-footer {
+.md-content > :not(.projects) {
     max-width: var(--main-width);
     margin-inline: 0;
 }
@@ -231,29 +230,56 @@ button:focus-visible {
     font-size: 18px;
 }
 
+/* The blog page: a route runs down through the years. */
 .year {
     display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    border-top: 1px solid var(--border);
+    grid-template-columns: 176px minmax(0, 1fr);
 }
 
 .year .post-row {
-    grid-template-columns: 320px minmax(0, 1fr);
-    gap: 40px;
-    padding: 32px 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+    gap: 48px;
+    padding: 0 0 72px;
+}
+
+.year .post-row + .post-row {
+    border: 0;
 }
 
 .year h3 {
-    font-size: 24px;
+    font-size: 28px;
     font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.year .post-row p {
+    margin-top: 12px;
+    font-size: 18px;
 }
 
 .year h2 {
-    padding-top: 32px;
-    color: var(--secondary);
-    font-size: 21px;
-    font-weight: 500;
-    line-height: 1.3;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 16px;
+    font-size: 36px;
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.03em;
+}
+
+.year h2::after {
+    content: "";
+    flex: 1;
+    width: 1.5px;
+    margin-left: 4px;
+    background: var(--ring);
+    opacity: 0.55;
+}
+
+.year:last-child h2::after {
+    display: none;
 }
 
 /* Posts and pages */
@@ -264,6 +290,14 @@ button:focus-visible {
     line-height: 1.45;
 }
 
+.page-intro {
+    max-width: 560px;
+    margin-top: 20px;
+    color: var(--secondary);
+    font-size: 21px;
+    line-height: 1.5;
+}
+
 .post-meta {
     margin-top: 12px;
     color: var(--secondary);
@@ -271,15 +305,147 @@ button:focus-visible {
 }
 
 .md-content h2 {
-    font-size: 25px;
+    font-size: 36px;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+}
+
+.md-content h3 {
+    font-weight: 400;
+    letter-spacing: -0.02em;
+}
+
+.md-content li::marker {
+    color: var(--signal);
+}
+
+.md-content blockquote {
+    color: var(--primary);
+    border-color: var(--ring);
+}
+
+.post-read {
+    position: relative;
+}
+
+.post-single .post-content {
+    max-width: var(--main-width);
+}
+
+.post-single .post-content > p:first-child {
+    color: var(--primary);
+    font-size: 22px;
+    line-height: 1.5;
+}
+
+/* The ship sails beside the post as you read. It needs room, and a browser that can tie movement to scrolling. */
+.voyage {
+    display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+    @media (min-width: 1080px) {
+        .voyage {
+            position: absolute;
+            inset: 0 0 0 auto;
+            display: block;
+            width: 200px;
+            container-type: size;
+        }
+    }
+
+    .voyage-route {
+        position: sticky;
+        top: 72px;
+        height: min(100cqh, 100vh - 144px);
+    }
+
+    .voyage-route::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 60px 50%;
+        width: 1.5px;
+        background: var(--ring);
+        opacity: 0.55;
+    }
+
+    .voyage-ship {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        z-index: 1;
+        width: 104px;
+        margin-left: -52px;
+        animation: voyage linear both;
+        animation-timeline: scroll(root);
+    }
+
+    .voyage-end {
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        width: 150px;
+        margin-left: -75px;
+    }
+
+    .voyage-end svg {
+        display: block;
+        width: 100%;
+    }
+
+    /* A post this short needs no voyage. */
+    @container (max-height: 420px) {
+        .voyage-route {
+            display: none;
+        }
+    }
+}
+
+@keyframes voyage {
+    to {
+        top: calc(100% - 180px);
+    }
+}
+
+/* Pages with headings put them beside their text. */
+@media (min-width: 960px) {
+    .page-single .post-content:not(:has(.projects)) {
+        display: grid;
+        grid-template-columns: 260px minmax(0, var(--main-width));
+        column-gap: 60px;
+    }
+
+    .page-single .post-content:not(:has(.projects)) > * {
+        grid-column: 2;
+    }
+
+    .page-single .post-content:not(:has(.projects)) > :is(h2, h3) {
+        grid-column: 1;
+    }
+
+    .page-single .post-content:not(:has(.projects)) > :is(h2, h3) + * {
+        margin-top: 0;
+    }
+}
+
+.page-single .post-content:not(:has(.projects)) > :is(h2, h3) {
+    margin: 0 0 16px;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+}
+
+.page-single .post-content > :not(:last-child):has(+ :is(h2, h3)) {
+    margin-bottom: 64px;
 }
 
 .post-footer {
-    margin-top: 48px;
+    margin-top: 72px;
 }
 
-.post-footer > * {
-    margin-bottom: 10px;
+.post-footer > * + * {
+    margin-top: 40px;
 }
 
 .post-tags {
@@ -305,46 +471,45 @@ button:focus-visible {
 }
 
 .paginav {
-    display: flex;
-    line-height: 1.2;
-    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 48px;
 }
 
 .paginav a {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    width: 50%;
-    padding: 20px 0;
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
 }
 
-.paginav .next {
-    margin-inline-start: auto;
-    text-align: right;
+.paginav .title,
+.paginav .name {
+    display: block;
 }
 
 .paginav .title {
+    margin-bottom: 4px;
     color: var(--secondary);
     font-size: 15px;
 }
 
-.paginav a:hover,
-.paginav a:hover span:not(.title) {
-    color: var(--accent);
+.paginav .name {
+    font-family: var(--display);
+    font-size: 19px;
+    line-height: 1.3;
+    text-wrap: balance;
 }
 
-.paginav span:hover:not(.title) {
-    text-decoration: underline;
-    text-underline-offset: 0.2rem;
+.paginav a:hover .name {
+    color: var(--accent);
 }
 
 .share-buttons {
     display: flex;
     gap: 10px;
-    padding: 20px 0 0;
     overflow-x: auto;
     list-style: none;
-    border-top: 1px solid var(--border);
 }
 
 .share-buttons li,
@@ -384,6 +549,16 @@ button:focus-visible {
     font-size: 14px;
 }
 
+@media (max-width: 959px) {
+    .year {
+        grid-template-columns: 128px minmax(0, 1fr);
+    }
+
+    .year .post-row {
+        gap: 32px;
+    }
+}
+
 @media (max-width: 759px) {
     .page-top {
         grid-template-columns: minmax(0, 1fr);
@@ -396,11 +571,46 @@ button:focus-visible {
         width: 200px;
     }
 
+    .page-intro {
+        font-size: 19px;
+    }
+
+    .md-content h2 {
+        font-size: 28px;
+    }
+
+    .post-single .post-content > p:first-child {
+        font-size: 20px;
+    }
+
+    .paginav {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .paginav a {
+        grid-template-columns: 112px minmax(0, 1fr);
+        gap: 16px;
+    }
+
     .year {
         display: block;
     }
 
-    .year .post-row,
+    .year h2 {
+        padding-bottom: 20px;
+        font-size: 30px;
+    }
+
+    .year h2::after {
+        display: none;
+    }
+
+    .year .post-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+        padding: 0 0 56px;
+    }
+
     .post-row {
         grid-template-columns: 112px minmax(0, 1fr);
         gap: 16px;
@@ -409,8 +619,7 @@ button:focus-visible {
     }
 
     .year h3 {
-        font-size: 19px;
-        font-weight: 500;
+        font-size: 24px;
     }
 
     .home-blog .post-row:first-of-type {
