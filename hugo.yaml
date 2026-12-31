@@ -1,5 +1,4 @@
-# The site is built by the Blood program in blood/, which GitHub runs after every change. Cloudflare's build still
-# starts Hugo, and all Hugo does is publish the result: static/ and blood/site/.
+# Only until Cloudflare's build setting changes: Hugo copies blood/site/, the finished site, into public/.
 baseURL: https://vsslog.dev/
 title: Vss Log
 disableKinds: ["page", "section", "taxonomy", "term", "404", "rss", "sitemap", "robotsTXT"]
@@ -7,7 +6,5 @@ outputs:
   home: ["json"]
 module:
   mounts:
-    - source: static
-      target: static
     - source: blood/site
       target: static
