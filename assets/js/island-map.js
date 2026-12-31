@@ -33,6 +33,7 @@
     let steering = false;
     let chosen = false; // Whether the ship is on a trip you asked for.
     let watching = false; // Whether the page follows the ship.
+    let wandered = false; // Whether you scrolled away during this trip.
     let scrolled = 0; // Where the page was left. Anywhere else means that you scrolled.
     const held = new Set();
 
@@ -190,6 +191,7 @@
         // The page keeps up with the ship if you were watching it, until you scroll away yourself.
         const { top } = sea.getBoundingClientRect();
         chosen = watch;
+        wandered = false;
         watching = watch && at.y + top > 0 && at.y + top < innerHeight;
         if (watching) scrollTo({ top: scrollY, behavior: "instant" }); // Ends a smooth scroll that is still going.
         scrolled = scrollY;
@@ -204,7 +206,10 @@
             while (i < way.length - 2 && marks[i + 1] < sailed) i++;
             const t = Math.min(1, (sailed - marks[i]) / (marks[i + 1] - marks[i] || 1));
             place(way[i].x + (way[i + 1].x - way[i].x) * t, way[i].y + (way[i + 1].y - way[i].y) * t);
-            watching &&= Math.abs(scrollY - scrolled) < 2;
+            if (watching && Math.abs(scrollY - scrolled) >= 2) {
+                watching = false;
+                wandered = true;
+            }
             if (watching) keepInView();
             scrolled = scrollY;
             if (total - sailed > 0.5) {
@@ -236,6 +241,7 @@
         explore(i);
         // With a mouse or a finger the ship keeps the arrow keys. From the keyboard, the log is read next.
         (takeFocus ? logs[i] : ship).focus({ preventScroll: true });
+        if (wandered) return; // The page stays where you put it.
         // On phones the log covers the bottom of the screen, so the island moves up instead.
         const [target, block] = phone.matches ? [islands[i], "start"] : [logs[i], "nearest"];
         target.scrollIntoView({ block, behavior: still.matches ? "auto" : "smooth" });
@@ -243,6 +249,7 @@
 
     function visit(i, takeFocus) {
         steering = false;
+        wandered = false;
         if (open !== i) closeLog(false);
         docked = i;
         sail(docks[i], { arrived: () => openLog(i, takeFocus), watch: true });
@@ -253,6 +260,7 @@
         if (frame && steering) return;
         stop();
         steering = true;
+        wandered = false;
         let last = performance.now();
         const step = (now) => {
             const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000));

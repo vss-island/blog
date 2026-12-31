@@ -80,28 +80,31 @@ const change = (page, one, two) =>
 const NEAR = { x: 740, y: 150, width: 260, height: 160 };
 const FAR = { x: 1050, y: 330, width: 200, height: 100 };
 
-for (const colorScheme of ["light", "dark"]) {
-    test(`the pointer makes waves in the ${colorScheme} sea`, async () => {
-        const shots = async (moves) => {
-            const { page, frames, errors, close } = await open("/", { colorScheme });
-            for (let i = 0; i < 16; i++) {
-                if (moves) await page.mouse.move(760 + i * 14, 180 + i * 6);
-                await frames(1);
-            }
-            await frames(12);
-            const pictures = [await page.screenshot({ clip: NEAR }), await page.screenshot({ clip: FAR })];
-            assert.deepEqual(errors, []);
-            await close();
-            return pictures;
-        };
-        const [calm, stirred] = await Promise.all([shots(false), shots(true)]);
-        const { page, close } = await open("/about/");
-        const [near, far] = [await change(page, calm[0], stirred[0]), await change(page, calm[1], stirred[1])];
-        assert.ok(near > 3, `waves around the pointer, change ${near}`);
-        assert.ok(far < 0.5, `calm water elsewhere, change ${far}`);
+// How much the water changes when the pointer moves over it, near the pointer and far from it.
+async function stir(colorScheme, prepare = async () => {}) {
+    const shots = async (moves) => {
+        const { page, frames, errors, close } = await open("/", { colorScheme });
+        await prepare(page);
+        for (let i = 0; i < 16; i++) {
+            if (moves) await page.mouse.move(760 + i * 14, 180 + i * 6);
+            await frames(1);
+        }
+        await frames(12);
+        const pictures = [await page.screenshot({ clip: NEAR }), await page.screenshot({ clip: FAR })];
+        assert.equal(await page.evaluate(() => document.querySelector(".sea-water").getContext("webgl2").getError()), 0);
+        assert.deepEqual(errors, []);
         await close();
-    });
+        return pictures;
+    };
+    const [calm, stirred] = await Promise.all([shots(false), shots(true)]);
+    const { page, close } = await open("/about/");
+    const [near, far] = [await change(page, calm[0], stirred[0]), await change(page, calm[1], stirred[1])];
+    await close();
+    assert.ok(near > 3, `waves around the pointer, change ${near}`);
+    assert.ok(far < 0.5, `calm water elsewhere, change ${far}`);
 }
+
+for (const colorScheme of ["light", "dark"]) test(`the pointer makes waves in the ${colorScheme} sea`, () => stir(colorScheme));
 
 test("the ship sails past the islands one by one", async () => {
     const { page, frames, close } = await open();
@@ -137,27 +140,24 @@ test("the page follows the ship until you scroll away", async () => {
     for (let i = 0; i < 28; i++) await frames(10);
     assert.ok((await page.evaluate(() => scrollY)) > 100, "the page follows");
     await page.evaluate(() => scrollTo(0, 0));
-    await frames(20);
+    await frames(200);
+    assert.ok(await page.locator("#log-kozuki").evaluate((log) => !log.hidden), "the ship has arrived");
+    await page.waitForTimeout(400); // Long enough for a smooth scroll to show.
     assert.equal(await page.evaluate(() => scrollY), 0, "the page stays where you put it");
     await close();
 });
 
-test("the waves come back after the browser took the graphics card away", async () => {
-    const { page, frames, errors, close } = await open();
-    await page.evaluate(() => {
-        const canvas = document.querySelector(".sea-water");
-        window.happened = [];
-        for (const name of ["webglcontextlost", "webglcontextrestored"]) canvas.addEventListener(name, () => window.happened.push(name));
-        window.card = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
-        window.card.loseContext();
-    });
-    const wait = (count) => page.waitForFunction((count) => window.happened.length === count, count, { polling: 100, timeout: 5000 });
-    await wait(1);
-    await page.evaluate(() => window.card.restoreContext());
-    await wait(2);
-    await page.mouse.move(700, 250);
-    await frames(10);
-    assert.equal(await page.evaluate(() => document.querySelector(".sea-water").getContext("webgl2").getError()), 0);
-    assert.deepEqual(errors, []);
-    await close();
-});
+test("the waves come back after the browser took the graphics card away", () =>
+    stir("light", async (page) => {
+        await page.evaluate(() => {
+            const canvas = document.querySelector(".sea-water");
+            window.happened = [];
+            for (const name of ["webglcontextlost", "webglcontextrestored"]) canvas.addEventListener(name, () => window.happened.push(name));
+            window.card = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+            window.card.loseContext();
+        });
+        const wait = (count) => page.waitForFunction((count) => window.happened.length === count, count, { polling: 100, timeout: 5000 });
+        await wait(1);
+        await page.evaluate(() => window.card.restoreContext());
+        await wait(2);
+    }));
