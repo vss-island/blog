@@ -8,7 +8,7 @@ summary: "Privacy Policy for Vss's blog."
 draft: false
 ---
 
-Last Revision Made On: **22-02-2021**
+Last Revision Made On: **31-12-2026**
 
 ## Information We Collect
 
@@ -68,7 +68,7 @@ Last Revision Made On: **22-02-2021**
   containing affiliate links & other sponsored posts. Do note, you will be
   notified of the nature of the posts when we send you one.
 - **We use information to send you transactional communications**: We might send
-  you emails about the terms & conditions of services between Somraj Saha & you
+  you emails about the terms & conditions of services between Vikas Shetty & you
   or a subscription.
 
 We use information as otherwise permitted by law.

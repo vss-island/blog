@@ -1,11 +1,11 @@
 ---
-name: Feature Request
-about: Template for requesting new features for the blog
-title: "[FEATURE REQUEST]"
-labels: enhancements
+name: Idea
+about: Suggest something new or better for the site
+title: ""
+labels: enhancement
 assignees: vss96
 ---
 
-**Describe the feature** A clear and concise description of what the bug is.
+**What would you like to see?**
 
-**Additional context** Add any other context about the problem here.
+**Why would it help?**
