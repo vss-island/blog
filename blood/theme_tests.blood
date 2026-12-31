@@ -1,0 +1,242 @@
+/// Tests for the pages in theme.blood. blood/bloodpress.sh runs them.
+namespace theme
+
+fn small_art() -> Art {
+    let islands: Map<str, str> = Map.new()
+    islands.insert("plain", "<plain/>")
+    islands.insert("synapse", "<synapse/>")
+    let scenes: Map<str, str> = Map.new()
+    scenes.insert("bottle", "<bottle/>")
+    scenes.insert("building", "<building/>")
+    let tools: Map<str, str> = Map.new()
+    tools.insert("rust", "<crab/>")
+    tools.insert("go", "<gopher/>")
+    Art { islands, scenes, tools, ship: "<ship/>" }
+}
+
+fn entry(key: str, value: str) -> press.Entry { press.Entry { key: key.clone(), value: value.clone() } }
+
+const FRAME: str = "<title>{{full_title}}</title><link href=\"{{permalink}}\">{{alternate}}{{article_meta}}<meta content=\"{{og_type}}\"><body{{body_class}}><ul>{{menu}}</ul>{{main}}<footer>{{year}}</footer>"
+
+/// A small site with the files that the theme needs.
+fn small_site(posts: Vec<press.Page>, pages: Vec<press.Page>) -> press.Site {
+    let menu: Vec<press.MenuItem> = []
+    for (label, url, icon) in [("About", "/about/", "menu/about.svg"), ("Blog", "/blog/", "")] {
+        menu.push(press.MenuItem { label: label.clone(), url: url.clone(), icon: icon.clone() })
+    }
+    press.Site {
+        config: press.Config {
+            title: "Vss Log", logo_title: "", description: "", author: "Vikas Shetty", address: "https://vsslog.dev", language: "en-us", favicon: ""
+            posts_per_home: 5, menu, greeting: press.Greeting { title: "", body: "" }, socials: [], params: []
+        }
+        posts: posts.clone(), pages: pages.clone(), tags: [], categories: []
+        assets: press.Assets { stylesheet: "/s.css", scripts: [entry("sea", "/sea.js"), entry("island-map", "/map.js")] }
+        partials: [
+            entry("page.html", FRAME)
+            entry("greeting.html", "<p>Welcome</p>")
+            entry("share.html", "<share>{{title_url}} {{link_url}}</share>")
+            entry("ship.svg", "<ship/>")
+            entry("menu/about.svg", "{{- /* A snail */ -}}\n<snail/>")
+            entry("islands/plain.svg", "<plain/>")
+            entry("tools/rust.svg", "<crab/>")
+        ]
+        data: [entry("projects", "{\"agents\":[{\"name\":\"One\",\"summary\":\"It's quick\",\"story\":\"It's _new_\",\"uses\":[\"Rust\"],\"repo\":\"https://x/repo\"}]}")]
+        year: 2026
+        today: "2026-12-31"
+    }
+}
+
+fn small_shell(posts: Vec<press.Page>, groups: Vec<Group>) -> Shell {
+    Shell { site: small_site(posts, []), art: small_art(), groups: groups.clone() }
+}
+
+fn a_page(title: str, path: str) -> press.Page {
+    press.Page {
+        title: title.clone(), description: "About $title", summary: "", intro: "", path: path.clone(), date: .None, cover: "", layout: ""
+        is_post: false, hide_meta: false, hide_share: false, tags: [], categories: [], extra: [], body: "<p>Hello there.</p>\n"
+        minutes: 1, word_count: 2, shortcodes: [], source_file: "content/page.md"
+    }
+}
+
+fn a_post(title: str, slug: str, year: i32, month: u64, day: u64) -> press.Page {
+    let post = a_page(title, "/posts/$slug/")
+    post.is_post = true
+    post.date = .Some(press.Date { year, month, day })
+    post.tags = ["Go fast"]
+    post
+}
+
+fn a_project(name: str, site: str) -> Project {
+    Project { name: name.clone(), island: "synapse", summary: "Sums & more", story: "A story", finds: ["First", "Second"], uses: ["Rust"], site: site.clone(), repo: "https://x/repo" }
+}
+
+fn text_of(out: press.Output, path: str) -> str {
+    for file in out.files { if file.path == path { return file.text.clone() } }
+    ""
+}
+
+test "a project without a site links to its repository" {
+    let rows = project_rows([a_project("A & B", ""), a_project("C", "/c/")], small_art())
+    assert rows.contains("<a href=\"https://x/repo\">A &amp; B</a>")
+    assert rows.contains("<a href=\"/c/\">C</a>")
+    assert rows.contains("Sums &amp; more")
+    assert rows.split("Project site</a>").len() == 2
+}
+
+test "a project lists what it can do" {
+    assert project_rows([a_project("C", "")], small_art()).contains("<ul><li>First</li><li>Second</li></ul>")
+    let quiet = a_project("C", "")
+    quiet.finds = []
+    assert !project_rows([quiet], small_art()).contains("<ul>")
+}
+
+test "unknown drawings fall back to the plain island and the bottle" {
+    let art = small_art()
+    assert hover_art("nowhere", art).contains("<plain/>")
+    assert hover_art("synapse", art).contains("<synapse/>")
+    assert scene("", art).contains("<bottle/>")
+    assert scene("building", art).contains("<building/>")
+}
+
+test "the home page shows every island and the five newest posts" {
+    let posts: Vec<press.Page> = []
+    for n in 1..7 { posts.push(a_post("Post $n", "p$n", 2026, 1, 1)) }
+    let groups: Vec<Group> = [Group { name: "agents", projects: [a_project("One", "")] }, Group { name: "databases", projects: [a_project("Two", "/two/")] }]
+    let out = home_page(small_shell(posts, groups))
+    assert out.contains("<title>Vss Log</title>")
+    assert out.contains("Island 1 of 2")
+    assert out.contains("Island 2 of 2")
+    assert out.contains("<li>First</li><li>Second</li>")
+    assert out.contains("/posts/p5/")
+    assert !out.contains("/posts/p6/")
+    assert out.contains("href=\"/index.xml\"")
+}
+
+test "a card shows what the project is built with, and credits the gopher" {
+    let p = a_project("One", "")
+    let crab = log_card(p, 1, 1, small_art())
+    assert crab.contains("<h4>Uses</h4><ul><li><crab/><span>Rust</span></li></ul>")
+    assert !crab.contains("Renee French")
+    p.uses = ["Go"]
+    assert log_card(p, 1, 1, small_art()).contains("Renee French")
+    p.uses = []
+    assert !log_card(p, 1, 1, small_art()).contains("Uses")
+}
+
+test "the blog page groups posts by year" {
+    let posts: Vec<press.Page> = [a_post("C", "c", 2026, 5, 1), a_post("B", "b", 2026, 1, 1), a_post("A", "a", 2022, 1, 1)]
+    let out = blog_page(small_shell(posts, []), a_page("Blog", "/blog/"))
+    assert out.split("<section class=\"year\">").len() == 3
+    assert out.split("</section>").len() == 3
+    assert out.find("id=\"2026\"")? < out.find("id=\"2022\"")?
+    assert out.contains("<span class=\"active\">Blog</span>")
+}
+
+test "a post links to its neighbours, tags and share buttons" {
+    let post = a_post("Q & A", "q", 2026, 10, 18)
+    let out = single_page(small_shell([], []), post, .Some(a_post("New", "new", 2026, 11, 1)), .Some(a_post("Old", "old", 2026, 1, 1)))
+    assert out.contains("<title>Q &amp; A | Vss Log</title>")
+    assert out.contains("<h1>Q &amp; A</h1>")
+    assert out.contains("<a class=\"prev\" href=\"/posts/new/\">")
+    assert out.contains("<a class=\"next\" href=\"/posts/old/\">")
+    assert out.contains("<a href=\"/tags/go-fast/\">Go fast</a>")
+    assert out.contains("<share>Q%20%26%20A https%3A%2F%2Fvsslog.dev%2Fposts%2Fq%2F</share>")
+    assert out.contains("October 18, 2026")
+    assert out.contains("\"datePublished\":\"2026-10-18T00:00:00+00:00\"")
+    assert out.contains("<body>")
+    let alone = single_page(small_shell([], []), post, .None, .None)
+    assert !alone.contains("paginav")
+    assert alone.contains("class=\"voyage\"")
+}
+
+test "a page shows its intro under the title, and has no ship beside it" {
+    let page = a_page("About", "/about/")
+    page.intro = "<p>It’s <em>me</em></p>"
+    let out = single_page(small_shell([], []), page, .None, .None)
+    assert out.contains("<div class=\"page-intro\"><p>It’s <em>me</em></p>")
+    assert !out.contains("voyage")
+}
+
+test "a page can hide its share buttons and has no post details" {
+    let page = a_page("About", "/about/")
+    page.hide_share = true
+    let out = single_page(small_shell([], []), page, .None, .None)
+    assert !out.contains("<share>")
+    assert !out.contains("BlogPosting")
+}
+
+test "the menu shows a picture beside each name and marks the current page" {
+    let out = single_page(small_shell([], []), a_page("About", "/about/"), .None, .None)
+    assert out.contains("<a href=\"/about/\" aria-current=\"page\"><snail/><span class=\"active\">About</span></a>")
+    assert out.contains("<a href=\"/blog/\"><span>Blog</span></a>")
+}
+
+test "a title can't break out of the page or its structured data" {
+    let out = single_page(small_shell([], []), a_post("</script><b>", "x", 2026, 1, 1), .None, .None)
+    assert !out.contains("</script><b>")
+}
+
+test "tags are listed with how many posts they have" {
+    let out = terms_page(small_shell([], []), "Tags", "/tags/", [press.Term { name: "Go fast", slug: "go-fast", posts: [0, 1] }])
+    assert out.contains("<a href=\"/tags/go-fast/\">Go fast <sup><strong><sup>2</sup></strong></sup></a>")
+}
+
+test "a post links to its tag's own address" {
+    let post = a_post("Sharp", "sharp", 2026, 1, 1)
+    post.tags = ["C#"]
+    let site = small_site([post.clone()], [])
+    site.tags = [press.Term { name: "C", slug: "c", posts: [] }, press.Term { name: "C#", slug: "c-2", posts: [0] }]
+    let out = single_page(Shell { site, art: small_art(), groups: [] }, post, .None, .None)
+    assert out.contains("<a href=\"/tags/c-2/\">C#</a>")
+}
+
+test "the site has every page, feed and list" {
+    let blog = a_page("Blog", "/blog/")
+    blog.layout = "archives"
+    let site = small_site([a_post("B", "b", 2026, 2, 1), a_post("A", "a", 2026, 1, 1)], [a_page("About", "/about/"), blog])
+    site.tags = [press.Term { name: "Go fast", slug: "go-fast", posts: [1] }]
+    let out = render(site)
+    assert out.errors.is_empty()
+    for path in ["index.html", "posts/index.html", "posts/a/index.html", "about/index.html", "categories/index.html", "404.html", "index.xml", "posts/index.xml", "tags/index.xml", "sitemap.xml", "robots.txt"] {
+        assert !text_of(out, path).is_empty()
+    }
+    assert text_of(out, "blog/index.html").contains("<section class=\"year\">")
+    assert text_of(out, "tags/go-fast/index.html").contains("/posts/a/")
+    assert !text_of(out, "tags/go-fast/index.html").contains("/posts/b/")
+    assert text_of(out, "tags/go-fast/index.xml").contains("https://vsslog.dev/posts/a/")
+    assert text_of(out, "sitemap.xml").contains("<loc>https://vsslog.dev/tags/go-fast/</loc><lastmod>2026-01-01</lastmod>")
+    assert text_of(out, "index.html").contains("It’s _new_")
+}
+
+test "a page can list the projects in one group" {
+    let page = a_page("Projects", "/projects/")
+    page.body = "<p>Mine</p>\n<!--bp-shortcode-0-->\n"
+    page.shortcodes = [press.Shortcode { index: 0, raw: "{{< projects \"agents\" >}}", name: "projects", args: "\"agents\"", file: "content/projects.md" }]
+    let out = render(small_site([], [page]))
+    assert out.errors.is_empty()
+    assert text_of(out, "projects/index.html").contains("<h3 id=\"one\"><a href=\"https://x/repo\">One</a>")
+    assert !text_of(out, "projects/index.html").contains("bp-shortcode")
+}
+
+test "an unknown shortcode stops the build" {
+    let page = a_page("Projects", "/projects/")
+    page.shortcodes = [press.Shortcode { index: 0, raw: "{{< projects \"boats\" >}}", name: "projects", args: "\"boats\"", file: "content/projects.md" }]
+    let out = render(small_site([], [page]))
+    assert out.errors.len() == 1
+    assert out.errors[0].contains("boats")
+}
+
+test "a project that uses something without a picture stops the build" {
+    let site = small_site([], [])
+    site.data = [entry("projects", "{\"agents\":[{\"name\":\"One\",\"uses\":[\"Zig\"]}]}")]
+    let out = render(site)
+    assert out.errors.len() == 1
+    assert out.errors[0].contains("layouts/_partials/tools/zig.svg")
+}
+
+test "a missing drawing, template or script stops the build" {
+    let site = small_site([], [])
+    site.partials = []
+    site.assets.scripts = []
+    assert render(site).errors.len() >= 6
+}

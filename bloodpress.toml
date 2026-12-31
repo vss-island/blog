@@ -1,0 +1,24 @@
+title = "Vss Log"
+description = "Personal website for Vikas Shetty"
+author = "Vikas Shetty"
+address = "https://vsslog.dev"
+language = "en-us"
+theme = "blood/theme.blood"
+partials = "layouts/_partials"
+out = "blood/site"    # Cloudflare publishes this folder
+strict_links = false  # posts can link to projects such as /synapse/, which aren't built here
+
+[[menu]]
+label = "About"
+url = "/about/"
+icon = "menu/about.svg"
+
+[[menu]]
+label = "Blog"
+url = "/blog/"
+icon = "menu/blog.svg"
+
+[[menu]]
+label = "Projects"
+url = "/projects/"
+icon = "menu/projects.svg"

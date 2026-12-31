@@ -1,0 +1,487 @@
+/// The look of vsslog.dev: a theme for Bloodpress, which reads the posts and gives them to `render` at the end of this file.
+/// How it all fits together is in README.md.
+namespace theme
+
+pub struct Project {
+    pub name: str
+    pub island: str
+    pub summary: str
+    pub story: str
+    pub finds: Vec<str>
+    /// What it is built with, by the names shown on the card.
+    pub uses: Vec<str>
+    pub site: str
+    pub repo: str
+}
+
+/// The projects of one group in data/projects.yaml, such as `agents`.
+pub struct Group {
+    pub name: str
+    pub projects: Vec<Project>
+}
+
+pub struct Art {
+    pub islands: Map<str, str>
+    pub scenes: Map<str, str>
+    /// What projects are built with, by lower-case name.
+    pub tools: Map<str, str>
+    pub ship: str
+}
+
+/// What every page needs.
+pub struct Shell {
+    pub site: press.Site
+    pub art: Art
+    pub groups: Vec<Group>
+}
+
+priv fn Shell.partial(shell: Shell, name: str) -> str { shell.site.partial(name) ?? "" }
+
+priv fn drawing(from: Map<str, str>, name: str, fallback: str) -> str {
+    from.lookup(name) ?? from.lookup(fallback) ?? ""
+}
+
+priv fn hover_art(name: str, art: Art) -> str {
+    """
+    <div class="island-art">
+      <svg class="pad" viewBox="0 0 240 190" aria-hidden="true">
+        <path class="lift" d="M30 150L8 186a112 22 0 0 0 224 0l-22-36z"/>
+        <ellipse cx="120" cy="186" rx="112" ry="22"/><ellipse class="ticks" cx="120" cy="186" rx="96" ry="18"/><ellipse class="core" cx="120" cy="186" rx="62" ry="11"/>
+      </svg>
+      <div class="float">${drawing(art.islands, name, "plain")}</div>
+    </div>
+    """
+}
+
+priv fn scene(name: str, art: Art) -> str {
+    "<div class=\"scene\">${drawing(art.scenes, name, "bottle")}</div>"
+}
+
+priv fn post_meta(page: press.Page) -> str {
+    let minutes = "<span>${page.minutes} min</span>"
+    if page.date is .Some(date) { "<span title='${press.iso_date(date)}'>${press.long_date(date)}</span>&nbsp;·&nbsp;$minutes" } else { minutes }
+}
+
+/// What a project can do, as a list.
+priv fn find_list(project: Project) -> str {
+    let items = ""
+    for find in project.finds { items.push("<li>${press.escape_html(find)}</li>") }
+    if items.is_empty() { "" } else { "<ul>$items</ul>" }
+}
+
+pub fn project_rows(projects: Vec<Project>, art: Art) -> str {
+    let out = "<div class=\"projects\">\n"
+    for p in projects {
+        let name = press.escape_html(p.name)
+        let main = press.escape_attr(if p.site.is_empty() { p.repo } else { p.site })
+        let repo = press.escape_attr(p.repo)
+        let id = press.slugify(p.name)
+        let finds = find_list(p)
+        let site = if p.site.is_empty() { "" } else { "<a href=\"$main\" aria-label=\"$name project site\">Project site</a>" }
+        out.push("""
+            <section class="project">
+            <svg class="project-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 24 14 30 50 30S100 40 100 100"/></svg>
+            <a class="project-art" href="$main" tabindex="-1" aria-hidden="true">${hover_art(p.island, art)}</a>
+            <div class="project-body">
+            <h3 id="$id"><a href="$main">$name</a><a hidden class="anchor" aria-hidden="true" href="#$id">#</a></h3>
+            <p>${press.escape_html(p.summary)}</p>
+            $finds
+            <p class="project-links">$site<a href="$repo" aria-label="$name on GitHub">GitHub</a></p>
+            </div>
+            </section>
+
+            """)
+    }
+    out.push("</div>")
+    out
+}
+
+priv fn post_row(page: press.Page, art: Art) -> str {
+    """
+    <article class="post-row">
+      ${scene(page.extra_str("scene"), art)}
+      <div>
+        <h3><a href="${page.path}">${press.escape_html(page.title)}</a></h3>
+        <p>${press.escape_html(page.summary)}</p>
+        <div class="post-row-meta">${post_meta(page)}</div>
+      </div>
+    </article>
+
+    """
+}
+
+priv fn page_top(page: press.Page, art: Art) -> str {
+    let described = if page.is_post { "\n<p class=\"post-description\">${press.escape_html(page.description)}</p>" } else if !page.intro.is_empty() { "\n<div class=\"page-intro\">${page.intro}</div>" } else { "" }
+    let meta = if page.is_post && !page.hide_meta { "\n<div class=\"post-meta\">${post_meta(page)}</div>" } else { "" }
+    let picture = if page.is_post { scene(page.extra_str("scene"), art) } else { hover_art(page.extra_str("art"), art) }
+    """
+    <header class="sea page-top">
+      <div>
+        <h1>${press.escape_html(page.title)}</h1>$described$meta
+      </div>
+      $picture
+    </header>
+    """
+}
+
+/// Everything around `main`: the head, menu and footer. `extra` goes in the head.
+priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, extra: str, main: str) -> str {
+    let menu = ""
+    for item in shell.site.config.menu {
+        let active = if item.url == path { " class=\"active\"" } else { "" }
+        let current = if item.url == path { " aria-current=\"page\"" } else { "" }
+        let icon = press.clean_svg(item.icon, shell.partial(item.icon), "").unwrap_or("").trim()
+        menu.push("<li><a href=\"${item.url}\"$current>$icon<span$active>${press.escape_html(item.label)}</span></a></li>")
+    }
+    let home = path == "/"
+    let feed = if kind == "blog" { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/posts/index.xml\" title=\"rss\">" } else if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/index.xml\" title=\"rss\">" } else { "" }
+    let safe_title = press.escape_attr(title)
+    press.fill(shell.partial("page.html"), [
+        ("full_title", if home { "Vss Log" } else { "$safe_title | Vss Log" }),
+        ("title", safe_title),
+        ("description", press.escape_attr(description)),
+        ("permalink", shell.site.url(path)),
+        ("stylesheet", shell.site.assets.stylesheet.clone()),
+        ("sea_js", shell.site.script("sea")),
+        ("alternate", feed),
+        ("article_meta", extra.clone()),
+        ("og_type", if kind == "single" || kind == "blog" { "article" } else { "website" }),
+        ("body_class", if kind == "single" { "" } else { " class=\"list\"" }),
+        ("menu", menu),
+        ("year", "${shell.site.year}"),
+        ("main", main.clone()),
+    ])
+}
+
+/// What a project is built with, for the side of its card.
+priv fn use_list(project: Project, art: Art) -> str {
+    let items = ""
+    for tool in project.uses { items.push("<li>${art.tools.lookup(press.slugify(tool)) ?? ""}<span>${press.escape_html(tool)}</span></li>") }
+    if items.is_empty() { "" } else { "<div class=\"log-uses\"><h4>Uses</h4><ul>$items</ul></div>" }
+}
+
+/// The gopher's license asks for its maker's name wherever it is shown.
+priv fn credit(project: Project) -> str {
+    for tool in project.uses {
+        if tool == "Go" { return "<p class=\"log-credit\">Gopher redrawn from <a href=\"https://go.dev/blog/gopher\">Renee French’s</a>, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a></p>" }
+    }
+    ""
+}
+
+/// What an island tells you once the ship has arrived.
+priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
+    let id = press.slugify(project.name)
+    let name = press.escape_html(project.name)
+    let site = if project.site.is_empty() { "" } else { "<a href=\"${press.escape_attr(project.site)}\">Project site</a>" }
+    """
+    <div class="log" id="log-$id" role="region" aria-labelledby="log-$id-name" tabindex="-1" hidden>
+      <p class="log-number">Island $number of $count</p>
+      <h3 id="log-$id-name">$name</h3>
+      ${use_list(project, art)}
+      <p>${press.escape_html(project.story)}</p>
+      ${find_list(project)}
+      <p class="log-links">$site<a href="${press.escape_attr(project.repo)}">GitHub</a><button type="button" class="log-next">Next island</button></p>
+      ${credit(project)}
+      <button type="button" class="log-close" aria-label="Close">×</button>
+    </div>
+    """
+}
+
+// Water along the hull of the ship on the map, in the ship's own coordinates. The bow is on the right.
+pub const SPRAY: str = "<g class='spray'><path d='M176 214C192 204 198 184 212 168C218 160 228 158 236 162C228 164 226 170 230 176C238 172 248 174 252 180C244 180 240 186 244 192C254 190 262 196 264 204C254 200 250 208 240 212C222 219 196 219 176 214z'/><path d='M-26 212C-14 204-4 209 8 203C20 197 30 207 44 203C60 198 70 208 86 204C104 199 116 209 134 204C152 200 168 208 186 202C196 199 206 206 216 212C190 222 150 221 112 221C64 222 16 220-26 212z'/></g>"
+
+pub fn home_page(shell: Shell) -> str {
+    let art = shell.art.clone()
+    let posts = shell.site.posts.clone()
+    let all: Vec<Project> = []
+    for group in shell.groups { for p in group.projects { all.push(p.clone()) } }
+    let islands = ""
+    for i in 0..all.len() {
+        let p = all[i].clone()
+        let link = press.escape_attr(if p.site.is_empty() { p.repo } else { p.site })
+        islands.push("""
+            <li class="island" data-name="${press.escape_attr(p.name)}">
+              <i class="way"></i><i class="way"></i>
+              <a href="$link">
+                ${hover_art(p.island, art)}
+                <div class="island-text">
+                  <h3>${press.escape_html(p.name)}</h3>
+                  <p>${press.escape_html(p.summary)}</p>
+                </div>
+              </a>
+              ${log_card(p, i + 1, all.len(), art)}
+            </li>
+
+            """)
+    }
+    let rows = ""
+    for i in 0..std.num.min(posts.len(), shell.site.config.posts_per_home) { rows.push(post_row(posts[i], art)) }
+    let main = """
+        <div class="sea">
+          <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
+          <button type="button" class="ship" aria-label="Sail the ship with the arrow keys">
+            <svg viewBox="0 0 252 216" aria-hidden="true">${art.ship}$SPRAY</svg>
+          </button>
+          <div class="sea-greeting">
+        ${shell.partial("greeting.html")}
+          </div>
+          <h2 class="sea-title"><a href="/projects/">Projects</a></h2>
+          <p class="sea-guide" hidden><span class="sea-help"></span> <span class="sea-count" role="status"></span></p>
+          <ul class="islands">
+        $islands
+          </ul>
+        </div>
+        <script defer src="${shell.site.script("island-map")}"></script>
+        <section class="home-blog">
+          <h2><a href="/blog/">Blog</a></h2>
+        $rows
+        </section>
+        """
+    let about = """
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Vss Log","url":"${shell.site.url("/")}","description":"Personal website for Vikas Shetty","logo":"${shell.site.url("/icons/favicon.ico")}","sameAs":["https://twitter.com/vss_96","https://github.com/vss96","https://medium.com/@vikassshetty","https://www.linkedin.com/in/vikas-shetty-456b73114/"]}</script>
+
+        """
+    wrap(shell, "Vss Log", "Personal website for Vikas Shetty", "/", "list", about, main)
+}
+
+pub fn blog_page(shell: Shell, page: press.Page) -> str {
+    let art = shell.art.clone()
+    let posts = shell.site.posts.clone()
+    let main = page_top(page, art)
+    let year: i32 = 0
+    for post in posts {
+        if post.date is .Some(date) && date.year != year {
+            if year != 0 { main.push("</div></section>") }
+            year = date.year
+            main.push("\n<section class=\"year\"><h2 id=\"$year\">$year</h2><div>\n")
+        }
+        main.push(post_row(post, art))
+    }
+    if year != 0 { main.push("</div></section>") }
+    wrap(shell, page.title, page.description, page.path, "blog", "", main)
+}
+
+/// A small ship that sails down beside a post as you read, towards an island at the end.
+priv fn voyage(art: Art) -> str {
+    // Its colours need their own names: a picture further down can't use the ones in here while this is hidden.
+    let ship = art.ship.replace("sh-", "voyage-")
+    """
+    <div class="voyage" aria-hidden="true"><div class="voyage-route">
+      <svg class="voyage-ship" viewBox="0 0 252 216">$ship</svg>
+      <div class="voyage-end island-art">${drawing(art.islands, "plain", "plain")}</div>
+    </div></div>
+    """
+}
+
+priv fn post_link(class: str, label: str, post: press.Page, art: Art) -> str {
+    "<a class=\"$class\" href=\"${post.path}\">${scene(post.extra_str("scene"), art)}<span><span class=\"title\">$label</span><span class=\"name\">${press.escape_html(post.title)}</span></span></a>"
+}
+
+/// A post or a page. `newer` and `older` are the posts either side of it.
+pub fn single_page(shell: Shell, page: press.Page, newer: Option<press.Page>, older: Option<press.Page>) -> str {
+    let art = shell.art.clone()
+    let nav = ""
+    if newer is .Some(post) { nav.push(post_link("prev", "Newer post", post, art)) }
+    if older is .Some(post) { nav.push(post_link("next", "Older post", post, art)) }
+    if !nav.is_empty() { nav = "<nav class=\"paginav\">$nav</nav>" }
+    let tags = ""
+    for tag in page.tags { tags.push("<li><a href=\"/tags/${tag_slug(shell.site, tag)}/\">${press.escape_html(tag)}</a></li>") }
+    if !tags.is_empty() { tags = "<ul class=\"post-tags\">$tags</ul>" }
+    let share = ""
+    if !page.hide_share {
+        share = press.fill(shell.partial("share.html"), [
+            ("title", press.escape_attr(page.title))
+            ("title_url", press.url_encode(page.title))
+            ("link_url", press.url_encode(shell.site.url(page.path)))
+        ])
+    }
+    let kind = if page.is_post { "post-single" } else { "page-single" }
+    let beside = if page.is_post { voyage(art) } else { "" }
+    let main = """
+        <article class="$kind">
+        ${page_top(page, art)}
+        <div class="post-read">
+        <div class="post-content md-content">
+        ${page.cover}${page.body}
+        </div>
+        $beside
+        </div>
+        <footer class="post-footer">
+        $tags
+        $nav
+        $share
+        </footer>
+        </article>
+        """
+    wrap(shell, page.title, page.description, page.path, "single", post_details(shell, page), main)
+}
+
+/// What search engines and link previews read about a post.
+priv fn post_details(shell: Shell, page: press.Page) -> str {
+    if !page.is_post { return "" }
+    let day = if page.date is .Some(date) { "${press.iso_date(date)}T00:00:00+00:00" } else { "" }
+    let link = shell.site.url(page.path)
+    let title = press.json_text(page.title)
+    let tags = ""
+    let words: Vec<str> = []
+    for tag in page.tags {
+        tags.push("<meta property=\"article:tag\" content=\"${press.escape_attr(tag)}\">\n")
+        words.push(press.json_text(tag))
+    }
+    """
+    <meta property="article:section" content="posts">
+    <meta property="article:published_time" content="$day">
+    <meta property="article:modified_time" content="$day">
+    $tags<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Posts","item":"${shell.site.url("/posts/")}"},{"@type":"ListItem","position":2,"name":$title,"item":"$link"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":$title,"name":$title,"description":${press.json_text(page.description)},"keywords":[${std.text.join(words, ",")}],"wordCount":"${page.word_count}","inLanguage":"en","datePublished":"$day","dateModified":"$day","author":{"@type":"Person","name":"Vikas Shetty"},"mainEntityOfPage":{"@type":"WebPage","@id":"$link"},"publisher":{"@type":"Organization","name":"Vss Log","logo":{"@type":"ImageObject","url":"${shell.site.url("/icons/favicon.ico")}"}}}</script>
+
+    """
+}
+
+/// A plain list of posts, for /posts/ and for each tag and category.
+pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<press.Page>) -> str {
+    let art = shell.art.clone()
+    let main = "<header class=\"sea page-top\"><div><h1>${press.escape_html(title)}</h1></div>${hover_art("news-coo", art)}</header>\n"
+    for post in posts { main.push(post_row(post, art)) }
+    wrap(shell, title, "$title - Vss Log", path, "list", "", main)
+}
+
+/// The address that Bloodpress gave a tag. C and C# would both be `c`, so one of them gets `c-2`.
+priv fn tag_slug(site: press.Site, name: str) -> str {
+    let wanted = std.text.lower(name.trim())
+    for term in site.tags {
+        if std.text.lower(term.name.trim()) == wanted { return term.slug.clone() }
+    }
+    press.slugify(name)
+}
+
+/// Every tag, or every category, with how many posts it has.
+pub fn terms_page(shell: Shell, title: str, path: str, terms: Vec<press.Term>) -> str {
+    let items = ""
+    for term in terms {
+        items.push("<li><a href=\"$path${term.slug}/\">${press.escape_html(term.name)} <sup><strong><sup>${term.posts.len()}</sup></strong></sup></a></li>\n")
+    }
+    let main = "<header class=\"sea page-top\"><div><h1>$title</h1></div>${hover_art("news-coo", shell.art)}</header>\n<ul class=\"terms-tags\">$items</ul>"
+    wrap(shell, title, "$title - Vss Log", path, "list", "", main)
+}
+
+pub fn missing_page(shell: Shell) -> str {
+    let main = "<header class=\"sea page-top\"><h1>404</h1>${hover_art("ship", shell.art)}</header>"
+    wrap(shell, "404 Page not found", "Personal website for Vikas Shetty", "/404.html", "list", "", main)
+}
+
+/// The drawings in one folder of layouts/_partials/, by name. Some of them include the ship.
+priv fn drawings(site: press.Site, folder: str, ship: str, mut out: press.Output) -> Map<str, str> {
+    let found: Map<str, str> = Map.new()
+    for file in site.partials_in("$folder/") {
+        if !file.key.ends_with(".svg") { continue }
+        match press.clean_svg("layouts/_partials/$folder/${file.key}", file.value, ship) {
+            .Ok(svg) => found.insert(file.key[0..file.key.len() - 4].clone(), svg),
+            .Err(problem) => out.fail_with(problem),
+        }
+    }
+    found
+}
+
+/// The groups in data/projects.yaml, in the order the map shows them.
+pub fn read_groups(site: press.Site, art: Art, mut out: press.Output) -> Vec<Group> {
+    let groups: Vec<Group> = []
+    let .Some(data) = site.data_json("projects") else {
+        out.fail_with("data/projects.yaml is missing")
+        return groups
+    }
+    for name in ["agents", "databases", "docs"] {
+        let projects: Vec<Project> = []
+        for item in press.json_items(data, name) {
+            let project = Project {
+                name: press.json_str(item, "name")
+                island: press.json_str(item, "island")
+                summary: press.json_str(item, "summary")
+                story: press.smart_quotes(press.json_str(item, "story"))
+                finds: press.json_list(item, "finds")
+                uses: press.json_list(item, "uses")
+                site: press.json_str(item, "site")
+                repo: press.json_str(item, "repo")
+            }
+            for tool in project.uses {
+                if art.tools.lookup(press.slugify(tool)) is .None {
+                    out.fail_with("data/projects.yaml: ${project.name} uses $tool, which needs a picture in layouts/_partials/tools/${press.slugify(tool)}.svg")
+                }
+            }
+            projects.push(project)
+        }
+        groups.push(Group { name: name.clone(), projects })
+    }
+    groups
+}
+
+/// Puts the projects of a group where a page says `{{< projects "agents" >}}`. Nothing else is known here.
+pub fn with_projects(page: press.Page, shell: Shell, mut out: press.Output) -> press.Page {
+    let filled = page.clone()
+    for code in page.shortcodes {
+        let rows: Option<str> = .None
+        for group in shell.groups {
+            if code.name == "projects" && code.args == "\"${group.name}\"" { rows = .Some(project_rows(group.projects, shell.art)) }
+        }
+        if rows is .Some(html) {
+            filled.body = filled.body.replace("<!--bp-shortcode-${code.index}-->", html)
+        } else {
+            out.fail_with("${code.file}: unknown shortcode ${code.raw}")
+        }
+    }
+    filled
+}
+
+/// The whole site, from what Bloodpress read.
+pub fn render(site: press.Site) -> press.Output {
+    let out = press.Output.new()
+    for name in ["page.html", "greeting.html", "share.html", "ship.svg"] {
+        if site.partial(name) is .None { out.fail_with("layouts/_partials/$name is missing") }
+    }
+    for name in ["sea", "island-map"] {
+        if site.script(name).is_empty() { out.fail_with("assets/js/$name.js is missing") }
+    }
+    let ship = press.clean_svg("layouts/_partials/ship.svg", site.partial("ship.svg") ?? "", "").unwrap_or("")
+    let art = Art {
+        islands: drawings(site, "islands", ship, mut out)
+        scenes: drawings(site, "scenes", ship, mut out)
+        tools: drawings(site, "tools", "", mut out)
+        ship
+    }
+    let groups = read_groups(site, art, mut out)
+    let shell = Shell { site: site.clone(), art, groups }
+    let posts = site.posts.clone()
+    let newest: Option<press.Date> = if posts.is_empty() { .None } else { posts[0].date }
+    let paths: Vec<(str, Option<press.Date>)> = [("/", newest)]
+
+    out.add_page("/", home_page(shell))
+    for i in 0..posts.len() {
+        let newer: Option<press.Page> = if i > 0 { posts.get_cloned(i - 1) } else { .None }
+        out.add_page(posts[i].path, single_page(shell, with_projects(posts[i], shell, mut out), newer, posts.get_cloned(i + 1)))
+        paths.push((posts[i].path.clone(), posts[i].date))
+    }
+    for page in site.pages {
+        out.add_page(page.path, if page.layout == "archives" { blog_page(shell, page) } else { single_page(shell, with_projects(page, shell, mut out), .None, .None) })
+        paths.push((page.path.clone(), .None))
+    }
+    out.add_page("/posts/", list_page(shell, "Posts", "/posts/", posts))
+    out.add("posts/index.xml", press.render_feed(site, "Posts on Vss Log", "/posts/", posts))
+    paths.push(("/posts/", newest))
+    for (title, folder, terms) in [("Tags", "tags", site.tags.clone()), ("Categories", "categories", site.categories.clone())] {
+        out.add_page("/$folder/", terms_page(shell, title, "/$folder/", terms))
+        out.add("$folder/index.xml", press.render_feed(site, "$title on Vss Log", "/$folder/", []))
+        paths.push(("/$folder/", .None))
+        for term in terms {
+            let with_term: Vec<press.Page> = []
+            for at in term.posts { with_term.push(posts[at].clone()) }
+            out.add_page("/$folder/${term.slug}/", list_page(shell, term.name, "/$folder/${term.slug}/", with_term))
+            out.add("$folder/${term.slug}/index.xml", press.render_feed(site, "${term.name} on Vss Log", "/$folder/${term.slug}/", with_term))
+            paths.push(("/$folder/${term.slug}/", if with_term.is_empty() { .None } else { with_term[0].date }))
+        }
+    }
+    out.add("404.html", missing_page(shell))
+    out.add("index.xml", press.render_feed(site, "Vss Log", "/", posts))
+    out.add("sitemap.xml", press.render_sitemap(site, paths))
+    out.add("robots.txt", press.render_robots(site))
+    out
+}
