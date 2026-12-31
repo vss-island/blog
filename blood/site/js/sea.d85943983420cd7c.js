@@ -5,7 +5,9 @@
 (() => {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2", { antialias: false, depth: false, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
-    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return;
+    // Lets the simulation store heights that aren't whole numbers. A lost graphics card forgets it.
+    const allowHeights = () => gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float");
+    if (!gl || !allowHeights()) return;
 
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     const WORDS = "h1, h2, h3, h4, p, li, pre, table, .social-icons, .post-meta, .island-text, .share-buttons, .paginav, .footer";
@@ -124,7 +126,7 @@
             float facing = dot(normalize(vec3(-slope, 1.0)), normalize(vec3(-0.45, -0.8, 0.8)));
             float sheen = smoothstep(0.72, 1.0, facing);
             float glint = pow(max(0.0, facing), 90.0);
-            float shade = smoothstep(0.8, 0.0, facing) * 0.8 + smoothstep(0.1, -0.8, height) * 0.2;
+            float shade = (1.0 - smoothstep(0.0, 0.8, facing)) * 0.8 + (1.0 - smoothstep(-0.8, 0.1, height)) * 0.2;
 
             // Foam breaks into flecks as it fades.
             float flecks = 0.0;
@@ -232,6 +234,7 @@
 
     // Runs again if the browser takes the graphics card away for a while.
     function prepare() {
+        allowHeights();
         waves = program(SHEET, WAVES);
         water = program(SHEET, WATER);
         dot = program(DOT, PAINT);
