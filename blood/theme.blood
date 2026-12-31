@@ -285,7 +285,7 @@ pub fn single_page(shell: Shell, page: press.Page, newer: Option<press.Page>, ol
     if older is .Some(post) { nav.push(post_link("next", "Older post", post, art)) }
     if !nav.is_empty() { nav = "<nav class=\"paginav\">$nav</nav>" }
     let tags = ""
-    for tag in page.tags { tags.push("<li><a href=\"/tags/${press.slugify(tag)}/\">${press.escape_html(tag)}</a></li>") }
+    for tag in page.tags { tags.push("<li><a href=\"/tags/${tag_slug(shell.site, tag)}/\">${press.escape_html(tag)}</a></li>") }
     if !tags.is_empty() { tags = "<ul class=\"post-tags\">$tags</ul>" }
     let share = ""
     if !page.hide_share {
@@ -344,6 +344,15 @@ pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<press.Page>) ->
     let main = "<header class=\"sea page-top\"><div><h1>${press.escape_html(title)}</h1></div>${hover_art("news-coo", art)}</header>\n"
     for post in posts { main.push(post_row(post, art)) }
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
+}
+
+/// The address that Bloodpress gave a tag. C and C# would both be `c`, so one of them gets `c-2`.
+priv fn tag_slug(site: press.Site, name: str) -> str {
+    let wanted = std.text.lower(name.trim())
+    for term in site.tags {
+        if std.text.lower(term.name) == wanted { return term.slug.clone() }
+    }
+    press.slugify(name)
 }
 
 /// Every tag, or every category, with how many posts it has.

@@ -181,6 +181,15 @@ test "tags are listed with how many posts they have" {
     assert out.contains("<a href=\"/tags/go-fast/\">Go fast <sup><strong><sup>2</sup></strong></sup></a>")
 }
 
+test "a post links to its tag's own address" {
+    let post = a_post("Sharp", "sharp", 2026, 1, 1)
+    post.tags = ["C#"]
+    let site = small_site([post.clone()], [])
+    site.tags = [press.Term { name: "C", slug: "c", posts: [] }, press.Term { name: "C#", slug: "c-2", posts: [0] }]
+    let out = single_page(Shell { site, art: small_art(), groups: [] }, post, .None, .None)
+    assert out.contains("<a href=\"/tags/c-2/\">C#</a>")
+}
+
 test "the site has every page, feed and list" {
     let blog = a_page("Blog", "/blog/")
     blog.layout = "archives"
