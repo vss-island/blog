@@ -26,7 +26,7 @@ Want to have a professional chat with me? Feel free to drop a DM! :smile:
 
 These are the platforms you can find me on:
 
-- Email: shettyvikas209@gmail.com
+- Email: me@vsslog.dev
 - LinkedIn: [Vikas Shetty][linkedin]
 - Twitter: [@vss_96][twitter]
 
