@@ -365,6 +365,11 @@ max-width: 100%;
 margin: 1rem 0;
 border-radius: var(--radius);
 }
+.md-content .cover img {
+width: 100%;
+max-width: 480px;
+margin-top: 0;
+}
 .md-content figcaption {
 margin: 8px 0 16px;
 color: var(--primary);
@@ -1426,7 +1431,7 @@ position: relative;
 .post-single .post-content {
 max-width: var(--main-width);
 }
-.post-single .post-content > p:first-child {
+.post-single .post-content > :is(p:first-child, .cover:first-child + p) {
 color: var(--primary);
 font-size: 22px;
 line-height: 1.5;
@@ -1664,7 +1669,7 @@ font-size: 19px;
 .md-content h2 {
 font-size: 28px;
 }
-.post-single .post-content > p:first-child {
+.post-single .post-content > :is(p:first-child, .cover:first-child + p) {
 font-size: 20px;
 }
 .paginav {

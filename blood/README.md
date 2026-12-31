@@ -7,6 +7,9 @@ in this repository into the site.
   publishes that. Every branch gets its own test address.
 - **To write a post:** add a file to `content/posts/`, starting like the ones there. `scene` picks its picture, `draft: true` hides it, and a post
   with a date in the future waits for the first build after that date.
+- **To put a picture above a post:** `cover:` with `image`, and if you like `alt` and `caption`, under it.
+- **Pictures, videos and sounds** go in `static/`. The build stops if a post shows one that isn't there or is on another site, or if a
+  post starts with a setting the builder doesn't know, so nothing goes missing without a word. Drafts can show missing pictures.
 - **To add a project:** add it to `agents`, `databases` or `docs` in `data/projects.yaml`. `story` and `finds` are what its island says when the ship arrives.
 - **In a page:** `intro` is the line under its title.
 - **In a post:** besides Markdown, `{{< figure src="" alt="" caption="" >}}`, `{{< video src="" >}}` and

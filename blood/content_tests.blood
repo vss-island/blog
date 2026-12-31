@@ -101,6 +101,29 @@ test "a caption can hold escaped quotes" {
     assert body.contains("The “wow” face")
 }
 
+test "a cover goes above the text" {
+    let head = "title: A\ncover:\n  image: /images/a.gif\n  alt: A \"wow\"\n  caption: It's _here_"
+    let cover = post(head, "Hi")?.cover
+    assert cover.starts_with("<figure class=\"cover\"><img src=\"/images/a.gif\" alt=\"A &quot;wow&quot;\">")
+    assert cover.contains("<figcaption><p>It’s <em>here</em></p>")
+    assert !post("title: A\ncover:\n  image: /a.gif", "Hi")?.cover.contains("figcaption")
+    assert post("title: A", "Hi")?.cover == ""
+}
+
+test "front matter that nothing reads stops the build" {
+    assert problem("title: A\ncovr: /a.gif", "")? == "content/posts/a.md: the front matter has `covr`, which this builder doesn't know"
+    assert problem("title: A\ncover:\n  img: /a.gif", "")? == "content/posts/a.md: the cover has `img`, which this builder doesn't know"
+    assert problem("title: A\ncover:\n  alt: A", "")? == "content/posts/a.md: the cover has no image"
+    assert problem("title: A\ncover: /a.gif", "")?.contains("the cover should be")
+}
+
+test "every picture, video and sound in a page is found" {
+    let body = post("title: A", "![x](/1.png)\n\n{{< figure src=\"/2.gif\" >}}\n{{< audio src=\"/3.mp3\" >}}\n\n<video><source src=\"/4.mp4\"></video>\n\n`<img src=\"/no.png\">`\n\n<img alt=\"x\">\n")?.body
+    let found = media(body)
+    for src in ["/1.png", "/2.gif", "/3.mp3", "/4.mp4", ""] { assert found.any { f => f == src } }
+    assert found.len() == 5
+}
+
 test "an unknown shortcode stops the build" {
     assert problem("title: A", "{{< tweet 1 >}}\n")? == "content/posts/a.md: unknown shortcode {{< tweet 1 >}}"
 }

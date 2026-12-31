@@ -269,7 +269,7 @@ pub fn single_page(shell: Shell, page: Page, newer: Option<Page>, older: Option<
         ${page_top(page, art)}
         <div class="post-read">
         <div class="post-content md-content">
-        ${page.body}
+        ${page.cover}${page.body}
         </div>
         $beside
         </div>

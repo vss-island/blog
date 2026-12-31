@@ -8,11 +8,6 @@ summary:
   The real cost of AI isn't forgetting how to code. It's forgetting to ask what the system is for.
 description:
   Why "AI atrophy" gets misnamed, and what I try to do about it.
-cover:
-  image:
-  alt:
-  caption:
-  relative: false
 draft: false
 ---
 
