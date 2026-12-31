@@ -10,7 +10,7 @@ summary:
 
 Hi there! :wave: I'm Vikas Shetty (_you can call me Vss_).
 
-I work as a Senior Software Engineer @ [Teya][teya] where I'm part of the **Teya Business Account** team—helping merchants spend their money smarter and smoother.
+I work as a Senior Software Engineer 1 @ [Thought Machine][thought-machine] where I'm part of the **Postings** team in the Ledger unit.
  My area of interests include but are not limited to Mathematics, Distributed Systems, Computer Vision, and Rust.
 
 Besides programming, I'm also an amateur Technical Writer. My [blog](../blog/)
@@ -29,6 +29,6 @@ These are the platforms you can find me on:
 **Note**: I'm more active on Twitter, so you'll definitely want to DM me there.
 
 <!-- Reference Links -->
-[teya]: https://teya.com/
+[thought-machine]: https://www.thoughtmachine.net/
 [twitter]: https://twitter.com/vikas_sshetty
 [linkedin]: https://www.linkedin.com/in/vikas-shetty-456b73114/
