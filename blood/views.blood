@@ -1,4 +1,4 @@
-/// The HTML of every page. Drawings, styles and scripts are the Hugo site's own files.
+/// The HTML of every page.
 namespace blog
 
 pub const SITE: str = "https://vsslog.dev"
