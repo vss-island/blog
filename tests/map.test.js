@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { open, start, stop } from "./browser.js";
 
-const ISLANDS = ["Synapse", "Ohara", "Punk Records", "Harald", "Poneglyph", "Tortoise", "Kozuki"];
+const ISLANDS = ["Synapse", "Ohara", "Punk Records", "Harald", "Poneglyph", "Tortoise", "Kozuki", "Bloodpress"];
 const island = (page, name) => page.locator(`.island[data-name="${name}"]`);
 
 before(start);
@@ -108,7 +108,7 @@ for (const colorScheme of ["light", "dark"]) test(`the pointer makes waves in th
 
 test("the ship sails past the islands one by one", async () => {
     const { page, frames, close } = await open();
-    await island(page, "Kozuki").locator("> a").evaluate((link) => link.click());
+    await island(page, "Bloodpress").locator("> a").evaluate((link) => link.click());
     const passed = [];
     for (let i = 0; i < 120 && (await page.locator(".log:visible").count()) === 0; i++) {
         await frames(5);
@@ -116,7 +116,7 @@ test("the ship sails past the islands one by one", async () => {
         if (name && name !== passed.at(-1)) passed.push(name);
     }
     assert.deepEqual(passed, ISLANDS.slice(0, -1));
-    assert.ok(await page.locator("#log-kozuki").isVisible());
+    assert.ok(await page.locator("#log-bloodpress").isVisible());
     await close();
 });
 
@@ -125,10 +125,10 @@ test("on a phone, a trip you chose isn't cut short when the page scrolls along",
     const sail = async () => {
         for (let i = 0; i < 80 && (await page.locator(".log:visible").count()) === 0; i++) await frames(10);
     };
-    await island(page, "Kozuki").scrollIntoViewIfNeeded();
-    await island(page, "Kozuki").locator("> a").tap();
+    await island(page, "Bloodpress").scrollIntoViewIfNeeded();
+    await island(page, "Bloodpress").locator("> a").tap();
     await sail();
-    await page.locator("#log-kozuki .log-next").tap();
+    await page.locator("#log-bloodpress .log-next").tap();
     await sail();
     assert.ok(await page.locator("#log-synapse").isVisible());
     await close();
@@ -136,12 +136,12 @@ test("on a phone, a trip you chose isn't cut short when the page scrolls along",
 
 test("the page follows the ship until you scroll away", async () => {
     const { page, frames, close } = await open();
-    await island(page, "Kozuki").locator("> a").evaluate((link) => link.click());
+    await island(page, "Bloodpress").locator("> a").evaluate((link) => link.click());
     for (let i = 0; i < 28; i++) await frames(10);
     assert.ok((await page.evaluate(() => scrollY)) > 100, "the page follows");
     await page.evaluate(() => scrollTo(0, 0));
     await frames(200);
-    assert.ok(await page.locator("#log-kozuki").evaluate((log) => !log.hidden), "the ship has arrived");
+    assert.ok(await page.locator("#log-bloodpress").evaluate((log) => !log.hidden), "the ship has arrived");
     await page.waitForTimeout(400); // Long enough for a smooth scroll to show.
     assert.equal(await page.evaluate(() => scrollY), 0, "the page stays where you put it");
     await close();
@@ -164,17 +164,17 @@ test("the waves come back after the browser took the graphics card away", () =>
 
 test("a trip still ends at its island when the window changes size on the way", async () => {
     const { page, frames, close } = await open();
-    await island(page, "Kozuki").locator("> a").evaluate((link) => link.click());
+    await island(page, "Bloodpress").locator("> a").evaluate((link) => link.click());
     await frames(60);
     await page.setViewportSize({ width: 900, height: 900 });
-    await page.locator("#log-kozuki").waitFor({ timeout: 5000 });
+    await page.locator("#log-bloodpress").waitFor({ timeout: 5000 });
     await close();
 });
 
 // What each project is built with, as its repository says.
 const USES = {
     Synapse: ["TypeScript"], Ohara: ["Rust", "SQLite"], "Punk Records": ["Go", "PostgreSQL"], Harald: ["Rust"],
-    Poneglyph: ["Rust"], Tortoise: ["Rust"], Kozuki: ["Blood"],
+    Poneglyph: ["Rust"], Tortoise: ["Rust"], Kozuki: ["Blood"], Bloodpress: ["Blood"],
 };
 
 for (const [device, options] of Object.entries({

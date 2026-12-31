@@ -1,0 +1,87 @@
+{{- /* Bloodpress turns Markdown into a blog with themes written in Blood: a coastal print shop where a crimson fountain nib stamps crisp pages on a press. */ -}}
+<svg viewBox="0 0 240 190" aria-hidden="true">
+  <defs>
+    <radialGradient id="bp-glow"><stop offset="0" stop-color="#ef3346" stop-opacity=".65"/><stop offset="1" stop-color="#ef3346" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bp-ice"><stop offset="0" stop-color="#c9f5ff" stop-opacity=".7"/><stop offset="1" stop-color="#c9f5ff" stop-opacity="0"/></radialGradient>
+    <mask id="bp-isl-cut">
+      <rect width="240" height="190" fill="#fff"/>
+      <rect x="117.6" y="49" width="4.8" height="27" rx="2.4" fill="#000"/>
+      <circle cx="120" cy="81" r="6" fill="#000"/>
+    </mask>
+  </defs>
+  <g class="foam"><ellipse cx="120" cy="160" rx="104" ry="20"/></g>
+  <circle class="glow" cx="120" cy="76" r="50" fill="url(#bp-glow)"/>
+  <g class="land">
+    <!-- Island base: sand, stone ledge and turf -->
+    <ellipse cx="120" cy="158" rx="90" ry="15" fill="#cfae74"/>
+    <ellipse cx="120" cy="154" rx="90" ry="15" fill="#ecd6a2"/>
+    <path fill="#456e5c" d="M44 150c12-19 36-26 76-26s64 7 76 26c-20 10-132 10-152 0z"/>
+    <path fill="#66947d" d="M56 144c14-11 32-16 64-17-12 9-32 18-64 17z"/>
+    <!-- Left lantern post & warm shop light -->
+    <g transform="translate(52 142)">
+      <path fill="#4a3137" d="M-2 0v-32h4v32zM-4-32h12v3H-4z"/>
+      <path class="window" d="M5-29h6v9H5z"/>
+      <path fill="#311c22" d="M4-30h8v2H4zM4-20h8v2H4z"/>
+    </g>
+    <!-- Small shrubs -->
+    <g fill="#3a6b52">
+      <circle cx="68" cy="141" r="7"/><circle cx="77" cy="143" r="6"/>
+      <circle cx="176" cy="141" r="7"/><circle cx="168" cy="144" r="5.5"/>
+    </g>
+    <g fill="#5b9676">
+      <circle cx="66" cy="139" r="3.5"/><circle cx="174" cy="139" r="3.5"/>
+    </g>
+    <!-- Printing press frame -->
+    <g>
+      <!-- Stone plinth -->
+      <path fill="#8b7d7c" d="M76 142l4-10h80l4 10z"/>
+      <path fill="#aba09e" d="M80 132h80l-3 4H83z"/>
+      <!-- Heavy timber & iron pillars -->
+      <path fill="#42222b" d="M86 132V42h12v90zM142 132V42h12v90z"/>
+      <path fill="#633542" d="M86 132V42h4v90zM142 132V42h4v90z"/>
+      <!-- Crossbeam crown -->
+      <path fill="#331820" d="M78 36h84v10H78z"/>
+      <path fill="#5a2e3b" d="M80 36h80v3H80z"/>
+      <!-- Screw spindle & press lever -->
+      <rect x="114" y="16" width="12" height="20" rx="2" fill="#c7b9a5"/>
+      <path stroke="#8f7f6a" stroke-width="1.4" d="M114 21h12M114 26h12M114 31h12"/>
+      <rect x="96" y="11" width="48" height="6" rx="3" fill="#42222b"/>
+      <circle cx="96" cy="14" r="4.5" fill="#e6b85c"/>
+      <circle cx="144" cy="14" r="4.5" fill="#e6b85c"/>
+      <!-- Press platen bar -->
+      <rect x="92" y="106" width="56" height="8" rx="4" fill="#ef3346"/>
+      <rect x="120" y="106" width="28" height="8" rx="4" fill="#b80922"/>
+      <rect x="111" y="108.5" width="18" height="3" rx="1.5" fill="#c9f5ff"/>
+      <!-- Press bed -->
+      <rect x="82" y="118" width="76" height="9" rx="3" fill="#3b2028"/>
+      <rect x="84" y="118" width="72" height="2.5" rx="1.2" fill="#6d4350"/>
+    </g>
+    <!-- Blood-drop fountain nib suspended inside the press -->
+    <rect x="118.5" y="46" width="3" height="6" fill="#c7b9a5"/>
+    <circle class="glow" cx="120" cy="80" r="18" fill="url(#bp-ice)"/>
+    <g mask="url(#bp-isl-cut)">
+      <path d="M120 50 C120 50 98 73 98 88 C98 96.5 104 101 112 102 L120 102 Z" fill="#ef3346"/>
+      <path d="M120 50 C120 50 142 73 142 88 C142 96.5 136 101 128 102 L120 102 Z" fill="#b80922"/>
+      <path d="M120 60 L108 86 L120 86 Z" fill="#cf0a26" opacity="0.45"/>
+      <path d="M120 60 L132 86 L120 86 Z" fill="#8f0519" opacity="0.45"/>
+    </g>
+    <circle cx="120" cy="81" r="6" fill="none" stroke="#c9f5ff" stroke-width="2"/>
+    <!-- Freshly printed blog pages fanning right -->
+    <g transform="translate(154 114) rotate(5)">
+      <rect x="0" y="0" width="32" height="22" rx="2" fill="#e5d8c2" stroke="#b9a98e" stroke-width=".8"/>
+      <rect x="-4" y="-5" width="32" height="22" rx="2" fill="#fbf5e8" stroke="#c7b9a0" stroke-width=".8"/>
+      <rect x="0" y="0" width="14" height="2.4" rx="1" fill="#3a232a"/>
+      <rect x="0" y="5" width="23" height="1.6" rx=".8" fill="#8c7a76"/>
+      <rect x="0" y="8.5" width="20" height="1.6" rx=".8" fill="#8c7a76"/>
+      <rect x="0" y="12" width="16" height="1.6" rx=".8" fill="#8c7a76"/>
+      <circle cx="22" cy="1.2" r="2.2" fill="#cf0a26"/>
+    </g>
+    <!-- Small glowing workshop windows on the pillars -->
+    <g class="window">
+      <rect x="90" y="64" width="4" height="8" rx="1"/>
+      <rect x="146" y="64" width="4" height="8" rx="1"/>
+      <rect x="90" y="82" width="4" height="8" rx="1"/>
+      <rect x="146" y="82" width="4" height="8" rx="1"/>
+    </g>
+  </g>
+</svg>

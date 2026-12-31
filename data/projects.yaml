@@ -84,3 +84,14 @@ docs:
       - 'Every page can be read without JavaScript'
       - 'A broken link stops the build'
       - 'Search, diagrams and a dark mode come with it'
+  - name: Bloodpress
+    island: bloodpress
+    summary: Turns a folder of Markdown into a static blog, with themes written in Blood.
+    site: /bloodpress/
+    repo: https://github.com/vss-island/bloodpress
+    uses: [Blood]
+    story: 'Pick a preset, tweak colors and CSS, or render completely custom layouts and shortcodes in a theme.blood file with no I/O capabilities. It builds your blog fast and stops on broken links, missing media or duplicate slugs.'
+    finds:
+      - 'Eight built-in themes with OKLab light and dark shades'
+      - 'Custom Blood themes run with zero I/O capabilities'
+      - 'Subfolder sites, RSS, sitemap and live reload come built in'
