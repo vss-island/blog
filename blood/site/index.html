@@ -463,14 +463,14 @@
 </div>
     <div class="island-text">
       <h3>Poneglyph</h3>
-      <p>A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.</p>
+      <p>A write-optimized SQL database, built with ledgers in mind.</p>
     </div>
   </a>
   <div class="log" id="log-poneglyph" role="region" aria-labelledby="log-poneglyph-name" tabindex="-1" hidden>
   <p class="log-number">Island 5 of 7</p>
   <h3 id="log-poneglyph-name">Poneglyph</h3>
   <p>Payments between shards never happen in part, and every reader sees sums as of one instant. It’s written in Rust and still young, so don’t keep real money in it yet.</p>
-  <ul><li>Connects with psql and other Postgres clients</li><li>Runs on one machine or several, or inside a Rust program</li><li>Keeps an append-only log of everything</li></ul>
+  <ul><li>Connects with psql and other Postgres clients</li><li>Runs on one machine, sharded across several, or inside a Rust program</li><li>Writes everything to an append-only log, and one disk sync can confirm many payments</li></ul>
   <p class="log-links"><a href="/poneglyph/">Project site</a><a href="https://github.com/vss-island/poneglyph">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
 </div>
