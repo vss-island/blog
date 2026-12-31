@@ -350,7 +350,7 @@ pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<press.Page>) ->
 priv fn tag_slug(site: press.Site, name: str) -> str {
     let wanted = std.text.lower(name.trim())
     for term in site.tags {
-        if std.text.lower(term.name) == wanted { return term.slug.clone() }
+        if std.text.lower(term.name.trim()) == wanted { return term.slug.clone() }
     }
     press.slugify(name)
 }
@@ -476,7 +476,7 @@ pub fn render(site: press.Site) -> press.Output {
             for at in term.posts { with_term.push(posts[at].clone()) }
             out.add_page("/$folder/${term.slug}/", list_page(shell, term.name, "/$folder/${term.slug}/", with_term))
             out.add("$folder/${term.slug}/index.xml", press.render_feed(site, "${term.name} on Vss Log", "/$folder/${term.slug}/", with_term))
-            paths.push(("/$folder/${term.slug}/", with_term[0].date))
+            paths.push(("/$folder/${term.slug}/", if with_term.is_empty() { .None } else { with_term[0].date }))
         }
     }
     out.add("404.html", missing_page(shell))
