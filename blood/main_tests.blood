@@ -108,3 +108,35 @@ test "a missing file or a bad post stops the build" {
         assert bad is .None
     }
 }
+
+/// Builds the tiny site with one more post, and says if that worked.
+fn builds_with(post: str) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    save("/in/content/posts/extra.md", post)?
+    let built: Option<u64> = try build("/in", "/out")
+    built is .Some(_)
+}
+
+test "a post's cover is on its page" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        save("/in/static/images/wow.gif", "gif")?
+        assert builds_with("---\ntitle: Extra\ndate: 2001-01-02\ncover:\n  image: /images/wow.gif\n---\nHi\n")?
+        assert std.sys.Fs.read_text("/out/posts/extra/index.html")?.contains("<img src=\"/images/wow.gif\"")
+        assert std.sys.Fs.read_text("/out/images/wow.gif")? == "gif"
+    }
+}
+
+test "a picture that is missing or on another site stops the build" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(MIDDAY))
+        save_site()?
+        for src in ["/images/gone.gif", "https://x/a.gif", "//x/a.gif", "images/a.gif"] {
+            assert !builds_with("---\ntitle: Extra\ndate: 2001-01-02\ncover:\n  image: $src\n---\nHi\n")?
+            assert !builds_with("---\ntitle: Extra\ndate: 2001-01-02\n---\n![Wow]($src)\n")?
+        }
+        // A post waiting for its day is checked now, a draft isn't.
+        assert !builds_with("---\ntitle: Extra\ndate: 2003-01-02\n---\n![Wow](/images/gone.gif)\n")?
+        assert builds_with("---\ntitle: Extra\ndraft: true\n---\n![Wow](/images/gone.gif)\n")?
+    }
+}

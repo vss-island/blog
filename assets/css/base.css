@@ -442,6 +442,12 @@ summary {
     border-radius: var(--radius);
 }
 
+.md-content .cover img {
+    width: 100%;
+    max-width: 480px;
+    margin-top: 0;
+}
+
 .md-content figcaption {
     margin: 8px 0 16px;
     color: var(--primary);

@@ -11,6 +11,8 @@ pub struct Page {
     pub date: Option<std.time.Date>
     pub art: str
     pub scene: str
+    /// The picture above the text, as HTML, or nothing.
+    pub cover: str
     pub layout: str
     pub is_post: bool
     pub hide_meta: bool
@@ -68,6 +70,21 @@ priv fn parse_yaml(file: str, source: str) -> yaml.Doc fails { BadContent } {
     }
 }
 
+/// What a post or page can say about itself. `category` isn't shown anywhere; `categories` is.
+const PAGE_KEYS: str = "title date slug url summary description intro art scene cover layout tags categories category draft hidemeta disableShare"
+const COVER_KEYS: str = "image alt caption"
+
+/// Stops the build at a key nothing reads, so that no part of a post is dropped without a word.
+priv fn check_keys(file: str, doc: yaml.Doc, node: yaml.NodeId, known: str, place: str) fails { BadContent } {
+    if doc.kind(node) != .Map { fail BadContent { file: file.clone(), problem: "$place should be a list of `name: value`" } }
+    let words = known.split(" ")
+    // Keys and values take turns.
+    for i in 0..doc.child_count(node) / 2 {
+        let key = if doc.at(node, i * 2) is .Some(id) { doc.as_str(id) ?? "" } else { "" }
+        if !words.any({ word => word == key }) { fail BadContent { file: file.clone(), problem: "$place has `$key`, which this builder doesn't know" } }
+    }
+}
+
 priv fn parse_date(file: str, text: str) -> Option<std.time.Date> fails { BadContent } {
     if text.is_empty() { return .None }
     let parts = text.split("-")
@@ -101,13 +118,41 @@ priv fn markdown(source: str) -> str fails { std.Malformed } {
     smart(md.to_html_with(emoji(source), options))?
 }
 
+/// A picture with an optional caption, which can hold Markdown.
+priv fn figure(open: str, src: str, alt: str, caption: str) -> str fails { std.Malformed } {
+    let words = if caption.is_empty() { "" } else { "<figcaption>${markdown(caption)?}</figcaption>" }
+    "$open src=\"${html.escape_attr(src)}\" alt=\"${html.escape_attr(alt)}\">$words</figure>"
+}
+
+priv fn parse_cover(file: str, doc: yaml.Doc, root: yaml.NodeId) -> str fails { BadContent, std.Malformed } {
+    let .Some(cover) = doc.get(root, "cover") else { return "" }
+    check_keys(file, doc, cover, COVER_KEYS, "the cover")?
+    let src = field(doc, cover, "image")
+    if src.is_empty() { fail BadContent { file: file.clone(), problem: "the cover has no image" } }
+    figure("<figure class=\"cover\"><img", src, field(doc, cover, "alt"), field(doc, cover, "caption"))?
+}
+
+/// The address of every picture, video and sound in a page. One without an address is "".
+pub fn media(body: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for name in ["img", "source", "video", "audio"] {
+        let parts = body.split("<$name")
+        for i in 1..parts.len() {
+            let end = parts[i].find(">") ?? parts[i].len()
+            let tag: str = parts[i][0..end]
+            let src = attribute(tag.clone(), " src").clone()
+            // A video or sound can name its files in <source> tags instead.
+            if !src.is_empty() || name == "img" || name == "source" { out.push(src) }
+        }
+    }
+    out
+}
+
 /// The HTML for a line holding a shortcode, such as `{{< figure src="..." >}}`.
 priv fn shortcode(file: str, tag: str, projects: Projects, art: Art) -> str fails { BadContent, std.Malformed } {
     if tag.starts_with("{{< figure ") {
-        let caption = markdown(attribute(tag, "caption").replace("\\\"", "\""))?
-        let src = html.escape_attr(attribute(tag, "src"))
-        let alt = html.escape_attr(attribute(tag, "alt"))
-        return "<figure><img loading=\"lazy\" src=\"$src\" alt=\"$alt\"><figcaption>$caption</figcaption></figure>"
+        let caption = attribute(tag, "caption").replace("\\\"", "\"")
+        return figure("<figure><img loading=\"lazy\"", attribute(tag, "src"), attribute(tag, "alt"), caption)?
     }
     if tag.starts_with("{{< video ") {
         return "<video controls preload=\"metadata\" src=\"${html.escape_attr(attribute(tag, "src"))}\"></video>"
@@ -167,6 +212,7 @@ pub fn parse_page(file: str, source: str, is_post: bool, projects: Projects, art
     let rest: str = source[end + 4..source.len()]
     let doc = parse_yaml(file, head)?
     let .Some(root) = doc.root_id() else { fail BadContent { file: file.clone(), problem: "the front matter is empty" } }
+    check_keys(file, doc, root, PAGE_KEYS, "the front matter")?
     let url = field(doc, root, "url")
     let given = field(doc, root, "slug")
     let slug = if given == "" { slugify(file.replace("content/", "").replace("posts/", "").replace(".md", "")) } else { given }
@@ -185,6 +231,7 @@ pub fn parse_page(file: str, source: str, is_post: bool, projects: Projects, art
         date: parse_date(file, field(doc, root, "date"))?
         art: field(doc, root, "art")
         scene: field(doc, root, "scene")
+        cover: parse_cover(file, doc, root)?
         layout: field(doc, root, "layout")
         is_post
         hide_meta: field(doc, root, "hidemeta") == "true"

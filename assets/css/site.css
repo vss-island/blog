@@ -353,7 +353,7 @@ button:focus-visible {
     max-width: var(--main-width);
 }
 
-.post-single .post-content > p:first-child {
+.post-single .post-content > :is(p:first-child, .cover:first-child + p) {
     color: var(--primary);
     font-size: 22px;
     line-height: 1.5;
@@ -645,7 +645,7 @@ button:focus-visible {
         font-size: 28px;
     }
 
-    .post-single .post-content > p:first-child {
+    .post-single .post-content > :is(p:first-child, .cover:first-child + p) {
         font-size: 20px;
     }
 
