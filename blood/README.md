@@ -16,7 +16,6 @@ in this repository into the site.
 You need Blood 0.0.28 and Clang 16 or newer.
 
 ```sh
-git submodule update --init   # the PaperMod styles
 cd blood
 blood test
 blood run -- .. ../public     # the whole site, in public/

@@ -7,7 +7,20 @@
 .code-added { color: #8fd694; }
 .code-removed { color: #ff9b93; }
 
-/* PaperMod lays code out as a grid, which would put every coloured piece on its own line. */
+.post-content code {
+    padding: 0.2rem 0.3rem;
+    font-size: 0.78em;
+    line-height: 1.5;
+    background: var(--code-bg);
+    border-radius: 0.2rem;
+}
+
 .md-content pre code {
     display: block;
+    padding: 10px;
+    overflow-x: auto;
+    color: #d5d5d6;
+    word-break: break-all;
+    background: var(--code-block-bg);
+    border-radius: var(--radius);
 }

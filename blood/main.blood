@@ -63,18 +63,10 @@ priv fn write_page(out: str, path: str, text: str) needs { std.sys.Fs } fails { 
     std.sys.write_text("$out${path}index.html", text)?
 }
 
-/// The theme's styles, then the site's own, in the order the theme expects.
+/// Every stylesheet as one, in the order of their names, so `base.css` comes first.
 priv fn read_styles(site: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let theme = "$site/themes/PaperMod/assets/css"
-    let files: Vec<str> = ["$theme/core/theme-vars.css", "$theme/core/reset.css"]
-    for name in names("$theme/common", ".css")? { files.push("$theme/common/$name") }
-    files.push("$theme/includes/chroma-styles.css")
-    files.push("$theme/includes/chroma-mod.css")
-    files.push("$theme/core/zmedia.css")
-    for name in names("$site/assets/css/extended", ".css")? { files.push("$site/assets/css/extended/$name") }
-    let css = std.sys.Fs.read_text("$theme/core/license.css")?
-    css.push("\n")
-    for file in files { css.push(squeeze_css(std.sys.Fs.read_text(file)?)) }
+    let css = ""
+    for name in names("$site/assets/css", ".css")? { css.push(squeeze_css(std.sys.Fs.read_text("$site/assets/css/$name")?)) }
     css
 }
 

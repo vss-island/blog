@@ -29,11 +29,8 @@ fn save_site() needs { std.sys.Fs } fails { std.sys.IoError } {
     save("/in/blood/templates/share.html", "")?
     save("/in/assets/js/sea.js", "sea()")?
     save("/in/assets/js/island-map.js", "map()")?
-    save("/in/assets/css/extended/site.css", "/* gone */\n.mine { a: b }\n")?
-    let theme = "/in/themes/PaperMod/assets/css"
-    for name in ["core/theme-vars", "core/reset", "core/zmedia", "core/license", "common/post", "includes/chroma-styles", "includes/chroma-mod"] {
-        save("$theme/$name.css", ".$name { a: b }\n")?
-    }
+    save("/in/assets/css/site.css", "/* gone */\n.mine { a: b }\n")?
+    save("/in/assets/css/base.css", ".base { a: b }\n")?
 }
 
 /// The one file in a folder, whose name holds a hash.
@@ -90,10 +87,10 @@ test "pages point at styles and scripts whose names follow their content" {
         assert home.contains("/assets/css/$sheet")
         for script in names("/out/js", ".js")? { assert home.contains("/js/$script") }
         let css = std.sys.Fs.read_text("/out/assets/css/$sheet")?
-        assert css.ends_with(".mine { a: b }\n")
+        assert css == ".base { a: b }\n.mine { a: b }\n"
         assert !css.contains("gone")
 
-        save("/in/assets/css/extended/site.css", ".mine { a: c }\n")?
+        save("/in/assets/css/site.css", ".mine { a: c }\n")?
         let _ = build("/in", "/again")?
         assert only_file("/again/assets/css")? != sheet
     }

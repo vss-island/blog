@@ -137,7 +137,7 @@ priv fn render_body(file: str, source: str, projects: Projects, art: Art) -> str
     link_headings(highlight(out)?)
 }
 
-/// Adds the hidden `#` link that the theme shows beside a heading.
+/// Adds the hidden `#` link that shows beside a heading.
 priv fn link_headings(source: str) -> str {
     let out = ""
     for line in source.lines() {
