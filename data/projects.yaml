@@ -57,6 +57,7 @@ databases:
   - name: Tortoise
     island: tortoise
     summary: A key-value and vector store for Redis clients, with cheap branches.
+    site: /tortoise/
     repo: https://github.com/vss-island/tortoise-datastore
     story: 'An agent can try changes in a branch, compare them, then merge the branch or drop it. It''s a work in progress, with no release yet.'
     finds:
