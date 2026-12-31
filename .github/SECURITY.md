@@ -84,7 +84,7 @@ Information_"][privacy policy - personal information use] section of our
 If you feel insecure about sharing your private information with, you could
 first ensure the browsers you're using to use our projects enables you to browse
 securely without any trackers involved. Additionally, you can email the
-maintainer at [somraj.mle@gmail.com][email] to do so. But before you do so, make
+maintainer at [me@vsslog.dev][email] to do so. But before you do so, make
 sure you've read through the [Data Deletion Request (Universal
 Analytics)][data deletion rquest guide] guide for instructions on how to do the
 same.
@@ -114,10 +114,10 @@ Agreement][terms of service].
 
 [terms of service]: https://vsslog.dev/terms-of-service-agreement/
 [email with variables]:
-  mailto:shettyvikas209@gmail.com?subject=Reporting%20a%20Security%20Vulnerability&body=List%20of%all%20the%20vulnerabilities
+  mailto:me@vsslog.dev?subject=Reporting%20a%20Security%20Vulnerability&body=List%20of%20all%20the%20vulnerabilities
 [data deletion request guide]:
   https://support.google.com/analytics/answer/9450800?hl=en
-[email]: mailto:shettyvikas209@gmail.com
+[email]: mailto:me@vsslog.dev
 [privacy policy - personal information use]:
   https://vsslog.dev/privacy-policy/#use-of-your-personal-information
 [privacy policy - how do we collect the data]:
