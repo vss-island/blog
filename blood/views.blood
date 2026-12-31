@@ -300,7 +300,7 @@ priv fn post_details(page: Page) -> str fails { std.Malformed } {
 
 /// A plain list of posts, for /posts/ and for each tag and category.
 pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<Page>, art: Art) -> str {
-    let main = "<header class=\"sea page-top\"><div><h1>${html.escape_text(title)}</h1></div>${hover_art("message", art)}</header>\n"
+    let main = "<header class=\"sea page-top\"><div><h1>${html.escape_text(title)}</h1></div>${hover_art("news-coo", art)}</header>\n"
     for post in posts { main.push(post_row(post, art)) }
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
 }
@@ -311,7 +311,7 @@ pub fn terms_page(shell: Shell, title: str, path: str, terms: std.OrderedMap<str
     terms.for_each { name, posts =>
         items.push("<li><a href=\"$path${slugify(name)}/\">${html.escape_text(name)} <sup><strong><sup>${posts.len()}</sup></strong></sup></a></li>\n")
     }
-    let main = "<header class=\"sea page-top\"><div><h1>$title</h1></div>${hover_art("message", art)}</header>\n<ul class=\"terms-tags\">$items</ul>"
+    let main = "<header class=\"sea page-top\"><div><h1>$title</h1></div>${hover_art("news-coo", art)}</header>\n<ul class=\"terms-tags\">$items</ul>"
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
 }
 

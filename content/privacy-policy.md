@@ -1,6 +1,7 @@
 ---
 title: "Privacy Policy"
 url: "/privacy-policy"
+art: chest
 hidemeta: true
 disableShare: true
 summary: "Privacy Policy for Vss's blog."

@@ -1,6 +1,7 @@
 ---
 title: "Terms of Service Agreement"
 url: "/terms-of-service-agreement"
+art: agreement
 hidemeta: true
 disableShare: true
 summary: "Terms of Service Agreement for using Vss's blog."

@@ -1,6 +1,7 @@
 ---
 title: About Me
 url: "/about"
+art: den-den-mushi
 hidemeta: true
 disableShare: true
 summary:
