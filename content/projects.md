@@ -1,6 +1,6 @@
 ---
 title: Projects
-url: /project/
+url: /projects/
 art: ship
 hidemeta: true
 disableShare: true

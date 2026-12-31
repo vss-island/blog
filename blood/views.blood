@@ -119,7 +119,7 @@ priv fn page_top(page: Page, art: Art) -> str {
 /// Everything around `main`: the head, menu and footer. `extra` goes in the head.
 priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, extra: str, main: str) -> str {
     let menu = ""
-    for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/project/")] {
+    for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/projects/")] {
         let active = if item.1 == path { " class=\"active\"" } else { "" }
         let current = if item.1 == path { " aria-current=\"page\"" } else { "" }
         let icon = shell.icons.lookup(slugify(item.0)) ?? ""
@@ -217,7 +217,7 @@ pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -
           <div class="sea-greeting">
         ${shell.greeting}
           </div>
-          <h2 class="sea-title"><a href="/project/">Projects</a></h2>
+          <h2 class="sea-title"><a href="/projects/">Projects</a></h2>
           <p class="sea-guide" hidden><span class="sea-help"></span> <span class="sea-count" role="status"></span></p>
           <ul class="islands">
         $islands
