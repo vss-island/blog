@@ -7,7 +7,7 @@
     if (!gl) return;
 
     const still = matchMedia("(prefers-reduced-motion: reduce)");
-    const WORDS = "h1, h2, h3, h4, p, li, pre, table, .home-info .social-icons, .post-meta, .island-text, .share-buttons, .paginav, .footer";
+    const WORDS = "h1, h2, h3, h4, p, li, pre, table, .social-icons, .post-meta, .island-text, .share-buttons, .paginav, .footer";
     const RIPPLE = 2600;
     const RIPPLES = 10;
     const SPARE = 240; // Painted beyond the window, so scrolling doesn't outrun the drawing.
