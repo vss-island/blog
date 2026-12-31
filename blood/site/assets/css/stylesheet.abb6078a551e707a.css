@@ -893,6 +893,63 @@ animation: signal 1.4s linear infinite;
 transform-origin: 120px 86px;
 animation: sweep 9s ease-in-out infinite;
 }
+.island-art .bp-press-head {
+animation: bp-press 3.6s ease-in-out infinite;
+}
+.island-art .bp-lever {
+transform-origin: 120px 18px;
+animation: bp-lever 3.6s ease-in-out infinite;
+}
+.island-art .bp-ink-flash {
+transform-origin: 120px 116px;
+opacity: 0;
+animation: bp-flash 3.6s ease-out infinite;
+}
+.island-art .bp-eye-glow {
+animation: bp-eye 3.6s ease-in-out infinite;
+}
+.island-art .bp-sheet-out {
+transform-origin: 148px 116px;
+animation: bp-sheet 3.6s ease-in-out infinite;
+}
+.island-art .bp-fly {
+opacity: 0.9;
+}
+.island-art .bp-fly-1 {
+transform-origin: 194px 102px;
+animation: bp-fly 3.6s ease-in-out infinite;
+}
+.island-art .bp-fly-2 {
+transform-origin: 208px 80px;
+animation: bp-fly 3.6s ease-in-out -1.8s infinite;
+}
+.island-art .bp-puff {
+opacity: 0.45;
+}
+.island-art .bp-puff-1 {
+transform-origin: 56px 64px;
+animation: bp-puff 3.6s ease-out infinite;
+}
+.island-art .bp-puff-2 {
+transform-origin: 58px 62px;
+animation: bp-puff 3.6s ease-out -1.8s infinite;
+}
+.island-art .bp-lantern {
+transform-origin: 45px 111px;
+animation: bp-sway 4.4s ease-in-out infinite;
+}
+.island a:hover .glow,
+.island a:focus-visible .glow,
+.island.passing .glow,
+.project:hover .glow {
+opacity: max(var(--lit), 0.55);
+}
+.island a:hover .bp-eye-glow,
+.island a:focus-visible .bp-eye-glow,
+.island.passing .bp-eye-glow,
+.project:hover .bp-eye-glow {
+filter: brightness(1.18);
+}
 @keyframes hover {
 50% {
 transform: translateY(-5px);
@@ -921,6 +978,122 @@ stroke-dashoffset: -90;
 @keyframes sweep {
 50% {
 transform: scaleX(0.15);
+}
+}
+@keyframes bp-press {
+0%, 14%, 100% {
+transform: translateY(0);
+}
+38%, 52% {
+transform: translateY(13px);
+}
+72% {
+transform: translateY(0);
+}
+}
+@keyframes bp-lever {
+0%, 14%, 100% {
+transform: translateY(0) scaleX(1);
+}
+26% {
+transform: translateY(6.5px) scaleX(0.24);
+}
+38%, 52% {
+transform: translateY(13px) scaleX(-1);
+}
+62% {
+transform: translateY(6.5px) scaleX(-0.24);
+}
+72% {
+transform: translateY(0) scaleX(1);
+}
+}
+@keyframes bp-flash {
+0%, 37%, 60%, 100% {
+opacity: 0;
+transform: scale(0.55);
+}
+43% {
+opacity: 0.95;
+transform: scale(1.12);
+}
+54% {
+opacity: 0.35;
+transform: scale(1.22);
+}
+}
+@keyframes bp-eye {
+0%, 18%, 74%, 100% {
+opacity: 0.35;
+}
+40%, 52% {
+opacity: 1;
+}
+}
+@keyframes bp-sheet {
+0%, 48% {
+opacity: 0;
+transform: translate(-8px, 4px) scale(0.92);
+}
+56% {
+opacity: 1;
+transform: translate(8px, 2px) rotate(3deg);
+}
+82% {
+opacity: 1;
+transform: translate(22px, 6px) rotate(7deg);
+}
+94%, 100% {
+opacity: 0;
+transform: translate(26px, 8px) rotate(9deg);
+}
+}
+@keyframes bp-fly {
+0% {
+opacity: 0;
+transform: translate(-8px, 12px) rotate(-6deg) scale(0.82);
+}
+18% {
+opacity: 0.95;
+transform: translate(0, 4px) rotate(4deg) scale(0.96);
+}
+52% {
+opacity: 0.9;
+transform: translate(6px, -8px) rotate(-5deg) scale(1);
+}
+86% {
+opacity: 0.45;
+transform: translate(14px, -22px) rotate(6deg) scale(0.92);
+}
+100% {
+opacity: 0;
+transform: translate(18px, -28px) rotate(10deg) scale(0.86);
+}
+}
+@keyframes bp-puff {
+0% {
+opacity: 0;
+transform: translate(0, 2px) scale(0.5);
+}
+25% {
+opacity: 0.6;
+transform: translate(2px, -6px) scale(0.9);
+}
+70% {
+opacity: 0.3;
+transform: translate(7px, -18px) scale(1.45);
+}
+100% {
+opacity: 0;
+transform: translate(11px, -26px) scale(1.75);
+}
+}
+@keyframes bp-sway {
+0%, 100% {
+transform: rotate(-4deg);
+}
+50% {
+transform: rotate(4deg);
 }
 }
 @media (max-width: 1119px) {
@@ -1015,7 +1188,15 @@ display: none;
 .float,
 .pad .ticks,
 .island-art .beam,
-.island-art .signal {
+.island-art .signal,
+.island-art .bp-press-head,
+.island-art .bp-lever,
+.island-art .bp-ink-flash,
+.island-art .bp-eye-glow,
+.island-art .bp-sheet-out,
+.island-art .bp-fly,
+.island-art .bp-puff,
+.island-art .bp-lantern {
 animation: none !important;
 }
 .float > svg {
