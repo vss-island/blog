@@ -7,8 +7,4 @@ updates:
       time: "06:00"
       timezone: "Asia/Kolkata"
     commit-message:
-      prefix: "🔀"
-    labels: ["github-actions"]
-    target-branch: "main"
-    reviewers:
-      - "vss96"
+      prefix: "chore"

@@ -160,8 +160,8 @@ Vikas Shetty may seek written assurances from you concerning your promise to
 indemnify Vikas Shetty; your failure to provide such assurances may be considered
 by Vikas Shetty to be a material breach of this Agreement. Vikas Shetty will have
 the right to participate in any defense by you of a third-party claim related to
-your use of any of the Website content or Products, with counsel of Somraj
-Saha's choice at its expense. Vikas Shetty will reasonably cooperate in any
+your use of any of the Website content or Products, with counsel of Vikas
+Shetty's choice at its expense. Vikas Shetty will reasonably cooperate in any
 defense by you of a third-party claim at your request and expense. You will have
 sole responsibility to defend Vikas Shetty against any claim, but you must
 receive Vikas Shetty a prior written consent regarding any related settlement.
@@ -183,7 +183,7 @@ terms and conditions on this Website.
 
 ## VIII. GENERAL
 
-Force Majeure. Somaraj Saha will not be deemed in default hereunder or held
+Force Majeure. Vikas Shetty will not be deemed in default hereunder or held
 responsible for any cessation, interruption or delay in the performance of its
 obligations hereunder due to earthquake, flood, fire, storm, natural disaster,
 act of God, war, terrorism, armed conflict, labor strike, lockout, or boycott.
@@ -204,8 +204,7 @@ endeavor to give effect to the parties' intentions as reflected in the
 provision, and the other provisions of this Agreement remain in full force and
 effect.
 
-Governing Law; [Supreme Court of India][supreme court of india]. This Website
-originates from the city of Agartala in Tripura, India. This Agreement will be
+Governing Law; [Supreme Court of India][supreme court of india]. This Agreement will be
 governed by the laws of the State of India without regard to its conflict of law
 principles to the contrary. Neither you nor Vikas Shetty will commence or
 prosecute any suit, proceeding or claim to enforce the provisions of this
