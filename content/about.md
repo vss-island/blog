@@ -10,7 +10,7 @@ summary:
 
 Hi there! :wave: I'm Vikas Shetty (_you can call me Vss_).
 
-I work as a Senior Software Engineer 1 @ [Thought Machine][thought-machine] where I'm part of the **Postings Processing** team in the Ledger unit.
+I work as a Senior Software Engineer 1 @ [Thought Machine][thought-machine] where I'm part of the **Postings Processing** team in the Ledger unit. I help banks and financial services run a really fast, performant ledger that can handle millions of accounts.
  My area of interests include but are not limited to Mathematics, Distributed Systems, Computer Vision, and Rust.
 
 Besides programming, I'm also an amateur Technical Writer. My [blog](../blog/)
