@@ -5,7 +5,7 @@
 #   blood/bloodpress.sh check    looks for mistakes without writing anything
 #   blood/bloodpress.sh test     tests the theme
 set -eu
-COMMIT=969e56b800d8fa14484babf1c60039a46bd3644a
+COMMIT=5e59600d325ab4d958e62374f3b5e07be7eb6784  # v0.1.0
 cd "$(dirname "$0")/.."
 command=${1:-build}
 [ $# -eq 0 ] || shift
