@@ -269,13 +269,13 @@
 </div>
     <div class="island-text">
       <h3>Synapse</h3>
-      <p>A live plan, code, and mental model mindmap for coding agents.</p>
+      <p>A live mindmap of what your coding agent is planning, thinking and changing.</p>
     </div>
   </a>
   <div class="log" id="log-synapse" role="region" aria-labelledby="log-synapse-name" tabindex="-1" hidden>
   <p class="log-number">Island 1 of 7</p>
   <h3 id="log-synapse-name">Synapse</h3>
-  <p>It gives a coding agent a live map to draw on while it works, so you can follow what it plans, how it understands the code and which files it touches.</p>
+  <p>The agent fills in the map while it works. When it gets stuck, you can answer its question right there, and a finished session can leave you a list of what to settle before you merge.</p>
   <ul><li>Shows the plan and the code it touches on one canvas</li><li>Works with Claude Code, Cursor, OpenCode, Codex and others</li><li>Points out blocked steps, and files two agents are both changing</li></ul>
   <p class="log-links"><a href="/synapse/">Project site</a><a href="https://github.com/vss-island/synapse">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
@@ -309,14 +309,14 @@
 </div>
     <div class="island-text">
       <h3>Ohara</h3>
-      <p>A context index built on git history.</p>
+      <p>Searches git history, so an agent can ask how something was done before and why code looks the way it does.</p>
     </div>
   </a>
   <div class="log" id="log-ohara" role="region" aria-labelledby="log-ohara-name" tabindex="-1" hidden>
   <p class="log-number">Island 2 of 7</p>
   <h3 id="log-ohara-name">Ohara</h3>
-  <p>It indexes a repository’s commits, then answers questions like “how was this done before?” for Claude Code and other agents, all on your own machine. It’s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.</p>
-  <ul><li>Finds past changes by meaning, not only by keyword</li><li>Explains why a piece of code looks the way it does</li><li>Reads Rust, TypeScript, JavaScript, Python, Java and Kotlin</li></ul>
+  <p>It indexes a repository’s commits and their changes for Claude Code and other agents, and does all the indexing and searching on your own machine. It’s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.</p>
+  <ul><li>Finds past changes by meaning, not only by keyword</li><li>Uses git blame to find the commits that shaped a piece of code</li><li>Searches changes in any language, and picks out functions and classes in six, such as Rust, Python and Java</li></ul>
   <p class="log-links"><a href="/ohara/">Project site</a><a href="https://github.com/vss-island/ohara">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
 </div>
@@ -348,14 +348,14 @@
 </div>
     <div class="island-text">
       <h3>Punk Records</h3>
-      <p>A shared, searchable knowledge store for agent sessions.</p>
+      <p>Shared memory for AI agents. What one session learns, the next one can find.</p>
     </div>
   </a>
   <div class="log" id="log-punk-records" role="region" aria-labelledby="log-punk-records-name" tabindex="-1" hidden>
   <p class="log-number">Island 3 of 7</p>
   <h3 id="log-punk-records-name">Punk Records</h3>
-  <p>What one agent session discovers, the others can look up. It’s named after Vegapunk’s shared cloud brain in One Piece.</p>
-  <ul><li>Searches your team first, then your unit and the whole company</li><li>Agents reach it over MCP, and people from a terminal</li><li>Written in Go, on PostgreSQL</li></ul>
+  <p>Agents store facts as they learn them, and later sessions find them by asking in plain language. It’s named after Vegapunk’s shared cloud brain in One Piece.</p>
+  <ul><li>Searches your team, unit, function and company together, and ranks the closer ones higher</li><li>Agents reach it over MCP, and people from a terminal or a web page</li><li>Written in Go, on PostgreSQL</li></ul>
   <p class="log-links"><a href="/punk-records/">Project site</a><a href="https://github.com/vss-island/punk-records">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
 </div>
@@ -427,8 +427,8 @@
   <div class="log" id="log-harald" role="region" aria-labelledby="log-harald-name" tabindex="-1" hidden>
   <p class="log-number">Island 4 of 7</p>
   <h3 id="log-harald-name">Harald</h3>
-  <p>You work on one thing while Harald watches the rest, and it brings up whichever session has a question, an error or a finished task.</p>
-  <ul><li>Errors come first, then permission prompts, then finished work</li><li>Sessions keep running if Harald restarts or crashes</li><li>Shows what each session has changed as it works</li></ul>
+  <p>You work on one thing while Harald watches the rest. Once you’re idle in its sidebar, it opens the session that needs you most, and it never pulls you out of one you’re working in.</p>
+  <ul><li>Errors come first, then permission prompts and other questions, then finished work</li><li>Sessions keep running if Harald restarts or crashes</li><li>Shows what a session has changed, and can commit it, push it and open a pull request</li></ul>
   <p class="log-links"><a href="/harald/">Project site</a><a href="https://github.com/vss-island/harald">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
 </div>
@@ -463,14 +463,14 @@
 </div>
     <div class="island-text">
       <h3>Poneglyph</h3>
-      <p>A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.</p>
+      <p>A write-optimized SQL database, built with ledgers in mind.</p>
     </div>
   </a>
   <div class="log" id="log-poneglyph" role="region" aria-labelledby="log-poneglyph-name" tabindex="-1" hidden>
   <p class="log-number">Island 5 of 7</p>
   <h3 id="log-poneglyph-name">Poneglyph</h3>
   <p>Payments between shards never happen in part, and every reader sees sums as of one instant. It’s written in Rust and still young, so don’t keep real money in it yet.</p>
-  <ul><li>Connects with psql and other Postgres clients</li><li>Runs on one machine or several, or inside a Rust program</li><li>Keeps an append-only log of everything</li></ul>
+  <ul><li>Connects with psql and other Postgres clients</li><li>Runs on one machine, sharded across several, or inside a Rust program</li><li>Writes everything to an append-only log, and one disk sync can confirm many payments</li></ul>
   <p class="log-links"><a href="/poneglyph/">Project site</a><a href="https://github.com/vss-island/poneglyph">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
 </div>
@@ -503,13 +503,13 @@
 </div>
     <div class="island-text">
       <h3>Tortoise</h3>
-      <p>A key-value and vector store for Redis clients, with cheap branches.</p>
+      <p>A key-value store and vector database with cheap branches.</p>
     </div>
   </a>
   <div class="log" id="log-tortoise" role="region" aria-labelledby="log-tortoise-name" tabindex="-1" hidden>
   <p class="log-number">Island 6 of 7</p>
   <h3 id="log-tortoise-name">Tortoise</h3>
-  <p>An agent can try changes in a branch, compare them, then merge the branch or drop it. It’s a work in progress, with no release yet.</p>
+  <p>An agent can try changes in a branch, compare them, then merge the branch or drop it. Redis clients can connect, though it has only a few of the commands of Redis. It’s a work in progress, with no release yet.</p>
   <ul><li>Branches take the same short time to make, however much data there is</li><li>Searches vectors by similarity, attributes and words, also inside a branch</li><li>Confirms a write only once it&#39;s on disk</li></ul>
   <p class="log-links"><a href="/tortoise/">Project site</a><a href="https://github.com/vss-island/tortoise-datastore">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
@@ -624,7 +624,7 @@
   <div class="log" id="log-kozuki" role="region" aria-labelledby="log-kozuki-name" tabindex="-1" hidden>
   <p class="log-number">Island 7 of 7</p>
   <h3 id="log-kozuki-name">Kozuki</h3>
-  <p>It builds the docs of Harald, Poneglyph and Tortoise. It’s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it’s written in a language called Blood.</p>
+  <p>It builds the docs of every project here, its own included. It’s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it’s written in a language called Blood.</p>
   <ul><li>Every page can be read without JavaScript</li><li>A broken link stops the build</li><li>Search, diagrams and a dark mode come with it</li></ul>
   <p class="log-links"><a href="https://vss-island.github.io/kozuki/">Project site</a><a href="https://github.com/vss-island/kozuki">GitHub</a><button type="button" class="log-next">Next island</button></p>
   <button type="button" class="log-close" aria-label="Close">×</button>
