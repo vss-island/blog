@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en" dir="auto" data-theme="auto">
+<head><meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<meta name="robots" content="index, follow">
+<title>AI atrophy isn&#39;t what you think | Vss Log</title>
+<meta name="description" content="Why &quot;AI atrophy&quot; gets misnamed, and what I try to do about it.">
+<link rel="canonical" href="https://vsslog.dev/posts/ai-atrophy/">
+<link crossorigin="anonymous" href="/assets/css/stylesheet.a92345a5b76c708d.css" rel="preload stylesheet" as="style">
+<link rel="icon" href="/icons/favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="mask-icon" href="/safari-pinned-tab.svg">
+<meta name="theme-color" content="#2e2e33">
+<meta name="msapplication-TileColor" content="#2e2e33">
+
+<noscript>
+    <style>
+        #theme-toggle,
+        .top-link {
+            display: none;
+        }
+    </style>
+    <style>
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --theme: rgb(29, 30, 32);
+                --entry: rgb(46, 46, 51);
+                --primary: rgb(218, 218, 219);
+                --secondary: rgb(155, 156, 157);
+                --tertiary: rgb(65, 66, 68);
+                --content: rgb(196, 196, 197);
+                --code-block-bg: rgb(46, 46, 51);
+                --code-bg: rgb(55, 56, 62);
+                --border: rgb(51, 51, 51);
+                color-scheme: dark;
+            }
+            .list {
+                background: var(--theme);
+            }
+            .toc {
+                background: var(--entry);
+            }
+        }
+    </style>
+</noscript>
+<script>
+    if (localStorage.getItem("pref-theme") === "dark") {
+        document.querySelector("html").dataset.theme = 'dark';
+    } else if (localStorage.getItem("pref-theme") === "light") {
+       document.querySelector("html").dataset.theme = 'light';
+    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.querySelector("html").dataset.theme = 'dark';
+    } else {
+        document.querySelector("html").dataset.theme = 'light';
+    }
+</script><link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
+<script defer src="/js/sea.0cb030cb11073fbf.js"></script>
+<meta property="og:url" content="https://vsslog.dev/posts/ai-atrophy/">
+<meta property="og:site_name" content="Vss Log">
+<meta property="og:title" content="AI atrophy isn&#39;t what you think">
+<meta property="og:description" content="Why &quot;AI atrophy&quot; gets misnamed, and what I try to do about it.">
+<meta property="og:locale" content="en_us">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="AI atrophy isn&#39;t what you think">
+<meta name="twitter:description" content="Why &quot;AI atrophy&quot; gets misnamed, and what I try to do about it.">
+</head>
+<body id="top">
+    <header class="header">
+    <nav class="header-nav">
+        <div class="logo">
+            <a href="/" accesskey="h" title="Vss&#39;s log (Alt + H)">Vss&#39;s log</a>
+            <div class="logo-switches">
+                <button id="theme-toggle" class="theme-toggle" accesskey="t" title="(Alt + T)" aria-label="Toggle theme">
+                    <svg class="moon" xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <svg class="sun" xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <ul id="menu" class="menu"><li><a href="/about/" title="About"><span>About</span></a></li><li><a href="/blog/" title="Blog"><span>Blog</span></a></li><li><a href="/projects/" title="Projects"><span>Projects</span></a></li></ul>
+    </nav>
+</header>
+<main class="main">
+<article class="post-single">
+<header class="sea page-top">
+  <div>
+    <h1>AI atrophy isn&#39;t what you think</h1>
+<p class="post-description">Why &quot;AI atrophy&quot; gets misnamed, and what I try to do about it.</p>
+<div class="post-meta"><span title='2026-10-18'>October 18, 2026</span>&nbsp;·&nbsp;<span>3 min</span></div>
+  </div>
+  <div class="scene"><svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <path class="sky" d="M0 0h480v300H0z"/><circle class="sun" cx="92" cy="74" r="30"/>
+  <path class="far" d="M0 250v-70h26v-46c0-14 22-14 22 0v60h24v-26h30v82zM352 250v-88c0-22 34-22 34 0v30h22v-66l12-44 12 44v90h20v-38h28v72z"/><path class="far" d="M98 250a44 44 0 0 1 88 0z"/>
+  <path class="ring" opacity=".5" d="M36 150q180-46 408-16"/>
+  <path class="water" d="M0 248h480v52H0z"/><path class="dots" d="M-11 256h1.2v1.2h-1.2zM3 256h1.2v1.2h-1.2zM17 256h1.2v1.2h-1.2zM31 256h1.2v1.2h-1.2zM45 256h1.2v1.2h-1.2zM59 256h1.2v1.2h-1.2zM73 256h1.2v1.2h-1.2zM87 256h1.2v1.2h-1.2zM101 256h1.2v1.2h-1.2zM115 256h1.2v1.2h-1.2zM129 256h1.2v1.2h-1.2zM143 256h1.2v1.2h-1.2zM156 256h1.2v1.2h-1.2zM170 256h1.2v1.2h-1.2zM184 256h1.2v1.2h-1.2zM198 256h1.2v1.2h-1.2zM212 256h1.2v1.2h-1.2zM226 256h1.2v1.2h-1.2zM240 256h1.2v1.2h-1.2zM254 256h1.2v1.2h-1.2zM268 256h1.2v1.2h-1.2zM282 256h1.2v1.2h-1.2zM296 256h1.2v1.2h-1.2zM310 256h1.2v1.2h-1.2zM324 256h1.2v1.2h-1.2zM337 256h1.2v1.2h-1.2zM351 256h1.2v1.2h-1.2zM365 256h1.2v1.2h-1.2zM379 256h1.2v1.2h-1.2zM393 256h1.2v1.2h-1.2zM407 256h1.2v1.2h-1.2zM421 256h1.2v1.2h-1.2zM435 256h1.2v1.2h-1.2zM449 256h1.2v1.2h-1.2zM463 256h1.2v1.2h-1.2zM477 256h1.2v1.2h-1.2zM-19 263h1.3v1.3h-1.3zM-2 263h1.3v1.3h-1.3zM14 263h1.3v1.3h-1.3zM30 263h1.3v1.3h-1.3zM46 263h1.3v1.3h-1.3zM62 263h1.3v1.3h-1.3zM78 263h1.3v1.3h-1.3zM95 263h1.3v1.3h-1.3zM111 263h1.3v1.3h-1.3zM127 263h1.3v1.3h-1.3zM143 263h1.3v1.3h-1.3zM159 263h1.3v1.3h-1.3zM175 263h1.3v1.3h-1.3zM192 263h1.3v1.3h-1.3zM208 263h1.3v1.3h-1.3zM224 263h1.3v1.3h-1.3zM240 263h1.3v1.3h-1.3zM256 263h1.3v1.3h-1.3zM272 263h1.3v1.3h-1.3zM288 263h1.3v1.3h-1.3zM305 263h1.3v1.3h-1.3zM321 263h1.3v1.3h-1.3zM337 263h1.3v1.3h-1.3zM353 263h1.3v1.3h-1.3zM369 263h1.3v1.3h-1.3zM385 263h1.3v1.3h-1.3zM402 263h1.3v1.3h-1.3zM418 263h1.3v1.3h-1.3zM434 263h1.3v1.3h-1.3zM450 263h1.3v1.3h-1.3zM466 263h1.3v1.3h-1.3zM-6 272h1.6v1.6h-1.6zM13 272h1.6v1.6h-1.6zM32 272h1.6v1.6h-1.6zM51 272h1.6v1.6h-1.6zM70 272h1.6v1.6h-1.6zM89 272h1.6v1.6h-1.6zM108 272h1.6v1.6h-1.6zM127 272h1.6v1.6h-1.6zM146 272h1.6v1.6h-1.6zM164 272h1.6v1.6h-1.6zM183 272h1.6v1.6h-1.6zM202 272h1.6v1.6h-1.6zM221 272h1.6v1.6h-1.6zM240 272h1.6v1.6h-1.6zM259 272h1.6v1.6h-1.6zM278 272h1.6v1.6h-1.6zM297 272h1.6v1.6h-1.6zM316 272h1.6v1.6h-1.6zM334 272h1.6v1.6h-1.6zM353 272h1.6v1.6h-1.6zM372 272h1.6v1.6h-1.6zM391 272h1.6v1.6h-1.6zM410 272h1.6v1.6h-1.6zM429 272h1.6v1.6h-1.6zM448 272h1.6v1.6h-1.6zM467 272h1.6v1.6h-1.6zM-4 282h1.8v1.8h-1.8zM18 282h1.8v1.8h-1.8zM40 282h1.8v1.8h-1.8zM62 282h1.8v1.8h-1.8zM84 282h1.8v1.8h-1.8zM107 282h1.8v1.8h-1.8zM129 282h1.8v1.8h-1.8zM151 282h1.8v1.8h-1.8zM173 282h1.8v1.8h-1.8zM196 282h1.8v1.8h-1.8zM218 282h1.8v1.8h-1.8zM240 282h1.8v1.8h-1.8zM262 282h1.8v1.8h-1.8zM284 282h1.8v1.8h-1.8zM307 282h1.8v1.8h-1.8zM329 282h1.8v1.8h-1.8zM351 282h1.8v1.8h-1.8zM373 282h1.8v1.8h-1.8zM396 282h1.8v1.8h-1.8zM418 282h1.8v1.8h-1.8zM440 282h1.8v1.8h-1.8zM462 282h1.8v1.8h-1.8zM3 295h2.2v2.2h-2.2zM30 295h2.2v2.2h-2.2zM56 295h2.2v2.2h-2.2zM82 295h2.2v2.2h-2.2zM109 295h2.2v2.2h-2.2zM135 295h2.2v2.2h-2.2zM161 295h2.2v2.2h-2.2zM187 295h2.2v2.2h-2.2zM214 295h2.2v2.2h-2.2zM240 295h2.2v2.2h-2.2zM266 295h2.2v2.2h-2.2zM293 295h2.2v2.2h-2.2zM319 295h2.2v2.2h-2.2zM345 295h2.2v2.2h-2.2zM371 295h2.2v2.2h-2.2zM398 295h2.2v2.2h-2.2zM424 295h2.2v2.2h-2.2zM450 295h2.2v2.2h-2.2zM477 295h2.2v2.2h-2.2z"/>
+  <ellipse class="beam" cx="240" cy="254" rx="128" ry="17"/><ellipse class="ring" cx="240" cy="254" rx="128" ry="17"/>
+  <g class="smoke"><path d="M300 60c-10-12 8-26 20-16 6-16 32-14 36 2 14-2 22 8 14 16-10 6-60 6-70-2zM346 28c-6-8 6-16 14-10 6-10 22-8 24 2 10-2 14 6 10 10-8 4-42 4-48-2z"/></g>
+  <g class="land"><path fill="#f7fbfc" d="M240 34c-42 6-70 42-70 92v124h70z"/><path fill="#cfe2e9" d="M170 126c0-14 2-26 6-36v160h-6z"/>
+    <path fill="#7f8f98" d="M240 34l20 8-6 20 24 6-4 24 32 14 4 24v120h-70z"/><path fill="#697983" d="M296 102l10 4 4 24v120h-14z"/>
+    <path fill="#54636c" d="M240 250l70 0v-22l-16-10-8 14-20-12-10 16-16-10z"/></g>
+  <path class="window" d="M176 100q30 7 60 8v11q-32-1-60-8z"/><path class="window" d="M176 126q30 7 60 8v11q-32-1-60-8z"/><path class="window" d="M176 152q30 7 60 8v11q-32-1-60-8z"/><path class="window" d="M176 178q30 7 60 8v11q-32-1-60-8z"/><path class="window" d="M176 204q30 7 60 8v11q-32-1-60-8z"/><path fill="#1b2830" d="M250 134q28-1 48-6v11q-28 6-48 7z"/><path fill="#1b2830" d="M250 160q28-1 50-7v11q-28 6-50 7z"/><path fill="#1b2830" d="M250 212q28-1 50-7v11q-28 6-50 7z"/>
+  <path fill="#1b2830" d="M250 186q28-1 50-7v11l-20 4-6 10-8-9-16 2z"/><path fill="none" stroke="#54636c" stroke-width="4" stroke-linecap="round" d="M262 50l12-14M284 74l16-10M306 112l16-8"/>
+  <path fill="none" stroke="#1b2830" stroke-width="4" stroke-linejoin="round" d="M240 34l-7 24 13 20-12 26 12 24-13 26 14 24-12 26 9 22-4 24"/>
+  <g class="flame"><path fill="#ff4d33" d="M282 144c-14-8-16-24-6-36 0 8 4 10 6 8 0-12 6-20 12-24-2 14 14 20 12 36-2 10-12 18-24 16z"/><path fill="#ffb13d" d="M286 143c-8-4-8-14-2-20 2 6 6 2 8-6 4 8 8 12 6 18-2 6-6 9-12 8z"/></g>
+  <path class="ring" stroke-width="3" d="M236 82c-60 2-104 10-104 22s44 20 104 21"/><path class="ring" stroke-width="3" stroke-dasharray="7 13" opacity=".55" d="M250 125c52-2 94-10 94-21"/>
+  <g class="afloat"><path fill="#f7fbfc" d="M64 182c0-12 44-12 44 0 0 8-44 8-44 0z"/><path class="window" d="M74 178c2-10 22-10 24 0z"/><ellipse class="beam" cx="86" cy="196" rx="16" ry="3"/></g>
+  <g fill="#697983"><path d="M326 262l12-12 16 4 6 10zM372 270l8-7 12 7zM350 280l6-6 10 6z"/></g>
+</svg>
+</div>
+</header>
+<div class="post-content md-content">
+<p>It’s pretty interesting to see how quickly things have changed. Last year, we were just starting to use AI to help us write code. I used <a href="https://www.augmentcode.com/">Augment</a> extensively and thought it was great—until its credit-based pricing got in the way. We eventually switched to Claude, and it’s been striking to see how much the models have improved, from version 3 to 5.5.</p>
+<p>We also realised that we could ask agents to complete tasks end to end, with a person guiding them and reviewing the result. That raises a question: what happens when we don’t guide them well, or when we don’t have a strong foundation to build on?</p>
+<p>Companies often expect AI to boost output and shorten timelines significantly. That can happen, but it depends on how we build. If we use AI to move faster without thinking through the work, we risk producing a codebase that’s full of holes.</p>
+<p>I don’t think the answer is to try to control every way people use AI. The better question is: how do we keep understanding and looking after the systems we’re building?</p>
+<ul>
+<li>Do we understand what we’re building, and have we checked that the spec describes the right thing?</li>
+<li>Do our tests cover the behaviour that matters? Good tests can reveal where the design is starting to smell.</li>
+<li>Are we keeping an eye on the code as it changes? Are methods getting too large or taking on too much? Automated rules can help, but too many can become noise. I find a pragmatic approach works best.</li>
+<li>Before adding a feature, have we thought through the design? Is there anything we should clean up first? It’s easy to postpone that work, but it’s often what makes the next change easier.</li>
+</ul>
+<p>Sloppy code often comes from being rushed or not considering the consequences. It’s easy to think, “I have to ship this next week; I’ll deal with the problems later.” But when that becomes a habit, we accumulate technical debt: fragile code, weak tests, and a team worn down by the effort of working around both. The longer we leave it, the harder it gets to clean up.</p>
+<p>In other words: the code is on fire, but the deadline says everything is fine.</p>
+<figure><img loading="lazy" src="/images/ai-atrophy-this-is-fine.gif" alt="This is fine dog sitting in a burning room"><figcaption><p>The codebase, five minutes before the deadline. <a href="https://giphy.com/gifs/meme-this-is-fine-its-3jbR27OLT5YJv0ewvN">GIF via GIPHY</a>.</p>
+</figcaption></figure>
+<p>I keep coming back to a building metaphor. Imagine a well-kept building with gleaming windows. If nobody looks after it, the building can fall into disrepair, and fixing it later will take more work than maintaining it along the way. A codebase is similar: regular care is easier than waiting until the problems pile up.</p>
+<p>As models get better, it’s tempting to let them do more while we understand less. I try to keep up with the changes, refactor when I see a good opportunity, and raise maintainability in code reviews. One version of that conversation is: “This looks good. I think this part has grown beyond its original purpose — could we refactor it?” Then we follow up with a small change, review it, and move on with a codebase that’s easier to work in. The AI may have written the code, but it still hasn’t volunteered to be on call for it.</p>
+
+</div>
+<footer class="post-footer">
+<nav class="paginav"><a class="next" href="/posts/hello-world/"><span class="title">Next »</span><span>Hello World</span></a></nav>
+<ul class="share-buttons">
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on x"
+            href="https://x.com/intent/tweet/?text=AI%20atrophy%20isn%27t%20what%20you%20think&amp;url=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F&amp;hashtags=">
+            <svg version="1.1" viewBox="0 0 512 512" xml:space="preserve" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M512 62.554 L 512 449.446 C 512 483.97 483.97 512 449.446 512 L 62.554 512 C 28.03 512 0 483.97 0 449.446 L 0 62.554 C 0 28.03 28.029 0 62.554 0 L 449.446 0 C 483.971 0 512 28.03 512 62.554 Z M 269.951 190.75 L 182.567 75.216 L 56 75.216 L 207.216 272.95 L 63.9 436.783 L 125.266 436.783 L 235.9 310.383 L 332.567 436.783 L 456 436.783 L 298.367 228.367 L 432.367 75.216 L 371.033 75.216 Z M 127.633 110 L 164.101 110 L 383.481 400.065 L 349.5 400.065 Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on linkedin"
+            href="https://www.linkedin.com/shareArticle?mini=true&amp;url=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F&amp;title=AI%20atrophy%20isn%27t%20what%20you%20think&amp;summary=AI%20atrophy%20isn%27t%20what%20you%20think&amp;source=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F">
+            <svg version="1.1" viewBox="0 0 512 512" xml:space="preserve" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M449.446,0c34.525,0 62.554,28.03 62.554,62.554l0,386.892c0,34.524 -28.03,62.554 -62.554,62.554l-386.892,0c-34.524,0 -62.554,-28.03 -62.554,-62.554l0,-386.892c0,-34.524 28.029,-62.554 62.554,-62.554l386.892,0Zm-288.985,423.278l0,-225.717l-75.04,0l0,225.717l75.04,0Zm270.539,0l0,-129.439c0,-69.333 -37.018,-101.586 -86.381,-101.586c-39.804,0 -57.634,21.891 -67.617,37.266l0,-31.958l-75.021,0c0.995,21.181 0,225.717 0,225.717l75.02,0l0,-126.056c0,-6.748 0.486,-13.492 2.474,-18.315c5.414,-13.475 17.767,-27.434 38.494,-27.434c27.135,0 38.007,20.707 38.007,51.037l0,120.768l75.024,0Zm-307.552,-334.556c-25.674,0 -42.448,16.879 -42.448,39.002c0,21.658 16.264,39.002 41.455,39.002l0.484,0c26.165,0 42.452,-17.344 42.452,-39.002c-0.485,-22.092 -16.241,-38.954 -41.943,-39.002Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on reddit"
+            href="https://reddit.com/submit?url=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F&title=AI%20atrophy%20isn%27t%20what%20you%20think">
+            <svg version="1.1" viewBox="0 0 512 512" xml:space="preserve" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M449.446,0c34.525,0 62.554,28.03 62.554,62.554l0,386.892c0,34.524 -28.03,62.554 -62.554,62.554l-386.892,0c-34.524,0 -62.554,-28.03 -62.554,-62.554l0,-386.892c0,-34.524 28.029,-62.554 62.554,-62.554l386.892,0Zm-3.446,265.638c0,-22.964 -18.616,-41.58 -41.58,-41.58c-11.211,0 -21.361,4.457 -28.841,11.666c-28.424,-20.508 -67.586,-33.757 -111.204,-35.278l18.941,-89.121l61.884,13.157c0.756,15.734 13.642,28.29 29.56,28.29c16.407,0 29.706,-13.299 29.706,-29.701c0,-16.403 -13.299,-29.702 -29.706,-29.702c-11.666,0 -21.657,6.792 -26.515,16.578l-69.105,-14.69c-1.922,-0.418 -3.939,-0.042 -5.585,1.036c-1.658,1.073 -2.811,2.761 -3.224,4.686l-21.152,99.438c-44.258,1.228 -84.046,14.494 -112.837,35.232c-7.468,-7.164 -17.589,-11.591 -28.757,-11.591c-22.965,0 -41.585,18.616 -41.585,41.58c0,16.896 10.095,31.41 24.568,37.918c-0.639,4.135 -0.99,8.328 -0.99,12.576c0,63.977 74.469,115.836 166.33,115.836c91.861,0 166.334,-51.859 166.334,-115.836c0,-4.218 -0.347,-8.387 -0.977,-12.493c14.564,-6.47 24.735,-21.034 24.735,-38.001Zm-119.474,108.193c-20.27,20.241 -59.115,21.816 -70.534,21.816c-11.428,0 -50.277,-1.575 -70.522,-21.82c-3.007,-3.008 -3.007,-7.882 0,-10.889c3.003,-2.999 7.882,-3.003 10.885,0c12.777,12.781 40.11,17.317 59.637,17.317c19.522,0 46.86,-4.536 59.657,-17.321c3.016,-2.999 7.886,-2.995 10.885,0.008c3.008,3.011 3.003,7.882 -0.008,10.889Zm-5.23,-48.781c-16.373,0 -29.701,-13.324 -29.701,-29.698c0,-16.381 13.328,-29.714 29.701,-29.714c16.378,0 29.706,13.333 29.706,29.714c0,16.374 -13.328,29.698 -29.706,29.698Zm-160.386,-29.702c0,-16.381 13.328,-29.71 29.714,-29.71c16.369,0 29.689,13.329 29.689,29.71c0,16.373 -13.32,29.693 -29.689,29.693c-16.386,0 -29.714,-13.32 -29.714,-29.693Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on facebook"
+            href="https://facebook.com/sharer/sharer.php?u=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F">
+            <svg version="1.1" viewBox="0 0 512 512" xml:space="preserve" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M449.446,0c34.525,0 62.554,28.03 62.554,62.554l0,386.892c0,34.524 -28.03,62.554 -62.554,62.554l-106.468,0l0,-192.915l66.6,0l12.672,-82.621l-79.272,0l0,-53.617c0,-22.603 11.073,-44.636 46.58,-44.636l36.042,0l0,-70.34c0,0 -32.71,-5.582 -63.982,-5.582c-65.288,0 -107.96,39.569 -107.96,111.204l0,62.971l-72.573,0l0,82.621l72.573,0l0,192.915l-191.104,0c-34.524,0 -62.554,-28.03 -62.554,-62.554l0,-386.892c0,-34.524 28.029,-62.554 62.554,-62.554l386.892,0Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on whatsapp"
+            href="https://api.whatsapp.com/send?text=AI%20atrophy%20isn%27t%20what%20you%20think%20-%20https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F">
+            <svg version="1.1" viewBox="0 0 512 512" xml:space="preserve" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M449.446,0c34.525,0 62.554,28.03 62.554,62.554l0,386.892c0,34.524 -28.03,62.554 -62.554,62.554l-386.892,0c-34.524,0 -62.554,-28.03 -62.554,-62.554l0,-386.892c0,-34.524 28.029,-62.554 62.554,-62.554l386.892,0Zm-58.673,127.703c-33.842,-33.881 -78.847,-52.548 -126.798,-52.568c-98.799,0 -179.21,80.405 -179.249,179.234c-0.013,31.593 8.241,62.428 23.927,89.612l-25.429,92.884l95.021,-24.925c26.181,14.28 55.659,21.807 85.658,21.816l0.074,0c98.789,0 179.206,-80.413 179.247,-179.243c0.018,-47.895 -18.61,-92.93 -52.451,-126.81Zm-126.797,275.782l-0.06,0c-26.734,-0.01 -52.954,-7.193 -75.828,-20.767l-5.441,-3.229l-56.386,14.792l15.05,-54.977l-3.542,-5.637c-14.913,-23.72 -22.791,-51.136 -22.779,-79.287c0.033,-82.142 66.867,-148.971 149.046,-148.971c39.793,0.014 77.199,15.531 105.329,43.692c28.128,28.16 43.609,65.592 43.594,105.4c-0.034,82.149 -66.866,148.983 -148.983,148.984Zm81.721,-111.581c-4.479,-2.242 -26.499,-13.075 -30.604,-14.571c-4.105,-1.495 -7.091,-2.241 -10.077,2.241c-2.986,4.483 -11.569,14.572 -14.182,17.562c-2.612,2.988 -5.225,3.364 -9.703,1.12c-4.479,-2.241 -18.91,-6.97 -36.017,-22.23c-13.314,-11.876 -22.304,-26.542 -24.916,-31.026c-2.612,-4.484 -0.279,-6.908 1.963,-9.14c2.016,-2.007 4.48,-5.232 6.719,-7.847c2.24,-2.615 2.986,-4.484 4.479,-7.472c1.493,-2.99 0.747,-5.604 -0.374,-7.846c-1.119,-2.241 -10.077,-24.288 -13.809,-33.256c-3.635,-8.733 -7.327,-7.55 -10.077,-7.688c-2.609,-0.13 -5.598,-0.158 -8.583,-0.158c-2.986,0 -7.839,1.121 -11.944,5.604c-4.105,4.484 -15.675,15.32 -15.675,37.364c0,22.046 16.048,43.342 18.287,46.332c2.24,2.99 31.582,48.227 76.511,67.627c10.685,4.615 19.028,7.371 25.533,9.434c10.728,3.41 20.492,2.929 28.209,1.775c8.605,-1.285 26.499,-10.833 30.231,-21.295c3.732,-10.464 3.732,-19.431 2.612,-21.298c-1.119,-1.869 -4.105,-2.99 -8.583,-5.232Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on telegram"
+            href="https://telegram.me/share/url?text=AI%20atrophy%20isn%27t%20what%20you%20think&amp;url=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F">
+            <svg version="1.1" xml:space="preserve" viewBox="2 2 28 28" height="30px" width="30px" fill="currentColor">
+                <path
+                    d="M26.49,29.86H5.5a3.37,3.37,0,0,1-2.47-1,3.35,3.35,0,0,1-1-2.47V5.48A3.36,3.36,0,0,1,3,3,3.37,3.37,0,0,1,5.5,2h21A3.38,3.38,0,0,1,29,3a3.36,3.36,0,0,1,1,2.46V26.37a3.35,3.35,0,0,1-1,2.47A3.38,3.38,0,0,1,26.49,29.86Zm-5.38-6.71a.79.79,0,0,0,.85-.66L24.73,9.24a.55.55,0,0,0-.18-.46.62.62,0,0,0-.41-.17q-.08,0-16.53,6.11a.59.59,0,0,0-.41.59.57.57,0,0,0,.43.52l4,1.24,1.61,4.83a.62.62,0,0,0,.63.43.56.56,0,0,0,.4-.17L16.54,20l4.09,3A.9.9,0,0,0,21.11,23.15ZM13.8,20.71l-1.21-4q8.72-5.55,8.78-5.55c.15,0,.23,0,.23.16a.18.18,0,0,1,0,.06s-2.51,2.3-7.52,6.8Z" />
+            </svg>
+        </a>
+    </li>
+    <li>
+        <a target="_blank" rel="noopener noreferrer" aria-label="share AI atrophy isn&#39;t what you think on ycombinator"
+            href="https://news.ycombinator.com/submitlink?t=AI%20atrophy%20isn%27t%20what%20you%20think&u=https%3A%2F%2Fvsslog.dev%2Fposts%2Fai-atrophy%2F">
+            <svg version="1.1" xml:space="preserve" width="30px" height="30px" viewBox="0 0 512 512" fill="currentColor"
+                xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+                <path
+                    d="M449.446 0C483.971 0 512 28.03 512 62.554L512 449.446C512 483.97 483.97 512 449.446 512L62.554 512C28.03 512 0 483.97 0 449.446L0 62.554C0 28.03 28.029 0 62.554 0L449.446 0ZM183.8767 87.9921H121.8427L230.6673 292.4508V424.0079H281.3328V292.4508L390.1575 87.9921H328.1233L256 238.2489z" />
+            </svg>
+        </a>
+    </li>
+</ul>
+
+</footer>
+</article>
+</main>
+<footer class="footer">
+        <span>&copy; 2026 <a href="/">Vss Log</a></span> ·
+    <span>
+        Powered by
+        <a href="https://blood-lang.org/" rel="noopener" target="_blank">Blood</a> &
+        <a href="https://github.com/adityatelange/hugo-PaperMod/" rel="noopener" target="_blank">PaperMod</a>
+    </span>
+</footer>
+<a href="#top" id="top-link" class="top-link hidden" aria-label="go to top" title="Go to Top (Alt + G)" accesskey="g">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" class="feather feather-chevrons-up">
+        <polyline points="17 11 12 6 7 11"></polyline>
+        <polyline points="17 18 12 13 7 18"></polyline>
+    </svg>
+</a>
+<script>
+    let menu = document.getElementById('menu');
+    if (menu) {
+        const scrollPosition = localStorage.getItem("menu-scroll-position");
+        if (scrollPosition) {
+            menu.scrollLeft = parseInt(scrollPosition, 10);
+        }
+        menu.onscroll = function () {
+            localStorage.setItem("menu-scroll-position", menu.scrollLeft);
+        }
+    }
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+        anchor.addEventListener("click", function (e) {
+            e.preventDefault();
+            var id = this.getAttribute("href").substr(1);
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                document.querySelector(`[id='${decodeURIComponent(id)}']`).scrollIntoView({
+                    behavior: "smooth"
+                });
+            } else {
+                document.querySelector(`[id='${decodeURIComponent(id)}']`).scrollIntoView();
+            }
+            if (id === "top") {
+                history.replaceState(null, null, " ");
+            } else {
+                history.pushState(null, null, `#${id}`);
+            }
+        });
+    });
+</script>
+<script>
+    var toplink = document.getElementById("top-link");
+    window.onscroll = function () {
+        const scrollThreshold = window.innerHeight;
+        if (document.body.scrollTop > scrollThreshold || document.documentElement.scrollTop > scrollThreshold) {
+            toplink.classList.remove("hidden");
+        } else {
+            toplink.classList.add("hidden");
+        }
+    };
+</script>
+<script>
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+        const html = document.querySelector("html");
+        if (html.dataset.theme === "dark") {
+            html.dataset.theme = 'light';
+            localStorage.setItem("pref-theme", 'light');
+        } else {
+            html.dataset.theme = 'dark';
+            localStorage.setItem("pref-theme", 'dark');
+        }
+    })
+</script>
+</body>
+</html>

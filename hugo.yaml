@@ -3,6 +3,18 @@ languageCode: en-us
 title: Vss Log
 theme: ["PaperMod"]
 
+# Trial branch only: Hugo just publishes the site that Blood built into blood/site. It fails with every kind of
+# page turned off, so it still makes one unused file, index.json.
+outputs:
+  home: ["json"]
+disableKinds: ["page", "section", "taxonomy", "term", "404", "rss", "sitemap", "robotsTXT"]
+module:
+  mounts:
+    - source: static
+      target: static
+    - source: blood/site
+      target: static
+
 pagination:
   pagerSize: 5
 enableRobotsTXT: true

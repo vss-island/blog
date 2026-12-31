@@ -15,3 +15,8 @@ It needs Blood 0.0.28 and Clang 16 or newer.
 Not carried over from Hugo: tag and category pages, the `/posts/` list, the structured data for search engines,
 publication dates in the page head, code highlighting, and shortcodes other than `figure` and `projects`.
 `templates/` holds the page frame, the greeting and the share buttons, copied from the Hugo site's output.
+
+## Test address
+
+Cloudflare builds this branch with Hugo, so `hugo.yaml` here makes no pages of its own and publishes `blood/site` as it is.
+Run `./preview.sh` and commit `site/` after a change. Don't merge that part: it would switch the live site to this version.

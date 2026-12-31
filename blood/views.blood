@@ -79,7 +79,7 @@ priv fn post_row(page: Page, art: Art) -> str {
     <article class="post-row">
       ${scene(page.scene, art)}
       <div>
-        <h3><a href="$SITE${page.path}">${html.escape_text(page.title)}</a></h3>
+        <h3><a href="${page.path}">${html.escape_text(page.title)}</a></h3>
         <p>${html.escape_text(page.summary)}</p>
         <div class="post-row-meta">${post_meta(page)}</div>
       </div>
@@ -107,10 +107,10 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, m
     let menu = ""
     for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/projects/")] {
         let active = if item.1 == path { " class=\"active\"" } else { "" }
-        menu.push("<li><a href=\"$SITE${item.1}\" title=\"${item.0}\"><span$active>${item.0}</span></a></li>")
+        menu.push("<li><a href=\"${item.1}\" title=\"${item.0}\"><span$active>${item.0}</span></a></li>")
     }
     let home = path == "/"
-    let feed = if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"$SITE/index.xml\" title=\"rss\">" } else { "" }
+    let feed = if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/index.xml\" title=\"rss\">" } else { "" }
     let safe_title = html.escape_attr(title)
     fill(shell.page, [
         ("full_title", if home { "Vss Log" } else { "$safe_title | Vss Log" }),
@@ -190,7 +190,7 @@ pub fn blog_page(shell: Shell, page: Page, posts: Vec<Page>, art: Art) -> str {
 }
 
 priv fn post_link(class: str, label: str, post: Page) -> str {
-    "<a class=\"$class\" href=\"$SITE${post.path}\"><span class=\"title\">$label</span><span>${html.escape_text(post.title)}</span></a>"
+    "<a class=\"$class\" href=\"${post.path}\"><span class=\"title\">$label</span><span>${html.escape_text(post.title)}</span></a>"
 }
 
 /// A post or a page. `newer` and `older` are the posts either side of it.
