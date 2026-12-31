@@ -47,14 +47,14 @@ agents:
 databases:
   - name: Poneglyph
     island: poneglyph
-    summary: A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.
+    summary: A write-optimized SQL database, built with ledgers in mind.
     site: /poneglyph/
     repo: https://github.com/vss-island/poneglyph
     story: 'Payments between shards never happen in part, and every reader sees sums as of one instant. It''s written in Rust and still young, so don''t keep real money in it yet.'
     finds:
       - 'Connects with psql and other Postgres clients'
-      - 'Runs on one machine or several, or inside a Rust program'
-      - 'Keeps an append-only log of everything'
+      - 'Runs on one machine, sharded across several, or inside a Rust program'
+      - 'Writes everything to an append-only log, and one disk sync can confirm many payments'
   - name: Tortoise
     island: tortoise
     summary: A key-value store and vector database with cheap branches.
