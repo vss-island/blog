@@ -6,61 +6,61 @@
 agents:
   - name: Synapse
     island: synapse
-    summary: A live plan, code, and mental model mindmap for coding agents.
+    summary: A live mindmap of what your coding agent is planning, thinking and changing.
     site: /synapse/
     repo: https://github.com/vss-island/synapse
-    story: 'It gives a coding agent a live map to draw on while it works, so you can follow what it plans, how it understands the code and which files it touches.'
+    story: 'The agent fills in the map while it works. When it gets stuck, you can answer its question right there, and a finished session can leave you a list of what to settle before you merge.'
     finds:
       - 'Shows the plan and the code it touches on one canvas'
       - 'Works with Claude Code, Cursor, OpenCode, Codex and others'
       - 'Points out blocked steps, and files two agents are both changing'
   - name: Ohara
     island: ohara
-    summary: A context index built on git history.
+    summary: Searches git history, so an agent can ask how something was done before and why code looks the way it does.
     site: /ohara/
     repo: https://github.com/vss-island/ohara
-    story: 'It indexes a repository''s commits, then answers questions like "how was this done before?" for Claude Code and other agents, all on your own machine. It''s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.'
+    story: 'It indexes a repository''s commits and their changes for Claude Code and other agents, and does all the indexing and searching on your own machine. It''s named after the One Piece island whose Tree of Knowledge held 5,000 years of history.'
     finds:
       - 'Finds past changes by meaning, not only by keyword'
-      - 'Explains why a piece of code looks the way it does'
-      - 'Reads Rust, TypeScript, JavaScript, Python, Java and Kotlin'
+      - 'Uses git blame to find the commits that shaped a piece of code'
+      - 'Searches changes in any language, and picks out functions and classes in six, such as Rust, Python and Java'
   - name: Punk Records
     island: punk-records
-    summary: A shared, searchable knowledge store for agent sessions.
+    summary: Shared memory for AI agents. What one session learns, the next one can find.
     site: /punk-records/
     repo: https://github.com/vss-island/punk-records
-    story: 'What one agent session discovers, the others can look up. It''s named after Vegapunk''s shared cloud brain in One Piece.'
+    story: 'Agents store facts as they learn them, and later sessions find them by asking in plain language. It''s named after Vegapunk''s shared cloud brain in One Piece.'
     finds:
-      - 'Searches your team first, then your unit and the whole company'
-      - 'Agents reach it over MCP, and people from a terminal'
+      - 'Searches your team, unit, function and company together, and ranks the closer ones higher'
+      - 'Agents reach it over MCP, and people from a terminal or a web page'
       - 'Written in Go, on PostgreSQL'
   - name: Harald
     island: harald
     summary: Runs many Claude Code sessions in one terminal and brings up the one that needs you.
     site: /harald/
     repo: https://github.com/vss-island/harald
-    story: 'You work on one thing while Harald watches the rest, and it brings up whichever session has a question, an error or a finished task.'
+    story: 'You work on one thing while Harald watches the rest. Once you''re idle in its sidebar, it opens the session that needs you most, and it never pulls you out of one you''re working in.'
     finds:
-      - 'Errors come first, then permission prompts, then finished work'
+      - 'Errors come first, then permission prompts and other questions, then finished work'
       - 'Sessions keep running if Harald restarts or crashes'
-      - 'Shows what each session has changed as it works'
+      - 'Shows what a session has changed, and can commit it, push it and open a pull request'
 databases:
   - name: Poneglyph
     island: poneglyph
-    summary: A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.
+    summary: A write-optimized SQL database, built with ledgers in mind.
     site: /poneglyph/
     repo: https://github.com/vss-island/poneglyph
     story: 'Payments between shards never happen in part, and every reader sees sums as of one instant. It''s written in Rust and still young, so don''t keep real money in it yet.'
     finds:
       - 'Connects with psql and other Postgres clients'
-      - 'Runs on one machine or several, or inside a Rust program'
-      - 'Keeps an append-only log of everything'
+      - 'Runs on one machine, sharded across several, or inside a Rust program'
+      - 'Writes everything to an append-only log, and one disk sync can confirm many payments'
   - name: Tortoise
     island: tortoise
-    summary: A key-value and vector store for Redis clients, with cheap branches.
+    summary: A key-value store and vector database with cheap branches.
     site: /tortoise/
     repo: https://github.com/vss-island/tortoise-datastore
-    story: 'An agent can try changes in a branch, compare them, then merge the branch or drop it. It''s a work in progress, with no release yet.'
+    story: 'An agent can try changes in a branch, compare them, then merge the branch or drop it. Redis clients can connect, though it has only a few of the commands of Redis. It''s a work in progress, with no release yet.'
     finds:
       - 'Branches take the same short time to make, however much data there is'
       - 'Searches vectors by similarity, attributes and words, also inside a branch'
@@ -71,7 +71,7 @@ docs:
     summary: Turns a folder of Markdown into a documentation website.
     site: https://vss-island.github.io/kozuki/
     repo: https://github.com/vss-island/kozuki
-    story: 'It builds the docs of Harald, Poneglyph and Tortoise. It''s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it''s written in a language called Blood.'
+    story: 'It builds the docs of every project here, its own included. It''s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it''s written in a language called Blood.'
     finds:
       - 'Every page can be read without JavaScript'
       - 'A broken link stops the build'
