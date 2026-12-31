@@ -47,7 +47,7 @@ databases:
   - name: Poneglyph
     island: poneglyph
     summary: A SQL database that speaks the Postgres protocol, can shard across machines, and is made to be good at ledgers.
-    site: https://vss-island.github.io/poneglyph/
+    site: /poneglyph/
     repo: https://github.com/vss-island/poneglyph
     story: 'Payments between shards never happen in part, and every reader sees sums as of one instant. It''s written in Rust and still young, so don''t keep real money in it yet.'
     finds:
