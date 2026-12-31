@@ -31,6 +31,7 @@
     let open = -1;
     let frame = 0;
     let steering = false;
+    let landing = null; // What happens when the ship arrives.
     let chosen = false; // Whether the ship is on a trip you asked for.
     let watching = false; // Whether the page follows the ship.
     let wandered = false; // Whether you scrolled away during this trip.
@@ -133,9 +134,11 @@
 
         // A new layout moves the docks, so a ship at one moves with it.
         if (docked >= 0) {
+            const arrived = landing;
             stop();
             place(docks[docked].x, docks[docked].y);
             ship.classList.remove("west");
+            arrived?.();
         }
         ship.classList.add("ready");
     }
@@ -144,6 +147,7 @@
         cancelAnimationFrame(frame);
         frame = 0;
         chosen = false;
+        landing = null;
         speed = { x: 0, y: 0 };
     }
 
@@ -191,6 +195,7 @@
         // The page keeps up with the ship if you were watching it, until you scroll away yourself.
         const { top } = sea.getBoundingClientRect();
         chosen = watch;
+        landing = arrived;
         wandered = false;
         watching = watch && at.y + top > 0 && at.y + top < innerHeight;
         if (watching) scrollTo({ top: scrollY, behavior: "instant" }); // Ends a smooth scroll that is still going.

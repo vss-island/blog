@@ -161,3 +161,12 @@ test("the waves come back after the browser took the graphics card away", () =>
         await page.evaluate(() => window.card.restoreContext());
         await wait(2);
     }));
+
+test("a trip still ends at its island when the window changes size on the way", async () => {
+    const { page, frames, close } = await open();
+    await island(page, "Kozuki").locator("> a").evaluate((link) => link.click());
+    await frames(60);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.locator("#log-kozuki").waitFor({ timeout: 5000 });
+    await close();
+});
