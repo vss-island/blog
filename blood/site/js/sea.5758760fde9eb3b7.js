@@ -133,7 +133,7 @@
                 flecks = smoothstep(-0.05, 0.3, made.b - torn * 0.9) * min(0.85, made.b + 0.25);
             }
 
-            float bright = clamp(sheen * 0.3 + glint * 0.7 + max(0.0, made.r) * 0.12, 0.0, 1.0) * glow;
+            float bright = clamp(sheen * 0.3 + glint * 0.7 + smoothstep(0.05, 0.6, made.r) * 0.35, 0.0, 1.0) * glow;
             // Near words the swell calms down, but the wake of the ship still shows.
             float wake = max(level, min(1.0, level * 2.0 + 0.3) * min(1.0, abs(made.r) * 3.0 + length(lean) * 6.0));
             bright = max(bright * wake, flecks * min(1.0, level + 0.7));
@@ -153,7 +153,7 @@
         void main() {
             float x = dot_.x, y = dot_.y;
             float lift = (sin(x * 0.008 + time * 0.7) + sin(y * 0.021 - time * 0.9 + x * 0.004) + sin((x - y) * 0.005 + time * 0.4)) / 3.0;
-            lift += clamp(textureLod(waves, vec2(x, y - top) / cell / vec2(textureSize(waves, 0)), 0.0).r, -1.0, 1.0) * 1.1;
+            lift += clamp(textureLod(waves, vec2(x, y - top) / cell / vec2(textureSize(waves, 0)), 0.0).r, -1.0, 1.0) * 2.0;
             float strength = dot_.w * (0.38 + lift * 0.5);
             float side = dot_.z * (1.0 + max(0.0, lift) * 0.9);
             vec2 at = vec2(x, y - top - lift * 7.0) + side / 2.0;
@@ -438,18 +438,29 @@
         if (moving()) frame = requestAnimationFrame(tick);
     }
 
-    // A graphics card that can't keep up gets fewer pixels to fill.
+    // How long the graphics card takes for one picture. Reading a pixel back makes it finish first.
+    function cost() {
+        const start = performance.now();
+        draw();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        return performance.now() - start;
+    }
+
+    // A graphics card that can't keep up gets fewer pixels to fill. Browsers also slow pages down to
+    // save power, and fewer pixels wouldn't help then, so the card itself is timed before that.
     function ease(passed) {
         if (++slow.frames <= 0 || passed > 1000) return;
         slow.time += passed;
         if (slow.frames < 50) return;
-        if (slow.time / slow.frames > 22 && sharpness > 1) {
+        if (slow.time / slow.frames > 22 && sharpness > 1 && cost() > 12) {
             sharpness = Math.max(1, sharpness - 0.5);
             height = 0;
             fit();
         }
         slow = { frames: 0, time: 0 };
     }
+
+    const REST = { path: [-9999, -9999, -9999, -9999], stir: [1, 0, 0] };
 
     // Something that moves through the water. The faster it goes, the more it stirs.
     function mover(wide, push, foam) {
@@ -465,7 +476,7 @@
             },
             // Its way since the last step, shared out over the steps still to come.
             next(left) {
-                if (!to) return { path: [-9999, -9999, -9999, -9999], stir: [1, 0, 0] };
+                if (!to) return REST;
                 const start = from;
                 from = { x: start.x + (to.x - start.x) / left, y: start.y + (to.y - start.y) / left };
                 const pace = Math.sqrt(Math.min(1, Math.hypot(from.x - start.x, (from.y - start.y) * 2) / 9));
@@ -474,8 +485,27 @@
         };
     }
 
+    // The pointer lets a drop fall every so often, and each one sends out a ring.
+    function dripper(apart, wide, push) {
+        let from = null;
+        let drops = [];
+        return {
+            go(x, y) {
+                if (still.matches || (from && Math.hypot(x - from.x, y - from.y) < apart)) return;
+                from = { x, y };
+                drops = [...drops, from].slice(-6);
+                stirred = clock;
+                run();
+            },
+            next() {
+                const drop = drops.shift();
+                return drop ? { path: [drop.x, drop.y, drop.x, drop.y], stir: [wide, push, 0] } : REST;
+            },
+        };
+    }
+
     const ship = mover(18, 0.5, 0.17);
-    const pointer = mover(13, 0.13, 0);
+    const pointer = dripper(80, 24, 1.5);
     document.addEventListener("wake", ({ detail }) => ship.go(detail.x, detail.y));
     document.addEventListener("pointermove", ({ pageX, pageY }) => pointer.go(pageX, pageY));
     addEventListener("scroll", () => follow(false), { passive: true });

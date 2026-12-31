@@ -83,6 +83,7 @@
         islands.forEach((island, i) => {
             island.classList.toggle("passing", frame > 0 && gap(middles[i], at) < NEAR * 1.6);
         });
+        ship.classList.add("sailing");
         clearTimeout(settling);
         settling = setTimeout(settle, 120);
     }
@@ -96,6 +97,7 @@
     // Lets the bow back down once the ship stands still. The stylesheet makes that gradual.
     function settle() {
         surge(0);
+        ship.classList.remove("sailing");
         islands.forEach((island) => island.classList.remove("passing"));
     }
 
