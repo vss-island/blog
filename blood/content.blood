@@ -187,7 +187,7 @@ pub fn parse_page(file: str, source: str, is_post: bool, projects: Projects, art
     }
 }
 
-priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project> {
+priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project> fails { std.Malformed } {
     let out: Vec<Project> = []
     let .Some(group) = doc.get(root, name) else { return out }
     for i in 0..doc.child_count(group) {
@@ -206,10 +206,10 @@ priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project>
     out
 }
 
-pub fn parse_projects(file: str, source: str) -> Projects fails { BadContent } {
+pub fn parse_projects(file: str, source: str) -> Projects fails { BadContent, std.Malformed } {
     let doc = parse_yaml(file, source)?
     let .Some(root) = doc.root_id() else { fail BadContent { file: file.clone(), problem: "it is empty" } }
-    Projects { agents: parse_group(doc, root, "agents"), databases: parse_group(doc, root, "databases") }
+    Projects { agents: parse_group(doc, root, "agents")?, databases: parse_group(doc, root, "databases")? }
 }
 
 test "a post gets its address, date and reading time" {
