@@ -513,6 +513,10 @@ border-radius: 16px;
 cursor: grab;
 visibility: hidden;
 transition: transform 0.35s ease-in-out;
+pointer-events: none;
+}
+.ship:not(.sailing) .boat {
+pointer-events: auto;
 }
 .ship:focus-visible {
 outline: 2px solid var(--signal);
