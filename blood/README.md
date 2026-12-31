@@ -8,6 +8,7 @@ in this repository into the site.
 - **To write a post:** add a file to `content/posts/`, starting like the ones there. `scene` picks its picture, `draft: true` hides it, and a post
   with a date in the future waits for the first build after that date.
 - **To add a project:** add it to `data/projects.yaml`. `story` and `finds` are what its island says when the ship arrives.
+- **In a page:** `intro` is the line under its title.
 - **In a post:** besides Markdown, `{{< figure src="" alt="" caption="" >}}`, `{{< video src="" >}}` and
   `{{< audio src="" >}}` work, each on a line of its own.
 

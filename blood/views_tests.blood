@@ -12,6 +12,8 @@ fn drawings() -> Art {
 }
 
 fn small_shell() -> Shell {
+    let icons: Map<str, str> = Map.new()
+    icons.insert("about", "<snail/>")
     Shell {
         page: "<title>{{full_title}}</title><link href=\"{{permalink}}\">{{alternate}}{{article_meta}}<meta content=\"{{og_type}}\"><body{{body_class}}><ul>{{menu}}</ul>{{main}}<footer>{{year}}</footer>"
         greeting: "<p>Welcome</p>"
@@ -19,6 +21,7 @@ fn small_shell() -> Shell {
         stylesheet: "/s.css"
         sea_js: "/sea.js"
         map_js: "/map.js"
+        icons
         year: 2026
     }
 }
@@ -38,6 +41,13 @@ test "a project without a site links to its repository" {
     assert rows.contains("<a href=\"/c/\">C</a>")
     assert rows.contains("Sums &amp; more")
     assert rows.split("Project site</a>").len() == 2
+}
+
+test "a project lists what it can do" {
+    assert project_rows([a_project("C", "")], drawings()).contains("<ul><li>First</li><li>Second</li></ul>")
+    let quiet = a_project("C", "")
+    quiet.finds = []
+    assert !project_rows([quiet], drawings()).contains("<ul>")
 }
 
 test "unknown drawings fall back to the plain island and the bottle" {
@@ -86,6 +96,14 @@ test "a post links to its neighbours, tags and share buttons" {
     assert out.contains("<body>")
     let alone = single_page(small_shell(), post, .None, .None, drawings())?
     assert !alone.contains("paginav")
+    assert alone.contains("class=\"voyage\"")
+}
+
+test "a page shows its intro under the title, and has no ship beside it" {
+    let page = parse_page("content/about.md", "---\ntitle: About\nintro: It's _me_\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = single_page(small_shell(), page, .None, .None, drawings())?
+    assert out.contains("<div class=\"page-intro\"><p>It’s <em>me</em></p>")
+    assert !out.contains("voyage")
 }
 
 test "a page can hide its share buttons and has no post details" {
@@ -94,6 +112,13 @@ test "a page can hide its share buttons and has no post details" {
     assert !out.contains("<share>")
     assert !out.contains("BlogPosting")
     assert out.contains("<span class=\"active\">About</span>")
+}
+
+test "the menu shows a picture beside each name and marks the current page" {
+    let page = parse_page("content/about.md", "---\ntitle: About\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let out = single_page(small_shell(), page, .None, .None, drawings())?
+    assert out.contains("<a href=\"/about/\" aria-current=\"page\"><snail/><span class=\"active\">About</span></a>")
+    assert out.contains("<a href=\"/blog/\"><span>Blog</span></a>")
 }
 
 test "a title can't break out of the page or its structured data" {

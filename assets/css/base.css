@@ -222,23 +222,16 @@ summary {
 
 .menu {
     display: flex;
-    column-gap: var(--gap);
-    overflow-x: auto;
+    column-gap: 10px;
+    align-items: center;
     list-style: none;
     white-space: nowrap;
     word-break: keep-all;
 }
 
 .menu a {
-    display: block;
+    display: flex;
     font-size: 16px;
-}
-
-.menu .active {
-    font-weight: 500;
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.3rem;
 }
 
 .main {

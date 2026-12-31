@@ -16,6 +16,8 @@ pub struct Shell {
     pub stylesheet: str
     pub sea_js: str
     pub map_js: str
+    /// A small picture for each menu item, by its lower-case name.
+    pub icons: Map<str, str>
     pub year: i32
 }
 
@@ -50,6 +52,13 @@ priv fn post_meta(page: Page) -> str {
     if page.date is .Some(date) { "<span title='$date'>${long_date(date)}</span>&nbsp;·&nbsp;$minutes" } else { minutes }
 }
 
+/// What a project can do, as a list.
+priv fn find_list(project: Project) -> str {
+    let items = ""
+    for find in project.finds { items.push("<li>${html.escape_text(find)}</li>") }
+    if items.is_empty() { "" } else { "<ul>$items</ul>" }
+}
+
 pub fn project_rows(projects: Vec<Project>, art: Art) -> str {
     let out = "<div class=\"projects\">\n"
     for p in projects {
@@ -57,13 +66,16 @@ pub fn project_rows(projects: Vec<Project>, art: Art) -> str {
         let main = html.escape_attr(if p.site.is_empty() { p.repo } else { p.site })
         let repo = html.escape_attr(p.repo)
         let id = slugify(p.name)
+        let finds = find_list(p)
         let site = if p.site.is_empty() { "" } else { "<a href=\"$main\" aria-label=\"$name project site\">Project site</a>" }
         out.push("""
             <section class="project">
+            <svg class="project-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 24 14 30 50 30S100 40 100 100"/></svg>
             <a class="project-art" href="$main" tabindex="-1" aria-hidden="true">${hover_art(p.island, art)}</a>
             <div class="project-body">
             <h3 id="$id"><a href="$main">$name</a></h3>
             <p>${html.escape_text(p.summary)}</p>
+            $finds
             <p class="project-links">$site<a href="$repo" aria-label="$name on GitHub">GitHub</a></p>
             </div>
             </section>
@@ -89,7 +101,7 @@ priv fn post_row(page: Page, art: Art) -> str {
 }
 
 priv fn page_top(page: Page, art: Art) -> str {
-    let described = if page.is_post { "\n<p class=\"post-description\">${html.escape_text(page.description)}</p>" } else { "" }
+    let described = if page.is_post { "\n<p class=\"post-description\">${html.escape_text(page.description)}</p>" } else if !page.intro.is_empty() { "\n<div class=\"page-intro\">${page.intro}</div>" } else { "" }
     let meta = if page.is_post && !page.hide_meta { "\n<div class=\"post-meta\">${post_meta(page)}</div>" } else { "" }
     let picture = if page.is_post { scene(page.scene, art) } else { hover_art(page.art, art) }
     """
@@ -107,7 +119,9 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
     let menu = ""
     for item in [("About", "/about/"), ("Blog", "/blog/"), ("Projects", "/projects/")] {
         let active = if item.1 == path { " class=\"active\"" } else { "" }
-        menu.push("<li><a href=\"${item.1}\" title=\"${item.0}\"><span$active>${item.0}</span></a></li>")
+        let current = if item.1 == path { " aria-current=\"page\"" } else { "" }
+        let icon = shell.icons.lookup(slugify(item.0)) ?? ""
+        menu.push("<li><a href=\"${item.1}\"$current>$icon<span$active>${item.0}</span></a></li>")
     }
     let home = path == "/"
     let feed = if kind == "blog" { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/posts/index.xml\" title=\"rss\">" } else if home { "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/index.xml\" title=\"rss\">" } else { "" }
@@ -133,15 +147,13 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
 priv fn log_card(project: Project, number: u64, count: u64) -> str {
     let id = slugify(project.name)
     let name = html.escape_text(project.name)
-    let finds = ""
-    for find in project.finds { finds.push("<li>${html.escape_text(find)}</li>") }
     let site = if project.site.is_empty() { "" } else { "<a href=\"${html.escape_attr(project.site)}\">Project site</a>" }
     """
     <div class="log" id="log-$id" role="region" aria-labelledby="log-$id-name" tabindex="-1" hidden>
       <p class="log-number">Island $number of $count</p>
       <h3 id="log-$id-name">$name</h3>
       <p>${html.escape_text(project.story)}</p>
-      <ul>$finds</ul>
+      ${find_list(project)}
       <p class="log-links">$site<a href="${html.escape_attr(project.repo)}">GitHub</a><button type="button" class="log-next">Next island</button></p>
       <button type="button" class="log-close" aria-label="Close">×</button>
     </div>
@@ -216,15 +228,27 @@ pub fn blog_page(shell: Shell, page: Page, posts: Vec<Page>, art: Art) -> str {
     wrap(shell, page.title, page.description, page.path, "blog", "", main)
 }
 
-priv fn post_link(class: str, label: str, post: Page) -> str {
-    "<a class=\"$class\" href=\"${post.path}\"><span class=\"title\">$label</span><span>${html.escape_text(post.title)}</span></a>"
+/// A small ship that sails down beside a post as you read, towards an island at the end.
+priv fn voyage(art: Art) -> str {
+    // Its colours need their own names: a picture further down can't use the ones in here while this is hidden.
+    let ship = art.ship.replace("sh-", "voyage-")
+    """
+    <div class="voyage" aria-hidden="true"><div class="voyage-route">
+      <svg class="voyage-ship" viewBox="0 0 252 216">$ship</svg>
+      <div class="voyage-end island-art">${drawing(art.islands, "plain", "plain")}</div>
+    </div></div>
+    """
+}
+
+priv fn post_link(class: str, label: str, post: Page, art: Art) -> str {
+    "<a class=\"$class\" href=\"${post.path}\">${scene(post.scene, art)}<span><span class=\"title\">$label</span><span class=\"name\">${html.escape_text(post.title)}</span></span></a>"
 }
 
 /// A post or a page. `newer` and `older` are the posts either side of it.
 pub fn single_page(shell: Shell, page: Page, newer: Option<Page>, older: Option<Page>, art: Art) -> str fails { std.Malformed } {
     let nav = ""
-    if newer is .Some(post) { nav.push(post_link("prev", "« Prev", post)) }
-    if older is .Some(post) { nav.push(post_link("next", "Next »", post)) }
+    if newer is .Some(post) { nav.push(post_link("prev", "Newer post", post, art)) }
+    if older is .Some(post) { nav.push(post_link("next", "Older post", post, art)) }
     if !nav.is_empty() { nav = "<nav class=\"paginav\">$nav</nav>" }
     let tags = ""
     for tag in page.tags { tags.push("<li><a href=\"/tags/${slugify(tag)}/\">${html.escape_text(tag)}</a></li>") }
@@ -237,11 +261,16 @@ pub fn single_page(shell: Shell, page: Page, newer: Option<Page>, older: Option<
         std.url.encode_component(mut link_url, "$SITE${page.path}")
         share = fill(shell.share, [("title", html.escape_attr(page.title)), ("title_url", title_url), ("link_url", link_url)])
     }
+    let kind = if page.is_post { "post-single" } else { "page-single" }
+    let beside = if page.is_post { voyage(art) } else { "" }
     let main = """
-        <article class="post-single">
+        <article class="$kind">
         ${page_top(page, art)}
+        <div class="post-read">
         <div class="post-content md-content">
         ${page.body}
+        </div>
+        $beside
         </div>
         <footer class="post-footer">
         $tags
@@ -277,7 +306,7 @@ priv fn post_details(page: Page) -> str fails { std.Malformed } {
 
 /// A plain list of posts, for /posts/ and for each tag and category.
 pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<Page>, art: Art) -> str {
-    let main = "<header class=\"sea page-top\"><div><h1>${html.escape_text(title)}</h1></div>${hover_art("message", art)}</header>\n"
+    let main = "<header class=\"sea page-top\"><div><h1>${html.escape_text(title)}</h1></div>${hover_art("news-coo", art)}</header>\n"
     for post in posts { main.push(post_row(post, art)) }
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
 }
@@ -288,7 +317,7 @@ pub fn terms_page(shell: Shell, title: str, path: str, terms: std.OrderedMap<str
     terms.for_each { name, posts =>
         items.push("<li><a href=\"$path${slugify(name)}/\">${html.escape_text(name)} <sup><strong><sup>${posts.len()}</sup></strong></sup></a></li>\n")
     }
-    let main = "<header class=\"sea page-top\"><div><h1>$title</h1></div>${hover_art("message", art)}</header>\n<ul class=\"terms-tags\">$items</ul>"
+    let main = "<header class=\"sea page-top\"><div><h1>$title</h1></div>${hover_art("news-coo", art)}</header>\n<ul class=\"terms-tags\">$items</ul>"
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
 }
 

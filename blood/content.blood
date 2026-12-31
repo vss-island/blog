@@ -5,6 +5,8 @@ pub struct Page {
     pub title: str
     pub description: str
     pub summary: str
+    /// A line or two of HTML under the title at the top of a page.
+    pub intro: str
     pub path: str
     pub date: Option<std.time.Date>
     pub art: str
@@ -171,10 +173,12 @@ pub fn parse_page(file: str, source: str, is_post: bool, projects: Projects, art
     let minutes = (count_words(body) + 212) / 213
     let summary = smart(field(doc, root, "summary"))?
     let described = field(doc, root, "description")
+    let intro = field(doc, root, "intro")
     Page {
         title: field(doc, root, "title")
         description: if described.is_empty() { summary.clone() } else { described }
         summary
+        intro: if intro.is_empty() { "" } else { markdown(intro)? }
         path
         date: parse_date(file, field(doc, root, "date"))?
         art: field(doc, root, "art")
