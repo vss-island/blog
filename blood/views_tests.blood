@@ -28,7 +28,7 @@ fn small_shell() -> Shell {
 
 fn a_post(title: str, slug: str, day: str) -> Page fails { BadContent, std.Malformed } {
     let source = "---\ntitle: '$title'\ndate: $day\nslug: $slug\nsummary: About $title\ntags: [Go fast]\n---\nHello there.\n"
-    parse_page("content/posts/$slug.md", source, true, Projects { agents: [], databases: [] }, drawings())?
+    parse_page("content/posts/$slug.md", source, true, Projects { agents: [], databases: [], docs: [] }, drawings())?
 }
 
 fn a_project(name: str, site: str) -> Project {
@@ -61,7 +61,7 @@ test "unknown drawings fall back to the plain island and the bottle" {
 test "the home page shows every island and the five newest posts" {
     let posts: Vec<Page> = []
     for n in 1..7 { posts.push(a_post("Post $n", "p$n", "2026-01-0$n")?) }
-    let projects = Projects { agents: [a_project("One", "")], databases: [a_project("Two", "/two/")] }
+    let projects = Projects { agents: [a_project("One", "")], databases: [a_project("Two", "/two/")], docs: [] }
     let out = home_page(small_shell(), posts, projects, drawings())?
     assert out.contains("<title>Vss Log</title>")
     assert out.contains("Island 1 of 2")
@@ -74,7 +74,7 @@ test "the home page shows every island and the five newest posts" {
 
 test "the blog page groups posts by year" {
     let posts: Vec<Page> = [a_post("C", "c", "2026-05-01")?, a_post("B", "b", "2026-01-01")?, a_post("A", "a", "2022-01-01")?]
-    let page = parse_page("content/archives.md", "---\ntitle: Blog\nurl: /blog/\n---\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let page = parse_page("content/archives.md", "---\ntitle: Blog\nurl: /blog/\n---\n", false, Projects { agents: [], databases: [], docs: [] }, drawings())?
     let out = blog_page(small_shell(), page, posts, drawings())
     assert out.split("<section class=\"year\">").len() == 3
     assert out.split("</section>").len() == 3
@@ -100,14 +100,14 @@ test "a post links to its neighbours, tags and share buttons" {
 }
 
 test "a page shows its intro under the title, and has no ship beside it" {
-    let page = parse_page("content/about.md", "---\ntitle: About\nintro: It's _me_\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let page = parse_page("content/about.md", "---\ntitle: About\nintro: It's _me_\n---\nHi\n", false, Projects { agents: [], databases: [], docs: [] }, drawings())?
     let out = single_page(small_shell(), page, .None, .None, drawings())?
     assert out.contains("<div class=\"page-intro\"><p>It’s <em>me</em></p>")
     assert !out.contains("voyage")
 }
 
 test "a page can hide its share buttons and has no post details" {
-    let page = parse_page("content/about.md", "---\ntitle: About\ndisableShare: true\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let page = parse_page("content/about.md", "---\ntitle: About\ndisableShare: true\n---\nHi\n", false, Projects { agents: [], databases: [], docs: [] }, drawings())?
     let out = single_page(small_shell(), page, .None, .None, drawings())?
     assert !out.contains("<share>")
     assert !out.contains("BlogPosting")
@@ -115,7 +115,7 @@ test "a page can hide its share buttons and has no post details" {
 }
 
 test "the menu shows a picture beside each name and marks the current page" {
-    let page = parse_page("content/about.md", "---\ntitle: About\n---\nHi\n", false, Projects { agents: [], databases: [] }, drawings())?
+    let page = parse_page("content/about.md", "---\ntitle: About\n---\nHi\n", false, Projects { agents: [], databases: [], docs: [] }, drawings())?
     let out = single_page(small_shell(), page, .None, .None, drawings())?
     assert out.contains("<a href=\"/about/\" aria-current=\"page\"><snail/><span class=\"active\">About</span></a>")
     assert out.contains("<a href=\"/blog/\"><span>Blog</span></a>")

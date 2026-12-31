@@ -35,6 +35,7 @@ pub struct Project {
 pub struct Projects {
     pub agents: Vec<Project>
     pub databases: Vec<Project>
+    pub docs: Vec<Project>
 }
 
 pub struct BadContent {
@@ -116,6 +117,7 @@ priv fn shortcode(file: str, tag: str, projects: Projects, art: Art) -> str fail
     }
     if tag == "{{< projects \"agents\" >}}" { return project_rows(projects.agents, art) }
     if tag == "{{< projects \"databases\" >}}" { return project_rows(projects.databases, art) }
+    if tag == "{{< projects \"docs\" >}}" { return project_rows(projects.docs, art) }
     fail BadContent { file: file.clone(), problem: "unknown shortcode $tag" }
 }
 
@@ -217,11 +219,11 @@ priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project>
 pub fn parse_projects(file: str, source: str) -> Projects fails { BadContent, std.Malformed } {
     let doc = parse_yaml(file, source)?
     let .Some(root) = doc.root_id() else { fail BadContent { file: file.clone(), problem: "it is empty" } }
-    Projects { agents: parse_group(doc, root, "agents")?, databases: parse_group(doc, root, "databases")? }
+    Projects { agents: parse_group(doc, root, "agents")?, databases: parse_group(doc, root, "databases")?, docs: parse_group(doc, root, "docs")? }
 }
 
 test "a post gets its address, date and reading time" {
-    let projects = Projects { agents: [], databases: [] }
+    let projects = Projects { agents: [], databases: [], docs: [] }
     let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
     let source = "---\ntitle: \"Hi\"\ndate: \"2026-10-18\"\nslug: hi\nsummary:\n  It's on.\n---\n\n### One two\n\nIt's text.\n"
     let page = parse_page("hi.md", source, true, projects, art)?
@@ -235,7 +237,7 @@ test "a post gets its address, date and reading time" {
 }
 
 test "drafts, tags and code are read" {
-    let projects = Projects { agents: [], databases: [] }
+    let projects = Projects { agents: [], databases: [], docs: [] }
     let art = Art { islands: Map.new(), scenes: Map.new(), ship: "" }
     let source = "---\ntitle: Hi\ndate: 2026-10-18\ndraft: true\ntags: [Rust, \"Go fast\"]\n---\n\n```rust\nlet a = \"<b>\";\n```\n"
     let page = parse_page("content/posts/Go fast.md", source, true, projects, art)?

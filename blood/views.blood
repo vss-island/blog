@@ -164,6 +164,7 @@ pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -
     let all: Vec<Project> = []
     for p in projects.agents { all.push(p.clone()) }
     for p in projects.databases { all.push(p.clone()) }
+    for p in projects.docs { all.push(p.clone()) }
     let islands = ""
     for i in 0..all.len() {
         let p = all[i].clone()
