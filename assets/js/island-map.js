@@ -1,8 +1,8 @@
-// Draws the dotted route between the islands and sails the ship along it.
+// Draws the light trail between the islands and flies the ship along it.
 // The route's points are the .way elements, which the stylesheet positions.
 (() => {
     const sea = document.querySelector(".sea");
-    const route = sea.querySelector(".sea-route path");
+    const [route, pulse] = sea.querySelectorAll(".sea-route path");
     const ship = sea.querySelector(".ship");
     const islands = [...sea.querySelectorAll(".island")];
     const phone = matchMedia("(max-width: 759px)");
@@ -28,6 +28,7 @@
         position = at;
         const { x, y } = route.getPointAtLength(at);
         ship.style.translate = `${x}px ${y}px`;
+        sea.dispatchEvent(new CustomEvent("wake", { detail: { x, y } }));
     }
 
     function draw() {
@@ -51,6 +52,7 @@
             }
         }
         route.setAttribute("d", path);
+        pulse.setAttribute("d", path);
         length = route.getTotalLength();
 
         // Mid-voyage, keep the same share of the route; otherwise stay docked.

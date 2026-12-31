@@ -1,39 +1,42 @@
-/* Post illustrations: day in the light theme, night in the dark one. */
+/* Post illustrations: a bright future city by day in the light theme, lit up at night in the dark one. */
 .scene {
-    --sky: #d3eaf2;
-    --dawn: #fbe0bd;
-    --sun: #ffd873;
-    --far: #b4d5e1;
-    --water: #8cc9d6;
-    --foam: #edf9fa;
-    --window: #6fb3cf;
-    --cloud: #ffffff;
+    --sky: #dcf0f5;
+    --dawn: #fde5d6;
+    --sun: #ffc36b;
+    --far: #b9dbe5;
+    --water: #a5dbe6;
+    --light: #1f8aa3;
+    --ring: #1f9ab6;
+    --beam: #5fd0e4;
+    --window: #4fbcd4;
     aspect-ratio: 8 / 5;
     border-radius: 12px;
     overflow: hidden;
 }
 
 [data-theme="dark"] .scene {
-    --sky: #17344a;
-    --dawn: #2b3558;
-    --sun: #f4ead0;
-    --far: #21465f;
-    --water: #1d4a63;
-    --foam: #4a7d98;
+    --sky: #0c2433;
+    --dawn: #1b2446;
+    --sun: #ffdca0;
+    --far: #16394c;
+    --water: #0d3244;
+    --light: #7fe3ea;
+    --ring: #7fe3ea;
+    --beam: #58d3e0;
     --window: #ffd873;
-    --cloud: #345a74;
 }
 
 @media (prefers-color-scheme: dark) {
     [data-theme="auto"] .scene {
-        --sky: #17344a;
-        --dawn: #2b3558;
-        --sun: #f4ead0;
-        --far: #21465f;
-        --water: #1d4a63;
-        --foam: #4a7d98;
+        --sky: #0c2433;
+        --dawn: #1b2446;
+        --sun: #ffdca0;
+        --far: #16394c;
+        --water: #0d3244;
+        --light: #7fe3ea;
+        --ring: #7fe3ea;
+        --beam: #58d3e0;
         --window: #ffd873;
-        --cloud: #345a74;
     }
 }
 
@@ -49,26 +52,26 @@
 .scene .sun { fill: var(--sun); }
 .scene .far { fill: var(--far); }
 .scene .water { fill: var(--water); }
-.scene .foam { fill: var(--foam); }
 .scene .window { fill: var(--window); }
-.scene .cloud { fill: var(--cloud); }
+.scene .dots { fill: var(--light); opacity: 0.6; }
+.scene .ring { fill: none; stroke: var(--ring); stroke-width: 2; }
+.scene .beam { fill: var(--beam); opacity: 0.35; }
+.scene .glass { fill: color-mix(in srgb, var(--beam) 40%, transparent); stroke: #f7fbfc; stroke-width: 1.5; stroke-linejoin: round; }
 .scene .rays { fill: var(--sun); opacity: 0.28; }
 .scene .shine { stroke: var(--sun); stroke-width: 5; stroke-linecap: round; opacity: 0.6; }
 .scene .smoke { fill: #6d7780; opacity: 0.45; }
-.scene .ripple { fill: none; stroke: var(--foam); stroke-width: 3; stroke-linecap: round; opacity: 0.7; }
 
-[data-theme="dark"] .scene .land,
-[data-theme="dark"] .scene .afloat {
-    filter: brightness(0.75);
+[data-theme="dark"] .scene .land {
+    filter: brightness(0.85);
 }
 
 [data-theme="dark"] .scene .rays {
-    opacity: 0.08;
+    opacity: 0.12;
 }
 
 /* Hovering a post brings its picture to life. */
 .scene .flame {
-    transform-origin: 315px 122px;
+    transform-origin: 288px 144px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

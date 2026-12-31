@@ -30,7 +30,7 @@
 
 .md-content .project h3 {
     margin: 0 0 8px;
-    font-size: 24px;
+    font-size: 21px;
     line-height: 1.2;
 }
 
@@ -83,6 +83,6 @@
     }
 
     .md-content .project h3 {
-        font-size: 20px;
+        font-size: 18px;
     }
 }
