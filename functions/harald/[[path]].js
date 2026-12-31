@@ -1,5 +1,5 @@
-import { proxyOrOpenRepository } from "../../cloudflare/project-proxy.js";
+import { proxyProjectRequest } from "../../cloudflare/project-proxy.js";
 
 export function onRequest({ request, params }) {
-  return proxyOrOpenRepository(request, "harald", params.path ?? []);
+  return proxyProjectRequest(request, "harald", params.path ?? []);
 }

@@ -76,7 +76,7 @@ docs:
   - name: Kozuki
     island: kozuki
     summary: Turns a folder of Markdown into a documentation website.
-    site: https://vss-island.github.io/kozuki/
+    site: /kozuki/
     repo: https://github.com/vss-island/kozuki
     uses: [Blood]
     story: 'It builds the docs of every project here, its own included. It''s named after the family from Wano Country in One Piece that carved the poneglyphs and passed the craft down by blood, and it''s written in a language called Blood.'
