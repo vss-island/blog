@@ -196,7 +196,7 @@ priv fn parse_group(doc: yaml.Doc, root: yaml.NodeId, name: str) -> Vec<Project>
                 name: field(doc, item, "name")
                 island: field(doc, item, "island")
                 summary: field(doc, item, "summary")
-                story: field(doc, item, "story")
+                story: smart(field(doc, item, "story"))?
                 finds: list_field(doc, item, "finds")
                 site: field(doc, item, "site")
                 repo: field(doc, item, "repo")
