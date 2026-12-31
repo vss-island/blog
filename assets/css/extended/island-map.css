@@ -103,8 +103,8 @@ body {
     position: absolute;
     top: 0;
     left: 0;
-    width: 96px;
-    margin: -86px 0 0 -48px;
+    width: 118px;
+    margin: -96px 0 0 -59px;
     visibility: hidden;
 }
 
@@ -136,10 +136,10 @@ body {
     opacity: 0.55;
 }
 
-.boat .strip {
-    fill: none;
-    stroke: #ff8a5c;
-    stroke-width: 1.5;
+/* Lantern light, brighter at night. */
+.lamp {
+    fill: #ffb13d;
+    opacity: calc(0.12 + 0.2 * var(--lit));
 }
 
 .ports {
@@ -383,15 +383,17 @@ body {
     }
 }
 
+@media (max-width: 1119px) {
+    .ship {
+        width: 88px;
+        margin: -72px 0 0 -44px;
+    }
+}
+
 @media (max-width: 959px) and (min-width: 760px) {
     .sea {
-        --side: 44px;
+        --side: 72px;
         --gap-x: 64px;
-    }
-
-    .ship {
-        width: 72px;
-        margin: -65px 0 0 -36px;
     }
 }
 
@@ -418,7 +420,7 @@ body {
     }
 
     .island + .island {
-        margin-top: 112px;
+        margin-top: 120px;
     }
 
     .island a {
@@ -445,11 +447,6 @@ body {
         order: 1;
     }
 
-    .ship {
-        width: 72px;
-        margin: -65px 0 0 -36px;
-    }
-
     .island:nth-child(n) .way:nth-child(n) {
         top: -36px;
         left: 75px;
@@ -457,7 +454,7 @@ body {
     }
 
     .island:nth-child(n) .way + .way {
-        top: calc(100% + 82px);
+        top: calc(100% + 88px);
         --dock: 1;
     }
 
