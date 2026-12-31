@@ -160,6 +160,9 @@ priv fn log_card(project: Project, number: u64, count: u64) -> str {
     """
 }
 
+// Water along the hull of the ship on the map, in the ship's own coordinates. The bow is on the right.
+pub const SPRAY: str = "<g class='spray'><path d='M176 214C192 204 198 184 212 168C218 160 228 158 236 162C228 164 226 170 230 176C238 172 248 174 252 180C244 180 240 186 244 192C254 190 262 196 264 204C254 200 250 208 240 212C222 219 196 219 176 214z'/><path d='M-26 212C-14 204-4 209 8 203C20 197 30 207 44 203C60 198 70 208 86 204C104 199 116 209 134 204C152 200 168 208 186 202C196 199 206 206 216 212C190 222 150 221 112 221C64 222 16 220-26 212z'/></g>"
+
 pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -> str fails { std.Malformed } {
     let all: Vec<Project> = []
     for p in projects.agents { all.push(p.clone()) }
@@ -190,7 +193,7 @@ pub fn home_page(shell: Shell, posts: Vec<Page>, projects: Projects, art: Art) -
         <div class="sea">
           <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
           <button type="button" class="ship" aria-label="Sail the ship with the arrow keys">
-            <svg viewBox="0 0 252 216" aria-hidden="true">${art.ship}</svg>
+            <svg viewBox="0 0 252 216" aria-hidden="true">${art.ship}$SPRAY</svg>
           </button>
           <div class="sea-greeting">
         ${shell.greeting}

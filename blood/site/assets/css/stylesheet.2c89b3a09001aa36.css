@@ -411,6 +411,10 @@ overflow-x: clip;
 --top: #f4f8fa;
 --water: #d3ebf2;
 --light: #1f8aa3;
+--crest: #ffffff;
+--deep: #2c93b5;
+--glow: 1;
+--foam: #ffffff;
 --ring: #3aa3bb;
 --beam: #7fd4e6;
 --window: #31556b;
@@ -443,6 +447,10 @@ pointer-events: none;
 --top: #070f16;
 --water: #0b2431;
 --light: #7fe3ea;
+--crest: #a5f1f4;
+--deep: #01070e;
+--glow: 0.6;
+--foam: #d8fbfb;
 --ring: #7fe3ea;
 --beam: #58d3e0;
 --window: #ffd873;
@@ -454,6 +462,10 @@ pointer-events: none;
 --top: #070f16;
 --water: #0b2431;
 --light: #7fe3ea;
+--crest: #a5f1f4;
+--deep: #01070e;
+--glow: 0.6;
+--foam: #d8fbfb;
 --ring: #7fe3ea;
 --beam: #58d3e0;
 --window: #ffd873;
@@ -493,12 +505,18 @@ margin: 72px 0 32px;
 position: absolute;
 top: 0;
 left: 0;
+z-index: 1;
 width: 118px;
 margin: -96px 0 0 -59px;
 padding: 0;
 border-radius: 16px;
 cursor: grab;
 visibility: hidden;
+transition: transform 0.35s ease-in-out;
+pointer-events: none;
+}
+.ship:not(.sailing) .boat {
+pointer-events: auto;
 }
 .ship:focus-visible {
 outline: 2px solid var(--signal);
@@ -512,11 +530,27 @@ transform: scaleX(-1);
 }
 .ship svg {
 display: block;
+overflow: visible;
+transform-origin: 46% 90%;
+rotate: calc(var(--pace, 0) * -5deg);
+transition: rotate 0.4s ease-out;
 animation: hover 3.5s ease-in-out infinite;
+}
+.spray {
+fill: var(--foam);
+opacity: calc(var(--pace, 0) * 2.2);
+transform: scaleY(calc(0.35 + var(--pace, 0) * 0.75));
+transform-origin: 120px 208px;
+transition: opacity 0.5s ease-out, transform 0.4s ease-out;
+}
+.spray path:nth-child(2) {
+opacity: 0.7;
+animation: froth 0.7s ease-in-out infinite alternate;
 }
 .crew-name {
 transform-box: fill-box;
 transform-origin: center;
+transition: transform 0.35s ease-in-out;
 }
 .ship.west .crew-name {
 transform: scaleX(-1);
@@ -629,11 +663,13 @@ transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .island a:hover .float > svg,
 .island a:focus-visible .float > svg,
+.island.passing .float > svg,
 .project:hover .float > svg {
 transform: translateY(-10px);
 }
 .island a:hover .pad,
 .island a:focus-visible .pad,
+.island.passing .pad,
 .project:hover .pad {
 --ring: var(--signal);
 }
@@ -821,6 +857,11 @@ animation: sweep 9s ease-in-out infinite;
 transform: translateY(-5px);
 }
 }
+@keyframes froth {
+to {
+transform: translate(-5px, 2px);
+}
+}
 @keyframes pulse {
 to {
 stroke-dashoffset: -646;
@@ -921,6 +962,7 @@ overflow-y: auto;
 }
 @media (prefers-reduced-motion: reduce) {
 .ship svg,
+.spray path,
 .log,
 .float,
 .pad .ticks,

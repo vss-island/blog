@@ -31,6 +31,8 @@ jobs:
         run: cd blood && blood check && blood test
       - name: Build
         run: blood/build.sh
+      - name: Test in a browser
+        run: npm ci && npm test
       # Cloudflare publishes this commit. It doesn't start this workflow again.
       - name: Save the built site
         run: |
