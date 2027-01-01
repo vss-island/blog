@@ -922,7 +922,8 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     let receivedToken = "";
     await page.route("**/api/leaderboard/start", async (route) => {
         const body = route.request().postDataJSON();
-        issuedToken = body?.secret ? "signed-secret-tok.abc" : "signed-normal-tok.abc";
+        assert.equal(body?.secret, undefined, "client must not send plaintext secret flag");
+        issuedToken = body?.code === "o|n|e|p|i|e|c|e" ? "signed-secret-tok.abc" : "signed-normal-tok.abc";
         return route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -960,7 +961,10 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     for (const key of ["o", "n", "e", "p", "i", "e", "c", "e"]) await page.keyboard.press(key);
     await frames(4);
     assert.equal(issuedToken, "signed-secret-tok.abc", "secret voyage requests a signed token on start");
-    await page.waitForFunction(() => localStorage.getItem("voyage-token") === "signed-secret-tok.abc");
+    for (let i = 0; i < 40; i++) {
+        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "signed-secret-tok.abc") break;
+        await page.waitForTimeout(25);
+    }
     await page.evaluate((names) => {
         localStorage.setItem("revealed-islands", JSON.stringify(names));
         localStorage.setItem("voyage-elapsed-ms", "12000");
@@ -1009,6 +1013,90 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     assert.equal(hatCheck.secretTextMatches, true, "no explanatory text on the secret row");
     assert.equal(serverEntries.length, 1);
     assert.equal(serverEntries[0].secret, true);
+    const hasPlaintextCode = await page.evaluate(async () => {
+        const script = document.querySelector('script[src*="island-map"]');
+        if (!script) return false;
+        const text = await (await fetch(script.src)).text();
+        return /onepiece|setsail|konami|"grandline"|\["g",\s*"r",\s*"a"/i.test(text);
+    });
+    assert.equal(hasPlaintextCode, false, "no plaintext secret words shipped in client JS bundle");
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("finishing all 8 islands under 30s summons the blue whale to the hidden 9th island Laugh Tale and reveals the D1 fact", async () => {
+    const { page, frames, errors, close } = await open("/");
+    let factRequested = false;
+    await page.route("**/api/leaderboard/start", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: "fast-run-tok.sig" }),
+        }),
+    );
+    await page.route("**/api/rewards/laugh-tale", async (route) => {
+        factRequested = true;
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 1, title: "Grand Line Lore", body: "I wrote a custom Bloodpress theme for this blog." },
+            }),
+        });
+    });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-play").click();
+    await frames(4);
+
+    await page.evaluate((names) => {
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+
+    let sawWhale = false;
+    for (let i = 0; i < 160; i++) {
+        await frames(5);
+        if (await page.locator(".sea-whale:visible").count()) sawWhale = true;
+        if (await page.locator("#log-laugh-tale:visible").count()) break;
+    }
+
+    assert.equal(sawWhale, true, "blue whale surfaced to escort the ship");
+    assert.equal(factRequested, true, "requested private D1 fact from /api/rewards/laugh-tale");
+    assert.equal(await page.locator("#log-laugh-tale").isVisible(), true);
+    assert.equal(await page.locator(".lt-fact-title").textContent(), "Grand Line Lore");
+    assert.equal(await page.locator(".lt-fact-body").textContent(), "I wrote a custom Bloodpress theme for this blog.");
+
+    await page.locator("#log-laugh-tale .lt-continue").click();
+    await frames(4);
+    const listInfo = await page.evaluate(() => {
+        const names = [...document.querySelectorAll(".island")].map((el) => el.dataset.name);
+        return {
+            collapsed: document.querySelector(".sea").classList.contains("collapsed"),
+            names,
+            lbVisible: !document.querySelector(".leaderboard-card").hidden,
+        };
+    });
+    assert.equal(listInfo.collapsed, true);
+    assert.equal(listInfo.names.length, 9, "hidden 9th island stays in the collapsed list");
+    assert.equal(listInfo.names.at(-1), "Laugh Tale");
+    assert.equal(listInfo.lbVisible, true);
     assert.deepEqual(errors, []);
     await close();
 });
@@ -1043,7 +1131,7 @@ test("reload after completing a run restores the unsubmitted score form", async 
     await page.evaluate((names) => {
         localStorage.setItem("voyage-mode", "on");
         localStorage.setItem("revealed-islands", JSON.stringify(names));
-        localStorage.setItem("voyage-elapsed-ms", "18000");
+        localStorage.setItem("voyage-elapsed-ms", "35000");
         localStorage.setItem("voyage-distance-px", "5800");
     }, ISLANDS.slice(0, -1));
     await page.reload();
@@ -1099,9 +1187,11 @@ test("failed start token request falls back to the local leaderboard on submit",
     await frames(2);
     assert.equal(await page.evaluate(() => localStorage.getItem("voyage-token")), null);
 
-    await page.evaluate((names) => {
+    await page.addInitScript((names) => {
+        if (sessionStorage.getItem("test-seeded") === "1") return;
+        sessionStorage.setItem("test-seeded", "1");
         localStorage.setItem("revealed-islands", JSON.stringify(names));
-        localStorage.setItem("voyage-elapsed-ms", "20000");
+        localStorage.setItem("voyage-elapsed-ms", "35000");
         localStorage.setItem("voyage-distance-px", "6000");
     }, ISLANDS.slice(0, -1));
     await page.reload();

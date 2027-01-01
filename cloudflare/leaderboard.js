@@ -11,17 +11,27 @@
 
 export const MAX_ENTRIES = 50;
 export const TARGET_TOUR_PX = 6000;
-const MIN_RUN_MS = 3_000;
+export const LAUGH_TALE_MAX_MS = 30_000;
+export const LAUGH_TALE_WALL_BUFFER_MS = 15_000;
+export const MIN_RUN_MS = 3_000;
 const MAX_RUN_MS = 86_400_000;
-const MIN_DISTANCE_PX = 1_500;
-const MAX_DISTANCE_PX = 5_000_000;
-const MAX_SPEED_PX_S = 3_000;
-const MAX_TOKEN_AGE_MS = 86_400_000;
-const MAX_BODY_BYTES = 2048;
+export const MIN_DISTANCE_PX = 1_500;
+export const MAX_DISTANCE_PX = 5_000_000;
+export const MAX_SPEED_PX_S = 3_000;
+export const MAX_TOKEN_AGE_MS = 86_400_000;
+export const MAX_BODY_BYTES = 2048;
 const START_LIMIT_PER_MIN = 20;
 const POST_LIMIT_PER_MIN = 10;
+const LEADERBOARD_CACHE_CONTROL = "public, max-age=15, s-maxage=60, stale-while-revalidate=300";
+// Salted SHA-256 prefixes for built-in Easter Egg key sequences (no plaintext words in source).
+const SECRET_CODE_HASHES = new Set([
+    "5ac5549a3d55c3b3",
+    "86a3646a067fe60f",
+    "6ec0dc5ef6f3c975",
+    "6604f5b235eafe4d",
+]);
 
-const encoder = new TextEncoder();
+export const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 // Combined efficiency score: faster time and shorter total distance both strictly raise the bounty score.
@@ -70,7 +80,7 @@ function fromBase64Url(str) {
     }
 }
 
-async function importHmacKey(secret) {
+export async function importHmacKey(secret) {
     return crypto.subtle.importKey(
         "raw",
         encoder.encode(String(secret)),
@@ -92,14 +102,16 @@ export async function verifyRunToken(token, secret) {
     const dot = token.indexOf(".");
     if (dot <= 0 || dot !== token.lastIndexOf(".")) return null;
     const encodedPayload = token.slice(0, dot);
-    const sigBytes = fromBase64Url(token.slice(dot + 1));
+    const sigStr = token.slice(dot + 1);
+    const sigBytes = fromBase64Url(sigStr);
     if (!sigBytes) return null;
 
     const key = await importHmacKey(secret);
     const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(encodedPayload)));
-    if (sigBytes.length !== expected.length) return null;
+    const expectedStr = toBase64Url(expected);
+    if (sigBytes.length !== expected.length || sigStr.length !== expectedStr.length) return null;
     let diff = 0;
-    for (let i = 0; i < expected.length; i++) diff |= sigBytes[i] ^ expected[i];
+    for (let i = 0; i < expectedStr.length; i++) diff |= sigStr.charCodeAt(i) ^ expectedStr.charCodeAt(i);
     if (diff !== 0) return null;
 
     const payloadBytes = fromBase64Url(encodedPayload);
@@ -129,7 +141,7 @@ export function isSameOrigin(request) {
     return Boolean(referer && referer.startsWith(`${reqOrigin}/`));
 }
 
-function json(data, status = 200, extraHeaders = {}) {
+export function json(data, status = 200, extraHeaders = {}) {
     return new Response(JSON.stringify(data), {
         status,
         headers: {
@@ -140,7 +152,57 @@ function json(data, status = 200, extraHeaders = {}) {
     });
 }
 
-async function bumpRateLimit(db, ip, scope, limit) {
+async function computeEtag(bodyText) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(bodyText)));
+    const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+    return `W/"${hex}"`;
+}
+
+function etagMatches(ifNoneMatch, etag) {
+    if (!ifNoneMatch || !etag) return false;
+    const norm = (tag) => tag.trim().replace(/^W\//i, "");
+    const target = norm(etag);
+    return ifNoneMatch.split(",").some((part) => {
+        const trimmed = part.trim();
+        return trimmed === "*" || norm(trimmed) === target;
+    });
+}
+
+function getCache(ctx) {
+    return ctx?.cache ?? globalThis.caches?.default ?? null;
+}
+
+function makeCacheKey(request) {
+    return new Request(`${new URL(request.url).origin}/api/leaderboard`, { method: "GET" });
+}
+
+async function buildLeaderboardResponse(entries) {
+    const bodyText = JSON.stringify({ ok: true, mode: "global", entries });
+    const etag = await computeEtag(bodyText);
+    const response = new Response(bodyText, {
+        status: 200,
+        headers: {
+            "content-type": "application/json; charset=utf-8",
+            etag,
+            "cache-control": LEADERBOARD_CACHE_CONTROL,
+            vary: "Accept-Encoding",
+        },
+    });
+    return { response, etag };
+}
+
+function notModified(etag) {
+    return new Response(null, {
+        status: 304,
+        headers: {
+            etag,
+            "cache-control": LEADERBOARD_CACHE_CONTROL,
+            vary: "Accept-Encoding",
+        },
+    });
+}
+
+export async function bumpRateLimit(db, ip, scope, limit) {
     const bucket = Math.floor(Date.now() / 60_000);
     const key = `${scope}:${ip}`;
     await db
@@ -179,6 +241,23 @@ async function listTopScores(db) {
     return (result?.results ?? []).map(mapScoreRow);
 }
 
+async function verifyEasterEggCode(code, env) {
+    if (typeof code !== "string" || !code || code.length > 120) return false;
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(`vsslog:${code}`)));
+    const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+    if (SECRET_CODE_HASHES.has(hex)) return true;
+
+    const customRaw = env?.EASTER_EGG_CODES;
+    if (typeof customRaw === "string" && customRaw.trim()) {
+        const normalized = code.trim().toLowerCase();
+        const allowed = customRaw.split(",").map((entry) => entry.trim().toLowerCase()).filter(Boolean);
+        for (const item of allowed) {
+            if (normalized === item || normalized === item.split("").join("|")) return true;
+        }
+    }
+    return false;
+}
+
 export async function handleStartRequest({ request, env }) {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
@@ -207,7 +286,7 @@ export async function handleStartRequest({ request, env }) {
         }
         try {
             const parsed = JSON.parse(text);
-            secret = Boolean(parsed?.secret);
+            secret = await verifyEasterEggCode(parsed?.code, env);
         } catch {
             return json({ ok: false, error: "Invalid JSON payload" }, 400);
         }
@@ -220,7 +299,7 @@ export async function handleStartRequest({ request, env }) {
     return json({ ok: true, token });
 }
 
-export async function handleLeaderboardRequest({ request, env }) {
+export async function handleLeaderboardRequest({ request, env, waitUntil, cache: injectedCache }) {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
         return new Response(null, { status: 204, headers: { Allow: "GET, POST, OPTIONS" } });
@@ -234,9 +313,28 @@ export async function handleLeaderboardRequest({ request, env }) {
             : json({ ok: false, error: "Leaderboard storage not configured" }, 503);
     }
 
+    const edgeCache = getCache({ cache: injectedCache });
+    const cacheKey = makeCacheKey(request);
+
     if (method === "GET") {
+        const ifNoneMatch = request.headers.get("if-none-match");
+        if (edgeCache) {
+            const cached = await edgeCache.match(cacheKey);
+            if (cached) {
+                const cachedEtag = cached.headers.get("etag");
+                if (etagMatches(ifNoneMatch, cachedEtag)) return notModified(cachedEtag);
+                return cached;
+            }
+        }
         const entries = await listTopScores(env.LEADERBOARD_DB);
-        return json({ ok: true, mode: "global", entries });
+        const { response, etag } = await buildLeaderboardResponse(entries);
+        if (edgeCache) {
+            const putPromise = edgeCache.put(cacheKey, response.clone());
+            if (typeof waitUntil === "function") waitUntil(putPromise);
+            else await putPromise;
+        }
+        if (etagMatches(ifNoneMatch, etag)) return notModified(etag);
+        return response;
     }
 
     if (!isSameOrigin(request)) {
@@ -348,9 +446,13 @@ export async function handleLeaderboardRequest({ request, env }) {
 
     let entries = null;
     let rank = null;
+    let etag = null;
     try {
         entries = await listTopScores(env.LEADERBOARD_DB);
         rank = entries.findIndex((e) => e.id === entry.id) + 1 || null;
+        const built = await buildLeaderboardResponse(entries);
+        etag = built.etag;
+        if (edgeCache) await edgeCache.put(cacheKey, built.response);
     } catch {}
-    return json({ ok: true, mode: "global", entry, rank, entries }, 201);
+    return json({ ok: true, mode: "global", entry, rank, entries }, 201, etag ? { etag } : undefined);
 }
