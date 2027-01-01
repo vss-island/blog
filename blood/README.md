@@ -19,7 +19,7 @@ name, address and menu.
 
 ## On your own computer
 
-You need Git, Blood 0.0.30 and Clang 16 or newer (Apple Clang 17 or newer on macOS arm64).
+You need Git, Blood 0.0.30 and Clang 16 or newer (Clang 18 or newer on Linux arm64; Apple Clang 17 or newer on macOS arm64).
 
 ```sh
 blood/bloodpress.sh serve    # the site at http://localhost:3000, which follows your changes
