@@ -123,6 +123,7 @@
     let tokenGen = 0;
     let laughTaleUnlocked = false;
     let laughTaleFact = null;
+    let laughTalePint = null;
     let whaleEscorting = false;
     let whaleFrame = 0;
     let pendingStats = null;
@@ -161,6 +162,8 @@
             laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
             const savedFact = localStorage.getItem("laughtale-fact");
             if (savedFact) laughTaleFact = JSON.parse(savedFact);
+            const savedPint = localStorage.getItem("laughtale-pint");
+            if (savedPint) laughTalePint = JSON.parse(savedPint);
         }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
@@ -289,6 +292,15 @@
                 <h4 class="lt-fact-title"></h4>
                 <p class="lt-fact-body"></p>
             </div>
+            <div class="lt-pint" hidden>
+                <p class="lt-pint-eyebrow">🍺 1 in 1,000 Jackpot</p>
+                <h4 class="lt-pint-heading">Vikas owes you a beer!</h4>
+                <form class="lt-pint-form">
+                    <input type="text" class="lt-pint-name" maxlength="24" autocomplete="name" placeholder="Your name for Pintwise" aria-label="Your name for Pintwise" required>
+                    <button type="submit" class="lt-pint-submit">Log pint on Pintwise</button>
+                </form>
+                <p class="lt-pint-status" hidden role="status" aria-live="polite"></p>
+            </div>
             <p class="log-links">
                 <button type="button" class="log-next lt-continue">View projects &amp; scores</button>
             </p>
@@ -297,6 +309,12 @@
     const laughTaleLog = laughTaleEl.querySelector(".log");
     const ltFactTitle = laughTaleEl.querySelector(".lt-fact-title");
     const ltFactBody = laughTaleEl.querySelector(".lt-fact-body");
+    const ltPintEl = laughTaleEl.querySelector(".lt-pint");
+    const ltPintForm = laughTaleEl.querySelector(".lt-pint-form");
+    const ltPintName = laughTaleEl.querySelector(".lt-pint-name");
+    const ltPintSubmit = laughTaleEl.querySelector(".lt-pint-submit");
+    const ltPintStatus = laughTaleEl.querySelector(".lt-pint-status");
+    const PINTWISE_FALLBACK_URL = "https://pintwise.pages.dev/";
 
     function updateLaughTaleFact(fact) {
         if (fact && (fact.title || fact.body)) {
@@ -308,8 +326,101 @@
         }
     }
 
+    function updateLaughTalePint(pint) {
+        if (!pint?.won) {
+            ltPintEl.hidden = true;
+            ltPintStatus.hidden = true;
+            ltPintStatus.classList.remove("is-error");
+            ltPintStatus.textContent = "";
+            return;
+        }
+        ltPintEl.hidden = false;
+        if (pint.claimed) {
+            ltPintForm.hidden = true;
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.remove("is-error");
+            const winner = pint.winnerName || "you";
+            const rawUrl = typeof pint.pintwiseUrl === "string" ? pint.pintwiseUrl : "";
+            const linkUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : PINTWISE_FALLBACK_URL;
+            ltPintStatus.textContent = `Logged on Pintwise! Vikas owes ${winner} 1 pint 🍺 `;
+            const link = document.createElement("a");
+            link.href = linkUrl;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "View on Pintwise ↗";
+            ltPintStatus.append(link);
+            return;
+        }
+        ltPintForm.hidden = false;
+        if (!ltPintName.value) {
+            try {
+                ltPintName.value = localStorage.getItem("grandline-sailor") ?? "";
+            } catch {}
+        }
+        if (!ltPintStatus.classList.contains("is-error")) {
+            ltPintStatus.hidden = true;
+            ltPintStatus.textContent = "";
+        }
+    }
+
+    ltPintForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const name = ltPintName.value.trim();
+        if (!name) {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Please enter your name for Pintwise.";
+            ltPintName.focus();
+            return;
+        }
+        if (name.toLowerCase() === "vikas") {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Please enter your own name (Vikas is the one buying!).";
+            ltPintName.focus();
+            return;
+        }
+        ltPintSubmit.disabled = true;
+        ltPintStatus.hidden = true;
+        ltPintStatus.classList.remove("is-error");
+        try {
+            const res = await fetch("/api/rewards/pint-claim", {
+                method: "POST",
+                headers: { "content-type": "application/json", accept: "application/json" },
+                body: JSON.stringify({ token: laughTalePint?.token || runToken, name }),
+            });
+            const ct = res.headers.get("content-type") ?? "";
+            const data = ct.includes("application/json") ? await res.json() : null;
+            if (res.ok && data?.ok) {
+                laughTalePint = {
+                    won: true,
+                    claimed: true,
+                    winnerName: data.winnerName || name,
+                    pintwiseId: data.pintwiseId ?? null,
+                    pintwiseUrl: data.pintwiseUrl || PINTWISE_FALLBACK_URL,
+                    token: "",
+                };
+                try {
+                    localStorage.setItem("laughtale-pint", JSON.stringify(laughTalePint));
+                } catch {}
+                updateLaughTalePint(laughTalePint);
+                return;
+            }
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = data?.error || "Could not log the pint on Pintwise right now. Please try again.";
+        } catch {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Could not reach Pintwise right now. Please try again.";
+        } finally {
+            ltPintSubmit.disabled = false;
+        }
+    });
+
     function mountLaughTale() {
         updateLaughTaleFact(laughTaleFact);
+        updateLaughTalePint(laughTalePint);
         if (!laughTaleEl.isConnected) islandsEl.append(laughTaleEl);
     }
 
@@ -372,6 +483,21 @@
                     try {
                         if (laughTaleFact) localStorage.setItem("laughtale-fact", JSON.stringify(laughTaleFact));
                     } catch {}
+                    if (data.pintJackpot?.won) {
+                        const claimed = Boolean(data.pintJackpot.claimed);
+                        laughTalePint = {
+                            won: true,
+                            claimed,
+                            winnerName: data.pintJackpot.winnerName ?? null,
+                            pintwiseId: data.pintJackpot.pintwiseId ?? null,
+                            pintwiseUrl: data.pintJackpot.pintwiseUrl || PINTWISE_FALLBACK_URL,
+                            token: claimed ? "" : runToken,
+                        };
+                        try {
+                            localStorage.setItem("laughtale-pint", JSON.stringify(laughTalePint));
+                        } catch {}
+                        updateLaughTalePint(laughTalePint);
+                    }
                 }
             }
         } catch {}
@@ -2278,6 +2404,8 @@
             unmountLaughTale();
             laughTaleUnlocked = false;
             laughTaleFact = null;
+            laughTalePint = null;
+            updateLaughTalePint(null);
             pendingStats = null;
             seed = makeSeed(seed);
             huntOrder = buildHuntOrder(seed);
@@ -2300,6 +2428,7 @@
                 localStorage.removeItem("voyage-completed-run");
                 localStorage.removeItem("laughtale-unlocked");
                 localStorage.removeItem("laughtale-fact");
+                localStorage.removeItem("laughtale-pint");
             } catch {}
             fog.clearTrail();
         }

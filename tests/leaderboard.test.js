@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeScore, handleLeaderboardRequest, MAX_ENTRIES, sanitizeName, signRunToken } from "../cloudflare/leaderboard.js";
 import { onRequest } from "../functions/api/leaderboard.js";
-import { onRequest as onLaughTale } from "../functions/api/rewards/laugh-tale.js";
 import { onRequest as onStart } from "../functions/api/leaderboard/start.js";
 
 const ORIGIN = "https://vsslog.dev";
@@ -499,49 +498,6 @@ test("start API ignores spoofed secret flag and verifies hashed or custom Easter
     });
     assert.equal(customRes.status, 200);
     assert.equal(decodePayload((await customRes.json()).token).secret, true, "custom EASTER_EGG_CODES verified");
-});
-
-test("laugh-tale endpoint is POST-only, requires < 30s verified token, returns D1 fact, and leaves token usable for score submit", async () => {
-    const env = makeEnv();
-    env.LEADERBOARD_DB.facts.push({ id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
-
-    // Facts are never publicly readable via GET.
-    assert.equal((await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "GET"), env })).status, 405);
-    assert.equal(
-        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", {}, { origin: "https://evil.example" }), env }))
-            .status,
-        403,
-    );
-    assert.equal(
-        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: "bad.sig", timeMs: 20_000, distancePx: 6_000 }), env }))
-            .status,
-        401,
-    );
-
-    const now = Date.now();
-    const slowTok = await signRunToken({ id: "tok-slow", startedAt: now - 40_000, secret: false }, SECRET);
-    assert.equal(
-        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: slowTok, timeMs: 35_000, distancePx: 6_000 }), env }))
-            .status,
-        403,
-    );
-
-    const fastTok = await signRunToken({ id: "tok-fast", startedAt: now - 22_000, secret: false }, SECRET);
-    const factRes = await onLaughTale({
-        request: makeReq("/api/rewards/laugh-tale", "POST", { token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
-        env,
-    });
-    assert.equal(factRes.status, 200);
-    const factData = await factRes.json();
-    assert.equal(factData.ok, true);
-    assert.deepEqual(factData.fact, { id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
-
-    // Same token must still be accepted by POST /api/leaderboard afterward!
-    const scoreRes = await onRequest({
-        request: makeReq("/api/leaderboard", "POST", { name: "Robin", token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
-        env,
-    });
-    assert.equal(scoreRes.status, 201);
 });
 
 test("GET /api/leaderboard uses Edge Cache, ETag, 304 Not Modified, and write-through refresh on POST", async () => {

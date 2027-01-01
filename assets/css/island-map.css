@@ -2368,6 +2368,144 @@ html.sea-intro-run .voyage-hud {
     line-height: 1.5;
 }
 
+.lt-pint {
+    margin: 0 0 16px;
+    padding: 13px 14px;
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, #f59e0b 16%, var(--theme)),
+        color-mix(in srgb, #d97706 8%, var(--theme))
+    );
+    border: 1.5px solid color-mix(in srgb, #d97706 62%, transparent);
+    border-radius: 12px;
+}
+
+.lt-pint[hidden],
+.lt-pint-form[hidden],
+.lt-pint-status[hidden] {
+    display: none;
+}
+
+.island .log .lt-pint-eyebrow {
+    margin: 0 0 4px;
+    color: #92400e;
+    font-family: var(--display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.lt-pint-heading {
+    margin: 0 0 10px;
+    color: var(--primary);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.lt-pint-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.lt-pint-name {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 7px 11px;
+    color: var(--primary);
+    font-size: 13.5px;
+    background: var(--theme);
+    border: 1.5px solid color-mix(in srgb, #d97706 55%, transparent);
+    border-radius: 999px;
+}
+
+.lt-pint-name:focus {
+    outline: none;
+    border-color: #d97706;
+}
+
+.lt-pint-submit {
+    padding: 7px 14px;
+    color: #451a03;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    background: linear-gradient(180deg, #fcd34d, #f59e0b);
+    border: 1px solid #b45309;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.lt-pint-submit:hover:not(:disabled) {
+    background: linear-gradient(180deg, #fde68a, #fbbf24);
+}
+
+.lt-pint-submit:disabled {
+    opacity: 0.65;
+    cursor: progress;
+}
+
+.island .log .lt-pint-status {
+    margin: 8px 0 0;
+    color: #78350f;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+
+.island .log .lt-pint-status a {
+    color: #b45309;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.island .log .lt-pint-status.is-error {
+    color: #b91c1c;
+}
+
+:root[data-theme="dark"] .lt-pint {
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, #f59e0b 20%, var(--theme)),
+        color-mix(in srgb, #b45309 12%, var(--theme))
+    );
+    border-color: color-mix(in srgb, #fbbf24 58%, transparent);
+}
+
+:root[data-theme="dark"] .island .log .lt-pint-eyebrow,
+:root[data-theme="dark"] .island .log .lt-pint-status,
+:root[data-theme="dark"] .island .log .lt-pint-status a {
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .island .log .lt-pint-status.is-error {
+    color: #fca5a5;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] .lt-pint {
+        background: linear-gradient(
+            135deg,
+            color-mix(in srgb, #f59e0b 20%, var(--theme)),
+            color-mix(in srgb, #b45309 12%, var(--theme))
+        );
+        border-color: color-mix(in srgb, #fbbf24 58%, transparent);
+    }
+
+    :root[data-theme="auto"] .island .log .lt-pint-eyebrow,
+    :root[data-theme="auto"] .island .log .lt-pint-status,
+    :root[data-theme="auto"] .island .log .lt-pint-status a {
+        color: #fde68a;
+    }
+
+    :root[data-theme="auto"] .island .log .lt-pint-status.is-error {
+        color: #fca5a5;
+    }
+}
+
 /* Pause animations on hidden or off-mode elements to keep GPU/compositor idle. */
 .island.uncharted .float,
 .island.uncharted .pad .ticks,

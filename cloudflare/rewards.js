@@ -1,7 +1,10 @@
-// Voyage rewards API backed by Cloudflare D1, reusing signed run tokens and guards from leaderboard.js.
+// Voyage rewards API: Laugh Tale private D1 facts and the 1-in-1,000 Pintwise beer jackpot.
+// Reuses signed run-token verification, rate limiting, and origin checks from leaderboard.js.
+
 import {
     bumpRateLimit,
     encoder,
+    importHmacKey,
     isSameOrigin,
     json,
     LAUGH_TALE_MAX_MS,
@@ -9,12 +12,27 @@ import {
     MAX_BODY_BYTES,
     MAX_DISTANCE_PX,
     MAX_SPEED_PX_S,
+    MAX_TOKEN_AGE_MS,
     MIN_DISTANCE_PX,
     MIN_RUN_MS,
+    sanitizeName,
     verifyRunToken,
 } from "./leaderboard.js";
 
+export const PINT_JACKPOT_ODDS = 1000;
+export const PINTWISE_URL = "https://pintwise.pages.dev/";
+export const PINTWISE_API_URL = "https://pintwise.pages.dev/api/pints";
 const LAUGH_TALE_LIMIT_PER_MIN = 15;
+const PINT_CLAIM_LIMIT_PER_MIN = 10;
+
+export async function didWinPintJackpot(tokenId, secret, env) {
+    if (env?.PINTWISE_FORCE_WIN === "1") return true;
+    if (typeof tokenId !== "string" || !tokenId || !secret) return false;
+    const key = await importHmacKey(secret);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`pint-roll:${tokenId}`)));
+    const view = new DataView(mac.buffer, mac.byteOffset, mac.byteLength);
+    return view.getBigUint64(0, false) % BigInt(PINT_JACKPOT_ODDS) === 0n;
+}
 
 // Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed run
 // token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT consume the
@@ -87,8 +105,160 @@ export async function handleLaughTaleRequest({ request, env }) {
     const row = await env.LEADERBOARD_DB.prepare(
         "SELECT id, title, body FROM laugh_tale_facts ORDER BY RANDOM() LIMIT 1",
     ).first();
+
+    const wonPint = await didWinPintJackpot(tokenPayload.id, env.LEADERBOARD_SECRET, env);
+    let pintJackpot = { won: false };
+    if (wonPint) {
+        let claim = null;
+        try {
+            claim = await env.LEADERBOARD_DB.prepare(
+                "SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?",
+            )
+                .bind(tokenPayload.id)
+                .first();
+        } catch {}
+        pintJackpot = {
+            won: true,
+            claimed: Boolean(claim),
+            winnerName: claim?.winner_name ?? null,
+            pintwiseId: claim?.pintwise_id ?? null,
+            pintwiseUrl: PINTWISE_URL,
+        };
+    }
+
     return json({
         ok: true,
         fact: row ? { id: row.id, title: row.title, body: row.body } : null,
+        pintJackpot,
     });
+}
+
+// Claims the deterministic 1-in-1,000 Laugh Tale beer jackpot and logs it to Pintwise.
+export async function handlePintClaimRequest({ request, env, fetchImpl }) {
+    const method = request.method.toUpperCase();
+    if (method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: { Allow: "POST, OPTIONS" } });
+    }
+    if (method !== "POST") {
+        return json({ ok: false, error: "Method not allowed" }, 405, { Allow: "POST, OPTIONS" });
+    }
+    if (!isSameOrigin(request)) {
+        return json({ ok: false, error: "Cross-origin requests are not allowed" }, 403);
+    }
+    if (!env?.LEADERBOARD_DB || !env?.LEADERBOARD_SECRET) {
+        return json({ ok: false, error: "Leaderboard storage not configured" }, 503);
+    }
+
+    const ip = request.headers.get("cf-connecting-ip") ?? "local";
+    if (!(await bumpRateLimit(env.LEADERBOARD_DB, ip, "pintclaim", PINT_CLAIM_LIMIT_PER_MIN))) {
+        return json({ ok: false, error: "Too many claim attempts, try again in a minute" }, 429);
+    }
+
+    const text = await request.text();
+    if (encoder.encode(text).byteLength > MAX_BODY_BYTES) {
+        return json({ ok: false, error: "Payload too large" }, 413);
+    }
+
+    let body;
+    try {
+        body = JSON.parse(text);
+    } catch {
+        return json({ ok: false, error: "Invalid JSON payload" }, 400);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ ok: false, error: "Invalid request body" }, 400);
+    }
+
+    const tokenPayload = await verifyRunToken(body.token, env.LEADERBOARD_SECRET);
+    if (!tokenPayload) {
+        return json({ ok: false, error: "Invalid or missing voyage token" }, 401);
+    }
+
+    const now = Date.now();
+    const wallMs = now - tokenPayload.startedAt;
+    if (wallMs < 0 || wallMs > MAX_TOKEN_AGE_MS) {
+        return json({ ok: false, error: "Voyage token expired" }, 400);
+    }
+
+    if (!(await didWinPintJackpot(tokenPayload.id, env.LEADERBOARD_SECRET, env))) {
+        return json({ ok: false, error: "This voyage did not win the beer jackpot" }, 403);
+    }
+
+    const rawTrimmed =
+        typeof body.name === "string"
+            ? body.name.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim()
+            : "";
+    if (!rawTrimmed) {
+        return json({ ok: false, error: "Please enter your name for Pintwise" }, 400);
+    }
+    const winnerName = sanitizeName(rawTrimmed);
+    if (winnerName.toLowerCase() === "vikas") {
+        return json({ ok: false, error: "Please enter your own name (Vikas is the one buying!)" }, 400);
+    }
+
+    try {
+        await env.LEADERBOARD_DB.prepare(
+            "INSERT INTO pint_claims (token_id, winner_name, created_at) VALUES (?, ?, ?)",
+        )
+            .bind(tokenPayload.id, winnerName, now)
+            .run();
+    } catch (err) {
+        const msg = String(err?.message ?? err);
+        if (/unique|constraint|primary/i.test(msg)) {
+            return json({ ok: false, error: "This beer jackpot has already been claimed" }, 409);
+        }
+        throw err;
+    }
+
+    const apiUrl = env.PINTWISE_API_URL || PINTWISE_API_URL;
+    let pintRes;
+    try {
+        pintRes = await (fetchImpl ?? fetch)(apiUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                debtor: "Vikas",
+                creditor: winnerName,
+                description: "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!",
+                amount: 1,
+            }),
+        });
+    } catch {
+        pintRes = null;
+    }
+
+    if (!pintRes || !pintRes.ok) {
+        try {
+            await env.LEADERBOARD_DB.prepare("DELETE FROM pint_claims WHERE token_id = ?")
+                .bind(tokenPayload.id)
+                .run();
+        } catch {}
+        return json({ ok: false, error: "Could not log the pint on Pintwise right now. Please try again." }, 502);
+    }
+
+    let pintwiseId = null;
+    try {
+        const pintData = await pintRes.json();
+        if (pintData && pintData.id !== undefined && pintData.id !== null) {
+            pintwiseId = String(pintData.id);
+        }
+    } catch {}
+
+    if (pintwiseId !== null) {
+        try {
+            await env.LEADERBOARD_DB.prepare("UPDATE pint_claims SET pintwise_id = ? WHERE token_id = ?")
+                .bind(pintwiseId, tokenPayload.id)
+                .run();
+        } catch {}
+    }
+
+    return json(
+        {
+            ok: true,
+            winnerName,
+            pintwiseId,
+            pintwiseUrl: PINTWISE_URL,
+        },
+        201,
+    );
 }
