@@ -112,6 +112,7 @@
 
     // Classic 3-column island map is the default; Explore mode activates via the compass emblem or a secret code.
     let exploreMode = false;
+    let preferredView = "islands";
     let secretRun = false;
     let kingUnlocked = false;
     let runStart = 0;
@@ -123,11 +124,13 @@
     let tokenGen = 0;
     let laughTaleUnlocked = false;
     let laughTaleFact = null;
+    let laughTalePint = null;
     let whaleEscorting = false;
     let whaleFrame = 0;
     let pendingStats = null;
     try {
         exploreMode = localStorage.getItem("voyage-mode") === "on";
+        preferredView = localStorage.getItem("projects-view") === "list" ? "list" : "islands";
         secretRun = localStorage.getItem("voyage-secret") === "1";
         kingUnlocked = localStorage.getItem("grandline-reward") === "1";
         bestBounty = parseInt(localStorage.getItem("grandline-bounty"), 10) || 0;
@@ -161,6 +164,8 @@
             laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
             const savedFact = localStorage.getItem("laughtale-fact");
             if (savedFact) laughTaleFact = JSON.parse(savedFact);
+            const savedPint = localStorage.getItem("laughtale-pint");
+            if (savedPint) laughTalePint = JSON.parse(savedPint);
         }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
@@ -219,7 +224,7 @@
     let fog = { resize() {}, sync() {}, stamp() {}, clearTrail() {} };
     let pose = { sync() {}, showReward() {}, hideReward() {}, openLeaderboard() {}, hideLeaderboard() {}, requestRunToken() {} };
     const allFound = () => islands.every((el) => revealed.has(el.dataset.name));
-    let collapsed = exploreMode && allFound();
+    let collapsed = exploreMode ? allFound() : preferredView === "list";
     let collapseTimer = 0;
 
     // Blue Whale escort element (hidden until a player finishes all 8 islands in under 30s).
@@ -289,6 +294,15 @@
                 <h4 class="lt-fact-title"></h4>
                 <p class="lt-fact-body"></p>
             </div>
+            <div class="lt-pint" hidden>
+                <p class="lt-pint-eyebrow">🍺 1 in 1,000 Jackpot</p>
+                <h4 class="lt-pint-heading">Vikas owes you a beer!</h4>
+                <form class="lt-pint-form">
+                    <input type="text" class="lt-pint-name" maxlength="24" autocomplete="name" placeholder="Your name for Pintwise" aria-label="Your name for Pintwise" required>
+                    <button type="submit" class="lt-pint-submit">Log pint on Pintwise</button>
+                </form>
+                <p class="lt-pint-status" hidden role="status" aria-live="polite"></p>
+            </div>
             <p class="log-links">
                 <button type="button" class="log-next lt-continue">View projects &amp; scores</button>
             </p>
@@ -297,6 +311,12 @@
     const laughTaleLog = laughTaleEl.querySelector(".log");
     const ltFactTitle = laughTaleEl.querySelector(".lt-fact-title");
     const ltFactBody = laughTaleEl.querySelector(".lt-fact-body");
+    const ltPintEl = laughTaleEl.querySelector(".lt-pint");
+    const ltPintForm = laughTaleEl.querySelector(".lt-pint-form");
+    const ltPintName = laughTaleEl.querySelector(".lt-pint-name");
+    const ltPintSubmit = laughTaleEl.querySelector(".lt-pint-submit");
+    const ltPintStatus = laughTaleEl.querySelector(".lt-pint-status");
+    const PINTWISE_FALLBACK_URL = "https://pintwise.pages.dev/";
 
     function updateLaughTaleFact(fact) {
         if (fact && (fact.title || fact.body)) {
@@ -308,8 +328,101 @@
         }
     }
 
+    function updateLaughTalePint(pint) {
+        if (!pint?.won) {
+            ltPintEl.hidden = true;
+            ltPintStatus.hidden = true;
+            ltPintStatus.classList.remove("is-error");
+            ltPintStatus.textContent = "";
+            return;
+        }
+        ltPintEl.hidden = false;
+        if (pint.claimed) {
+            ltPintForm.hidden = true;
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.remove("is-error");
+            const winner = pint.winnerName || "you";
+            const rawUrl = typeof pint.pintwiseUrl === "string" ? pint.pintwiseUrl : "";
+            const linkUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : PINTWISE_FALLBACK_URL;
+            ltPintStatus.textContent = `Logged on Pintwise! Vikas owes ${winner} 1 pint 🍺 `;
+            const link = document.createElement("a");
+            link.href = linkUrl;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "View on Pintwise ↗";
+            ltPintStatus.append(link);
+            return;
+        }
+        ltPintForm.hidden = false;
+        if (!ltPintName.value) {
+            try {
+                ltPintName.value = localStorage.getItem("grandline-sailor") ?? "";
+            } catch {}
+        }
+        if (!ltPintStatus.classList.contains("is-error")) {
+            ltPintStatus.hidden = true;
+            ltPintStatus.textContent = "";
+        }
+    }
+
+    ltPintForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const name = ltPintName.value.trim();
+        if (!name) {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Please enter your name for Pintwise.";
+            ltPintName.focus();
+            return;
+        }
+        if (name.toLowerCase() === "vikas") {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Please enter your own name (Vikas is the one buying!).";
+            ltPintName.focus();
+            return;
+        }
+        ltPintSubmit.disabled = true;
+        ltPintStatus.hidden = true;
+        ltPintStatus.classList.remove("is-error");
+        try {
+            const res = await fetch("/api/rewards/pint-claim", {
+                method: "POST",
+                headers: { "content-type": "application/json", accept: "application/json" },
+                body: JSON.stringify({ token: laughTalePint?.token || runToken, name }),
+            });
+            const ct = res.headers.get("content-type") ?? "";
+            const data = ct.includes("application/json") ? await res.json() : null;
+            if (res.ok && data?.ok) {
+                laughTalePint = {
+                    won: true,
+                    claimed: true,
+                    winnerName: data.winnerName || name,
+                    pintwiseId: data.pintwiseId ?? null,
+                    pintwiseUrl: data.pintwiseUrl || PINTWISE_FALLBACK_URL,
+                    token: "",
+                };
+                try {
+                    localStorage.setItem("laughtale-pint", JSON.stringify(laughTalePint));
+                } catch {}
+                updateLaughTalePint(laughTalePint);
+                return;
+            }
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = data?.error || "Could not log the pint on Pintwise right now. Please try again.";
+        } catch {
+            ltPintStatus.hidden = false;
+            ltPintStatus.classList.add("is-error");
+            ltPintStatus.textContent = "Could not reach Pintwise right now. Please try again.";
+        } finally {
+            ltPintSubmit.disabled = false;
+        }
+    });
+
     function mountLaughTale() {
         updateLaughTaleFact(laughTaleFact);
+        updateLaughTalePint(laughTalePint);
         if (!laughTaleEl.isConnected) islandsEl.append(laughTaleEl);
     }
 
@@ -372,6 +485,21 @@
                     try {
                         if (laughTaleFact) localStorage.setItem("laughtale-fact", JSON.stringify(laughTaleFact));
                     } catch {}
+                    if (data.pintJackpot?.won) {
+                        const claimed = Boolean(data.pintJackpot.claimed);
+                        laughTalePint = {
+                            won: true,
+                            claimed,
+                            winnerName: data.pintJackpot.winnerName ?? null,
+                            pintwiseId: data.pintJackpot.pintwiseId ?? null,
+                            pintwiseUrl: data.pintJackpot.pintwiseUrl || PINTWISE_FALLBACK_URL,
+                            token: claimed ? "" : runToken,
+                        };
+                        try {
+                            localStorage.setItem("laughtale-pint", JSON.stringify(laughTalePint));
+                        } catch {}
+                        updateLaughTalePint(laughTalePint);
+                    }
                 }
             }
         } catch {}
@@ -512,7 +640,7 @@
         }
     }
 
-    function applyCollapsed(animate = false) {
+    function applyCollapsed(animate = false, { openBoard = exploreMode } = {}) {
         clearTimeout(collapseTimer);
         collapseTimer = 0;
         const wasCollapsed = collapsed;
@@ -554,8 +682,9 @@
         if (secretRun && !wasCollapsed && exploreMode) {
             pose.showReward(completedRun);
         }
-        if (exploreMode) pose.openLeaderboard(completedRun);
-        else pose.openLeaderboard(null);
+        if (openBoard) {
+            pose.openLeaderboard(exploreMode ? completedRun : null);
+        }
         showProgress();
         help();
         fog.sync();
@@ -1609,6 +1738,21 @@
     // Side navigation HUD: One Piece Log Pose compass, Explore toggle, and New sea reshuffle.
 
     function createHud() {
+        const hashCode = (str) => {
+            let h1 = 0xdeadbeef ^ 0x5f3759df;
+            let h2 = 0x41c6ce57 ^ 0x9e3779b9;
+            const s = `vsslog:${str}`;
+            for (let i = 0; i < s.length; i++) {
+                const ch = s.charCodeAt(i);
+                h1 = Math.imul(h1 ^ ch, 2654435761);
+                h2 = Math.imul(h2 ^ ch, 1597334677);
+            }
+            h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+            h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+            return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+        };
+        const GATE_HASH = "a05b182479234101";
+
         const hud = document.createElement("aside");
         hud.className = "voyage-hud";
         hud.setAttribute("aria-label", "Voyage navigation");
@@ -1691,8 +1835,17 @@
             }
         }
 
-        // Quiet inline Log Pose emblem beside "Projects" — zero floating side widget until playing.
+        // Quiet inline Islands / List toggle + Log Pose mini-game emblem beside "Projects".
         const titleEl = sea.querySelector(".sea-title");
+        const viewToggle = document.createElement("div");
+        viewToggle.className = "sea-view-toggle";
+        viewToggle.setAttribute("role", "group");
+        viewToggle.setAttribute("aria-label", "Project view");
+        viewToggle.innerHTML = `
+            <button type="button" class="sea-view-btn" data-view="islands" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 14.5c2.2-1.8 4.4-1.8 6.6 0s4.4 1.8 6.6 0 2.2-.8 2.8-.4"/><path d="M5.5 12c.6-3.2 2.4-5 4.5-5s3.9 1.8 4.5 5"/><path d="M10 7V4.2"/><path d="M10 4.5c1.6-1 3.1-.7 4 .4"/></svg><span>Islands</span></button>
+            <button type="button" class="sea-view-btn" data-view="list" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5.5h12M4 10h12M4 14.5h12"/></svg><span>List</span></button>`;
+        const islandsViewBtn = viewToggle.querySelector('[data-view="islands"]');
+        const listViewBtn = viewToggle.querySelector('[data-view="list"]');
         const emblemBtn = document.createElement("button");
         emblemBtn.type = "button";
         emblemBtn.className = "sea-emblem";
@@ -1704,23 +1857,27 @@
         seaScoresBtn.hidden = !exploreMode;
         seaScoresBtn.setAttribute("aria-label", "View scoreboard");
         seaScoresBtn.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M5 5.5H3a2 2 0 0 0 2 2.5"/><path d="M15 5.5h2a2 2 0 0 1-2 2.5"/><path d="M10 13v3"/><path d="M7 16h6"/></svg><span>Scores</span>`;
-        titleEl.append(emblemBtn, seaScoresBtn);
+        titleEl.append(viewToggle, emblemBtn, seaScoresBtn);
 
-        // Mini-game invitation shown when clicking the Log Pose emblem.
+        // Mini-game riddle gate shown when clicking the Log Pose emblem.
         const promptEl = document.createElement("section");
         promptEl.className = "voyage-prompt";
         promptEl.hidden = true;
-        promptEl.setAttribute("aria-label", "Mini-game invitation");
+        promptEl.setAttribute("aria-label", "Mini-game gate");
         promptEl.innerHTML = `
             <div class="vp-copy">
-                <p class="vp-title">Do you want to play the mini-game?</p>
-                <p class="vp-sub">Navigate the fog with your Log Pose to find all 8 islands and post a score.</p>
+                <p class="vp-title">All men must die.</p>
+                <p class="vp-error" hidden role="alert"></p>
             </div>
-            <div class="vp-actions">
-                <button type="button" class="vp-play">Play mini-game</button>
-                <button type="button" class="vp-decline">No thanks, show list &amp; scores</button>
-            </div>
+            <form class="vp-form" autocomplete="off">
+                <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
+                <button type="submit" class="vp-play">Answer</button>
+                <button type="button" class="vp-decline">View scores</button>
+            </form>
             <button type="button" class="vp-close" aria-label="Close">×</button>`;
+        const vpForm = promptEl.querySelector(".vp-form");
+        const vpAnswer = promptEl.querySelector(".vp-answer");
+        const vpError = promptEl.querySelector(".vp-error");
         islandsEl.before(promptEl);
 
         // Silent Straw Hat mark shown beside Easter Egg scores with no tooltip or explanation.
@@ -2110,41 +2267,93 @@
         });
         promptEl.querySelector(".vp-close").addEventListener("click", () => {
             promptEl.hidden = true;
+            vpError.hidden = true;
         });
-        promptEl.querySelector(".vp-play").addEventListener("click", () => {
-            promptEl.hidden = true;
-            enterExplore(false);
+        vpAnswer.addEventListener("input", () => {
+            vpError.hidden = true;
         });
-        promptEl.querySelector(".vp-decline").addEventListener("click", () => {
-            promptEl.hidden = true;
-            seaScoresBtn.hidden = false;
-            if (exploreMode) {
-                clearTimeout(collapseTimer);
-                collapseTimer = 0;
-                exploreMode = false;
-                secretRun = false;
-                tokenGen++;
-                runToken = "";
-                completedRun = null;
-                hideReward();
-                try {
-                    localStorage.setItem("voyage-mode", "off");
-                    localStorage.removeItem("voyage-secret");
-                    localStorage.removeItem("voyage-token");
-                    localStorage.removeItem("voyage-completed-run");
-                } catch {}
+        vpForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const normalized = vpAnswer.value.toLowerCase().replace(/[^a-z]/g, "");
+            if (hashCode(normalized) === GATE_HASH) {
+                vpAnswer.value = "";
+                vpError.hidden = true;
+                promptEl.hidden = true;
+                enterExplore(false);
             } else {
-                completedRun = null;
-                try {
-                    localStorage.removeItem("voyage-completed-run");
-                } catch {}
+                vpError.textContent = "Not today.";
+                vpError.hidden = false;
+                vpAnswer.focus({ preventScroll: true });
             }
-            applyCollapsed(true);
-            openLeaderboard(null);
+        });
+        function exitExplore() {
+            clearTimeout(collapseTimer);
+            collapseTimer = 0;
+            stopWhale();
+            unmountLaughTale();
+            exploreMode = false;
+            secretRun = false;
+            tokenGen++;
+            runToken = "";
+            completedRun = null;
+            laughTaleUnlocked = false;
+            laughTaleFact = null;
+            laughTalePint = null;
+            hideReward();
+            hideLeaderboard();
+            try {
+                localStorage.setItem("voyage-mode", "off");
+                localStorage.removeItem("voyage-secret");
+                localStorage.removeItem("voyage-token");
+                localStorage.removeItem("voyage-completed-run");
+                localStorage.removeItem("laughtale-unlocked");
+                localStorage.removeItem("laughtale-fact");
+                localStorage.removeItem("laughtale-pint");
+            } catch {}
+        }
+
+        islandsViewBtn.addEventListener("click", () => {
+            preferredView = "islands";
+            try {
+                localStorage.setItem("projects-view", "islands");
+            } catch {}
+            promptEl.hidden = true;
+            if (exploreMode) exitExplore();
+            hideLeaderboard();
+            hideReward();
+            collapsed = false;
+            sea.classList.remove("collapsed", "scattered");
+            clearScatterStyles();
+            stop();
+            closeLog(false);
+            docked = 0;
+            showProgress();
+            help();
             chart();
             fog.resize();
             fog.sync();
             sync();
+        });
+
+        listViewBtn.addEventListener("click", () => {
+            preferredView = "list";
+            try {
+                localStorage.setItem("projects-view", "list");
+            } catch {}
+            promptEl.hidden = true;
+            if (exploreMode) exitExplore();
+            closeLog(false);
+            applyCollapsed(true, { openBoard: false });
+            chart();
+            fog.resize();
+            fog.sync();
+            sync();
+        });
+
+        promptEl.querySelector(".vp-decline").addEventListener("click", () => {
+            promptEl.hidden = true;
+            seaScoresBtn.hidden = false;
+            openLeaderboard(completedRun);
         });
 
         let lastStatus = "";
@@ -2158,6 +2367,8 @@
             hud.dataset.secret = secretRun ? "true" : "";
             toggleBtn.setAttribute("aria-checked", String(exploreMode));
             shuffleBtn.hidden = !exploreMode;
+            islandsViewBtn.setAttribute("aria-pressed", String(!exploreMode && !collapsed));
+            listViewBtn.setAttribute("aria-pressed", String(collapsed));
             const idx = nextTarget();
             const found = islands.filter((el) => (exploreMode ? revealed : explored).has(el.dataset.name)).length;
             if (idx < 0) {
@@ -2278,6 +2489,8 @@
             unmountLaughTale();
             laughTaleUnlocked = false;
             laughTaleFact = null;
+            laughTalePint = null;
+            updateLaughTalePint(null);
             pendingStats = null;
             seed = makeSeed(seed);
             huntOrder = buildHuntOrder(seed);
@@ -2300,6 +2513,7 @@
                 localStorage.removeItem("voyage-completed-run");
                 localStorage.removeItem("laughtale-unlocked");
                 localStorage.removeItem("laughtale-fact");
+                localStorage.removeItem("laughtale-pint");
             } catch {}
             fog.clearTrail();
         }
@@ -2374,7 +2588,11 @@
         emblemBtn.addEventListener("click", () => {
             seaScoresBtn.hidden = false;
             promptEl.hidden = !promptEl.hidden;
-            if (!promptEl.hidden) promptEl.querySelector(".vp-play").focus({ preventScroll: true });
+            if (!promptEl.hidden) {
+                vpAnswer.value = "";
+                vpError.hidden = true;
+                vpAnswer.focus({ preventScroll: true });
+            }
         });
 
         poseBtn.addEventListener("click", () => {
@@ -2400,24 +2618,14 @@
             collapseTimer = 0;
             exploreMode = !exploreMode;
             if (!exploreMode) {
-                stopWhale();
-                unmountLaughTale();
-                secretRun = false;
-                tokenGen++;
-                runToken = "";
-                completedRun = null;
-                hideReward();
-                hideLeaderboard();
+                exitExplore();
+            }
+            collapsed = exploreMode ? allFound() : preferredView === "list";
+            if (exploreMode) {
                 try {
-                    localStorage.removeItem("voyage-secret");
-                    localStorage.removeItem("voyage-token");
-                    localStorage.removeItem("voyage-completed-run");
+                    localStorage.setItem("voyage-mode", "on");
                 } catch {}
             }
-            collapsed = exploreMode && allFound();
-            try {
-                localStorage.setItem("voyage-mode", exploreMode ? "on" : "off");
-            } catch {}
             stop();
             closeLog(false);
             docked = 0;
@@ -2456,19 +2664,6 @@
         });
 
         // Hashed secret keyboard triggers (no plaintext codes shipped to the browser).
-        const hashCode = (str) => {
-            let h1 = 0xdeadbeef ^ 0x5f3759df;
-            let h2 = 0x41c6ce57 ^ 0x9e3779b9;
-            const s = `vsslog:${str}`;
-            for (let i = 0; i < s.length; i++) {
-                const ch = s.charCodeAt(i);
-                h1 = Math.imul(h1 ^ ch, 2654435761);
-                h2 = Math.imul(h2 ^ ch, 1597334677);
-            }
-            h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-            h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-            return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
-        };
         const SECRET_LENS = [10, 9, 8, 7];
         const SECRET_FULL = new Set([
             "1e01a5a2ec2b690f",
@@ -2567,28 +2762,8 @@
     }
 
     const guide = sea.querySelector(".sea-guide");
-    const mapBtn = document.createElement("button");
-    mapBtn.type = "button";
-    mapBtn.className = "sea-map-btn";
-    mapBtn.hidden = true;
-    mapBtn.textContent = "Back to island map";
-    guide.append(" ", mapBtn);
-    mapBtn.addEventListener("click", () => {
-        collapsed = false;
-        pose.hideLeaderboard();
-        pose.hideReward();
-        sea.classList.remove("collapsed", "scattered");
-        clearScatterStyles();
-        showProgress();
-        help();
-        chart();
-        fog.resize();
-        fog.sync();
-        pose.sync();
-    });
 
     const help = () => {
-        mapBtn.hidden = !(collapsed && !exploreMode);
         guide.querySelector(".sea-help").textContent = collapsed
             ? !exploreMode
                 ? `Scroll through all ${islands.length} projects below or click any row for details.`
@@ -2826,6 +3001,7 @@
         for (const el of document.querySelectorAll(".header .logo, .header .menu li, .sea-greeting .social-icons a, .sea-guide, .home-blog > h2, .home-blog .post-row, .footer")) {
             pushEl(el, "el");
         }
+        pushEl(sea.querySelector(".sea-view-toggle"), "el");
         pushEl(sea.querySelector(".sea-emblem"), "el");
         pushEl(sea.querySelector(".sea-route"), "route");
         if (!collapsed) {
