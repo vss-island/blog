@@ -2217,6 +2217,157 @@ html.sea-intro-run .voyage-hud {
     }
 }
 
+/* Blue Whale escort that surfaces when finishing all 8 islands under 30s. */
+.sea-whale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    width: 156px;
+    margin: -56px 0 0 -78px;
+    pointer-events: none;
+    will-change: translate, transform;
+    transition: transform 0.3s ease-in-out;
+}
+
+.sea-whale[hidden] {
+    display: none;
+}
+
+.sea-whale.west {
+    transform: scaleX(-1);
+}
+
+.sea-whale svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    animation: whale-swim 1.6s ease-in-out infinite;
+}
+
+.sea-whale .whale-spout {
+    transform-origin: 127px 24px;
+    animation: whale-spout 1.3s ease-out infinite;
+}
+
+:root[data-theme="dark"] .sea-whale svg {
+    filter: drop-shadow(0 0 12px color-mix(in srgb, var(--beam) 48%, transparent));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] .sea-whale svg {
+        filter: drop-shadow(0 0 12px color-mix(in srgb, var(--beam) 48%, transparent));
+    }
+}
+
+@keyframes whale-swim {
+    50% {
+        transform: translateY(-6px) rotate(-1.5deg);
+    }
+}
+
+@keyframes whale-spout {
+    0% {
+        opacity: 0;
+        transform: scale(0.5) translateY(4px);
+    }
+    30% {
+        opacity: 0.95;
+        transform: scale(1) translateY(0);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.22) translateY(-10px);
+    }
+}
+
+/* Hidden 9th island ("Laugh Tale") with golden aura and Road Poneglyph fact card. */
+.island.laugh-tale {
+    --ring: var(--brass);
+    --beam: #ffd873;
+}
+
+.island.laugh-tale.surfaced .island-art {
+    animation: unfold 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.island.laugh-tale .lt-rune {
+    animation: lt-glow 2.4s ease-in-out infinite;
+}
+
+.island.laugh-tale .lt-star {
+    animation: lt-glow 1.9s ease-in-out -0.9s infinite;
+}
+
+@keyframes lt-glow {
+    0%, 100% {
+        opacity: 0.65;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+.sea.collapsed .island.laugh-tale {
+    border-top: 1.5px solid color-mix(in srgb, var(--brass) 58%, transparent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--brass) 12%, transparent), transparent);
+    border-radius: 0 0 12px 12px;
+}
+
+.sea.collapsed .island.laugh-tale h3 {
+    color: var(--brass-dark);
+}
+
+:root[data-theme="dark"] .sea.collapsed .island.laugh-tale h3 {
+    color: #ffd873;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] .sea.collapsed .island.laugh-tale h3 {
+        color: #ffd873;
+    }
+}
+
+.lt-eyebrow {
+    color: var(--brass-dark) !important;
+    font-family: var(--display);
+    font-size: 11px !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+:root[data-theme="dark"] .lt-eyebrow {
+    color: #ffd873 !important;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] .lt-eyebrow {
+        color: #ffd873 !important;
+    }
+}
+
+.lt-fact {
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--brass) 12%, var(--theme));
+    border: 1px solid color-mix(in srgb, var(--brass) 50%, transparent);
+    border-radius: 12px;
+}
+
+.lt-fact-title {
+    margin: 0 0 6px;
+    color: var(--primary);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.island .log .lt-fact-body {
+    margin: 0;
+    color: var(--content);
+    font-size: 14.5px;
+    line-height: 1.5;
+}
+
 /* Pause animations on hidden or off-mode elements to keep GPU/compositor idle. */
 .island.uncharted .float,
 .island.uncharted .pad .ticks,
@@ -2518,6 +2669,10 @@ html.sea-intro-run .voyage-hud {
     .leaderboard-card,
 
     .ship svg,
+    .sea-whale svg,
+    .sea-whale .whale-spout,
+    .island.laugh-tale .lt-rune,
+    .island.laugh-tale .lt-star,
     .spray path,
     .log,
     .float,

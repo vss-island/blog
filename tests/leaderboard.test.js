@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { computeScore, MAX_ENTRIES, sanitizeName, signRunToken } from "../cloudflare/leaderboard.js";
+import { computeScore, handleLeaderboardRequest, MAX_ENTRIES, sanitizeName, signRunToken } from "../cloudflare/leaderboard.js";
 import { onRequest } from "../functions/api/leaderboard.js";
+import { onRequest as onLaughTale } from "../functions/api/rewards/laugh-tale.js";
 import { onRequest as onStart } from "../functions/api/leaderboard/start.js";
 
 const ORIGIN = "https://vsslog.dev";
@@ -16,6 +17,8 @@ function makeD1({ failScoreInsert = false, failCleanup = false, failList = false
     let scoreInsertFails = failScoreInsert;
     let cleanupFails = failCleanup;
     let listFails = failList;
+    const facts = [];
+    const stats = { scoreReads: 0 };
 
     const makeStatement = (sql, params = []) => {
         const s = sql.replace(/\s+/g, " ").trim();
@@ -71,11 +74,15 @@ function makeD1({ failScoreInsert = false, failCleanup = false, failList = false
                     const key = `${ip}\0${bucket}`;
                     return rateLimits.has(key) ? { count: rateLimits.get(key) } : null;
                 }
+                if (s.startsWith("SELECT id, title, body FROM laugh_tale_facts")) {
+                    return facts.length ? facts[0] : null;
+                }
                 throw new Error(`Unsupported SQL first: ${s}`);
             },
             async all() {
                 if (s.startsWith("SELECT id, name, time_ms, distance_px, distance_km, score, secret, created_at FROM scores")) {
                     if (listFails) throw new Error("D1_ERROR: select failed");
+                    stats.scoreReads++;
                     const [limit] = params;
                     const rows = [...scores.values()]
                         .sort(
@@ -94,6 +101,8 @@ function makeD1({ failScoreInsert = false, failCleanup = false, failList = false
     };
 
     return {
+        facts,
+        stats,
         prepare: (sql) => makeStatement(sql),
         async batch(stmts) {
             const scoresBackup = new Map(scores);
@@ -455,4 +464,154 @@ test("best-effort cleanup and refresh failures still return 201 after score comm
     assert.equal(data.entries, null);
     assert.equal(env.LEADERBOARD_DB._state.scores.size, 1);
     assert.equal(env.LEADERBOARD_DB._state.usedTokens.has("tok-201"), true);
+});
+
+test("start API ignores spoofed secret flag and verifies hashed or custom Easter Egg codes", async () => {
+    const env = makeEnv();
+    env.EASTER_EGG_CODES = "sunnygo";
+
+    const spoofRes = await onStart({
+        request: makeReq("/api/leaderboard/start", "POST", { secret: true }),
+        env,
+    });
+    assert.equal(spoofRes.status, 200);
+    const spoofToken = (await spoofRes.json()).token;
+    const spoofBack = await signRunToken(
+        { id: "tok-spoof-check", startedAt: Date.now() - 20_000, secret: false },
+        SECRET,
+    );
+    assert.ok(spoofBack);
+    // Decode payload segment to assert the server did NOT honor { secret: true }.
+    const decodePayload = (tok) =>
+        JSON.parse(Buffer.from(tok.split(".")[0].replaceAll("-", "+").replaceAll("_", "/"), "base64").toString("utf8"));
+    assert.equal(decodePayload(spoofToken).secret, false, "spoofed { secret: true } ignored");
+
+    const codeRes = await onStart({
+        request: makeReq("/api/leaderboard/start", "POST", { code: "o|n|e|p|i|e|c|e" }),
+        env,
+    });
+    assert.equal(codeRes.status, 200);
+    assert.equal(decodePayload((await codeRes.json()).token).secret, true, "valid built-in code hash verified");
+
+    const customRes = await onStart({
+        request: makeReq("/api/leaderboard/start", "POST", { code: "s|u|n|n|y|g|o" }),
+        env,
+    });
+    assert.equal(customRes.status, 200);
+    assert.equal(decodePayload((await customRes.json()).token).secret, true, "custom EASTER_EGG_CODES verified");
+});
+
+test("laugh-tale endpoint is POST-only, requires < 30s verified token, returns D1 fact, and leaves token usable for score submit", async () => {
+    const env = makeEnv();
+    env.LEADERBOARD_DB.facts.push({ id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
+
+    // Facts are never publicly readable via GET.
+    assert.equal((await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "GET"), env })).status, 405);
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", {}, { origin: "https://evil.example" }), env }))
+            .status,
+        403,
+    );
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: "bad.sig", timeMs: 20_000, distancePx: 6_000 }), env }))
+            .status,
+        401,
+    );
+
+    const now = Date.now();
+    const slowTok = await signRunToken({ id: "tok-slow", startedAt: now - 40_000, secret: false }, SECRET);
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: slowTok, timeMs: 35_000, distancePx: 6_000 }), env }))
+            .status,
+        403,
+    );
+
+    const fastTok = await signRunToken({ id: "tok-fast", startedAt: now - 22_000, secret: false }, SECRET);
+    const factRes = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(factRes.status, 200);
+    const factData = await factRes.json();
+    assert.equal(factData.ok, true);
+    assert.deepEqual(factData.fact, { id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
+
+    // Same token must still be accepted by POST /api/leaderboard afterward!
+    const scoreRes = await onRequest({
+        request: makeReq("/api/leaderboard", "POST", { name: "Robin", token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(scoreRes.status, 201);
+});
+
+test("GET /api/leaderboard uses Edge Cache, ETag, 304 Not Modified, and write-through refresh on POST", async () => {
+    const env = makeEnv();
+    const cacheStore = new Map();
+    const cache = {
+        async match(req) {
+            const hit = cacheStore.get(req.url);
+            return hit ? hit.clone() : undefined;
+        },
+        async put(req, res) {
+            cacheStore.set(req.url, res.clone());
+        },
+    };
+
+    // First GET hits D1 once and populates edge cache + ETag.
+    const first = await handleLeaderboardRequest({ request: makeReq("/api/leaderboard", "GET"), env, cache });
+    assert.equal(first.status, 200);
+    assert.equal(env.LEADERBOARD_DB.stats.scoreReads, 1);
+    const etag1 = first.headers.get("etag");
+    assert.ok(etag1 && etag1.startsWith('W/"'));
+    assert.equal(first.headers.get("cache-control"), "public, max-age=15, s-maxage=60, stale-while-revalidate=300");
+
+    // Second GET hits edge cache with zero extra D1 reads.
+    const second = await handleLeaderboardRequest({ request: makeReq("/api/leaderboard", "GET"), env, cache });
+    assert.equal(second.status, 200);
+    assert.equal(env.LEADERBOARD_DB.stats.scoreReads, 1);
+    assert.equal(second.headers.get("etag"), etag1);
+
+    // Conditional GET with matching ETag returns 304 with empty body and zero extra D1 reads.
+    const notMod = await handleLeaderboardRequest({
+        request: makeReq("/api/leaderboard", "GET", undefined, { headers: { "if-none-match": etag1 } }),
+        env,
+        cache,
+    });
+    assert.equal(notMod.status, 304);
+    assert.equal(await notMod.text(), "");
+    assert.equal(notMod.headers.get("etag"), etag1);
+    assert.equal(env.LEADERBOARD_DB.stats.scoreReads, 1);
+
+    // POST writes through to the edge cache with a fresh ETag.
+    const tok = await signRunToken({ id: "tok-cache", startedAt: Date.now() - 25_000, secret: false }, SECRET);
+    const postRes = await handleLeaderboardRequest({
+        request: makeReq("/api/leaderboard", "POST", { name: "Franky", token: tok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+        cache,
+    });
+    assert.equal(postRes.status, 201);
+    const readsAfterPost = env.LEADERBOARD_DB.stats.scoreReads;
+    const etag2 = postRes.headers.get("etag");
+    assert.ok(etag2 && etag2 !== etag1, "POST refreshes ETag");
+
+    // GET with stale ETag serves the updated cached response with zero extra D1 reads.
+    const afterPost = await handleLeaderboardRequest({
+        request: makeReq("/api/leaderboard", "GET", undefined, { headers: { "if-none-match": etag1 } }),
+        env,
+        cache,
+    });
+    assert.equal(afterPost.status, 200);
+    assert.equal(afterPost.headers.get("etag"), etag2);
+    assert.equal(env.LEADERBOARD_DB.stats.scoreReads, readsAfterPost);
+    const data = await afterPost.json();
+    assert.equal(data.entries[0].name, "Franky");
+
+    // GET with fresh ETag returns 304 again with zero extra D1 reads.
+    const freshNotMod = await handleLeaderboardRequest({
+        request: makeReq("/api/leaderboard", "GET", undefined, { headers: { "if-none-match": etag2 } }),
+        env,
+        cache,
+    });
+    assert.equal(freshNotMod.status, 304);
+    assert.equal(env.LEADERBOARD_DB.stats.scoreReads, readsAfterPost);
 });

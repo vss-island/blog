@@ -23,3 +23,10 @@ CREATE TABLE IF NOT EXISTS rate_limits (
     count INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (ip, bucket)
 );
+
+CREATE TABLE IF NOT EXISTS laugh_tale_facts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
+);

@@ -76,6 +76,7 @@
 
     const MAX_LEADERBOARD = 50;
     const TARGET_TOUR_PX = 6000;
+    const LAUGH_TALE_MS = 30_000;
     const computeScore = (timeMs, distancePx) => {
         const timeSec = Math.max(1, timeMs / 1000);
         const distKm = Math.max(1, distancePx / 100);
@@ -120,6 +121,11 @@
     let completedRun = null;
     let runToken = "";
     let tokenGen = 0;
+    let laughTaleUnlocked = false;
+    let laughTaleFact = null;
+    let whaleEscorting = false;
+    let whaleFrame = 0;
+    let pendingStats = null;
     try {
         exploreMode = localStorage.getItem("voyage-mode") === "on";
         secretRun = localStorage.getItem("voyage-secret") === "1";
@@ -152,6 +158,9 @@
                     };
                 }
             } catch {}
+            laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
+            const savedFact = localStorage.getItem("laughtale-fact");
+            if (savedFact) laughTaleFact = JSON.parse(savedFact);
         }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
@@ -213,6 +222,267 @@
     let collapsed = exploreMode && allFound();
     let collapseTimer = 0;
 
+    // Blue Whale escort element (hidden until a player finishes all 8 islands in under 30s).
+    const whaleEl = document.createElement("div");
+    whaleEl.className = "sea-whale";
+    whaleEl.hidden = true;
+    whaleEl.setAttribute("aria-hidden", "true");
+    whaleEl.innerHTML = `<svg viewBox="0 0 180 96" fill="none" overflow="visible">
+        <g class="whale-spout">
+            <path d="M126 24c-2-10-8-16-14-18" stroke="#9ae4f2" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M128 24c2-11 9-17 16-18" stroke="#d8fbfb" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="109" cy="5" r="2.2" fill="#d8fbfb"/>
+            <circle cx="147" cy="5" r="2.5" fill="#9ae4f2"/>
+        </g>
+        <g class="whale-body">
+            <path d="M22 46c8-6 14-14 14-14l-14-14c2 9-4 17-12 20 8 4 12 10 12 8Z" fill="#19649b" stroke="#0d3554" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M30 46c10-20 40-26 78-24 28 2 52 12 58 28 4 10-4 22-22 26-26 5-72 4-96-8-10-5-16-14-18-22Z" fill="#257db5" stroke="#0d3554" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M40 58c24 14 78 18 112 8 10-3 15-8 14-13-16 8-48 12-84 8-18-2-32-6-42-3Z" fill="#d9f0f7"/>
+            <path d="M88 64c12 4 30 5 46 3" stroke="#85b7cc" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M96 69c10 3 24 4 36 2" stroke="#85b7cc" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M94 54c-4 12-16 20-26 18 2-8 10-18 26-18Z" fill="#19649b" stroke="#0d3554" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M138 42c-2-3 2-6 5-4" stroke="#0d3554" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="141" cy="48" r="3" fill="#0d3554"/>
+            <circle cx="142.2" cy="46.9" r="1" fill="#ffffff"/>
+            <path d="M148 56c6 0 12-2 16-5" stroke="#0d3554" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M126 30c-12 0-22 2-30 6" stroke="#7fd4e6" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
+        </g>
+    </svg>`;
+    sea.append(whaleEl);
+
+    // Hidden 9th island ("Laugh Tale") — kept detached until unlocked so the normal map stays 8 islands.
+    const laughTaleEl = document.createElement("li");
+    laughTaleEl.className = "island laugh-tale";
+    laughTaleEl.dataset.name = "Laugh Tale";
+    laughTaleEl.innerHTML = `
+        <a href="#log-laugh-tale">
+            <div class="island-art">
+                <svg class="pad" viewBox="0 0 240 200" aria-hidden="true">
+                    <ellipse class="lift" cx="120" cy="158" rx="92" ry="26"/>
+                    <ellipse cx="120" cy="158" rx="92" ry="26"/>
+                    <ellipse class="ticks" cx="120" cy="158" rx="76" ry="21"/>
+                    <ellipse class="core" cx="120" cy="158" rx="44" ry="11"/>
+                </svg>
+                <div class="float">
+                    <svg viewBox="0 0 240 200" aria-hidden="true">
+                        <ellipse class="foam" cx="120" cy="152" rx="78" ry="20"/>
+                        <path class="land" d="M52 146c6-26 24-44 48-50 8-22 32-24 44-4 22 4 38 24 44 56-34 14-102 14-136-2Z" fill="#5e5245" stroke="#2f3645" stroke-width="2"/>
+                        <path d="M62 142c8-18 24-30 42-34 14-14 28-12 38 0 16 4 28 16 34 34-34 10-80 10-114 0Z" fill="#b79b5b"/>
+                        <path d="M92 78h56l6 62H86l6-62Z" fill="#b02e2e" stroke="#471313" stroke-width="2" stroke-linejoin="round"/>
+                        <path class="lt-rune" d="M104 94h32M106 106h28M102 118h36M108 130h24" stroke="#ffd873" stroke-width="2.4" stroke-linecap="round"/>
+                        <path d="M112 52l8-14 8 14-8 6-8-6Z" fill="#ffd873" stroke="#855e1e" stroke-width="1.5" stroke-linejoin="round"/>
+                        <circle class="lt-star" cx="74" cy="96" r="3" fill="#ffd873"/>
+                        <circle class="lt-star" cx="166" cy="90" r="2.6" fill="#ffd873"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="island-text">
+                <h3>Laugh Tale</h3>
+                <p>The hidden final island, found under 30 seconds.</p>
+            </div>
+        </a>
+        <div class="log" id="log-laugh-tale" hidden tabindex="-1" role="region" aria-label="Laugh Tale">
+            <button type="button" class="log-close" aria-label="Close">×</button>
+            <p class="log-number lt-eyebrow">Final Island · Road Poneglyph</p>
+            <h3>Laugh Tale</h3>
+            <div class="lt-fact">
+                <h4 class="lt-fact-title"></h4>
+                <p class="lt-fact-body"></p>
+            </div>
+            <p class="log-links">
+                <button type="button" class="log-next lt-continue">View projects &amp; scores</button>
+            </p>
+        </div>`;
+
+    const laughTaleLog = laughTaleEl.querySelector(".log");
+    const ltFactTitle = laughTaleEl.querySelector(".lt-fact-title");
+    const ltFactBody = laughTaleEl.querySelector(".lt-fact-body");
+
+    function updateLaughTaleFact(fact) {
+        if (fact && (fact.title || fact.body)) {
+            ltFactTitle.textContent = fact.title || "Road Poneglyph";
+            ltFactBody.textContent = fact.body || "";
+        } else {
+            ltFactTitle.textContent = "A secret waits here";
+            ltFactBody.textContent = "You reached Laugh Tale in under 30 seconds! Add rows to the laugh_tale_facts table in D1 to reveal personal facts here.";
+        }
+    }
+
+    function mountLaughTale() {
+        updateLaughTaleFact(laughTaleFact);
+        if (!laughTaleEl.isConnected) islandsEl.append(laughTaleEl);
+    }
+
+    function unmountLaughTale() {
+        laughTaleLog.hidden = true;
+        laughTaleEl.classList.remove("open", "surfaced");
+        laughTaleEl.style.removeProperty("left");
+        laughTaleEl.style.removeProperty("top");
+        laughTaleEl.remove();
+    }
+
+    function stopWhale() {
+        if (whaleFrame) {
+            cancelAnimationFrame(whaleFrame);
+            whaleFrame = 0;
+        }
+        whaleEscorting = false;
+        whaleEl.hidden = true;
+    }
+
+    function closeLaughTale() {
+        laughTaleLog.hidden = true;
+        laughTaleEl.classList.remove("open");
+        if (exploreMode && !collapsed && allFound()) applyCollapsed(true);
+    }
+
+    laughTaleEl.querySelector("a").addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        if (laughTaleLog.hidden) {
+            closeLog(false);
+            laughTaleLog.hidden = false;
+            laughTaleEl.classList.add("open");
+            laughTaleLog.focus({ preventScroll: true });
+            laughTaleLog.scrollIntoView({ block: "nearest", behavior: still.matches ? "auto" : "smooth" });
+        } else {
+            closeLaughTale();
+        }
+    });
+    laughTaleEl.querySelector(".log-close").addEventListener("click", closeLaughTale);
+    laughTaleEl.querySelector(".lt-continue").addEventListener("click", closeLaughTale);
+
+    async function fetchLaughTaleFact(stats) {
+        try {
+            const res = await fetch("/api/rewards/laugh-tale", {
+                method: "POST",
+                headers: { "content-type": "application/json", accept: "application/json" },
+                body: JSON.stringify({
+                    token: runToken,
+                    timeMs: stats.timeMs,
+                    distancePx: stats.distancePx,
+                }),
+            });
+            const ct = res.headers.get("content-type") ?? "";
+            if (res.ok && ct.includes("application/json")) {
+                const data = await res.json();
+                if (data?.ok) {
+                    laughTaleFact = data.fact ?? null;
+                    updateLaughTaleFact(laughTaleFact);
+                    try {
+                        if (laughTaleFact) localStorage.setItem("laughtale-fact", JSON.stringify(laughTaleFact));
+                    } catch {}
+                }
+            }
+        } catch {}
+    }
+
+    function summonWhaleToLaughTale(stats) {
+        stop();
+        stopWhale();
+        whaleEscorting = true;
+        laughTaleUnlocked = true;
+        try {
+            localStorage.setItem("laughtale-unlocked", "1");
+        } catch {}
+
+        fetchLaughTaleFact(stats);
+        mountLaughTale();
+
+        const arenaW = Math.max(320, islandsEl.clientWidth || sea.clientWidth);
+        const scatterW = parseFloat(islandsEl.style.getPropertyValue("--scatter-w")) || 192;
+        const cardH = laughTaleEl.querySelector("a")?.offsetHeight || 280;
+        const curArenaH = parseFloat(islandsEl.style.getPropertyValue("--arena-h")) || 2000;
+        const seaBox = sea.getBoundingClientRect();
+        const iBox = islandsEl.getBoundingClientRect();
+        const offsetX = iBox.left - seaBox.left;
+        const offsetY = iBox.top - seaBox.top;
+
+        // Place Laugh Tale cleanly below the last charted sea band without overlapping any of the 8 islands or Blog below.
+        const ltX = Math.round(Math.max(24, Math.min(arenaW - scatterW - 24, (arenaW - scatterW) / 2)));
+        const ltY = Math.round(curArenaH + 36);
+        laughTaleEl.style.left = `${ltX}px`;
+        laughTaleEl.style.top = `${ltY}px`;
+        islandsEl.style.setProperty("--arena-h", `${ltY + cardH + 380}px`);
+        seaTop = sea.getBoundingClientRect().top + scrollY;
+        seaWidth = sea.clientWidth;
+        seaHeight = sea.clientHeight;
+        fog.resize();
+        fog.sync();
+        ship.blur();
+
+        const startX = at.x;
+        const startY = at.y;
+        const destX = Math.max(60, offsetX + ltX - 42);
+        const destY = offsetY + ltY + cardH * 0.52;
+        const ctrlX = (startX + destX) / 2 + (destX >= startX ? -120 : 120);
+        const ctrlY = (startY + destY) / 2;
+
+        if (!still.matches) {
+            document.dispatchEvent(
+                new CustomEvent("splash", {
+                    detail: { x: startX + seaBox.left + scrollX, y: startY + seaTop, wide: 58, push: 3.0, foam: 0.78 },
+                }),
+            );
+        }
+
+        const finishEscort = () => {
+            whaleFrame = 0;
+            whaleEscorting = false;
+            whaleEl.hidden = true;
+            at = { x: destX, y: destY };
+            ship.style.translate = `${destX}px ${destY}px`;
+            laughTaleEl.classList.add("surfaced", "open");
+            laughTaleLog.hidden = false;
+            if (!still.matches) {
+                document.dispatchEvent(
+                    new CustomEvent("splash", {
+                        detail: { x: destX + seaBox.left + scrollX, y: destY + seaTop, wide: 54, push: 2.6, foam: 0.7 },
+                    }),
+                );
+            }
+            laughTaleLog.focus({ preventScroll: true });
+            laughTaleLog.scrollIntoView({ block: "center", behavior: still.matches ? "auto" : "smooth" });
+        };
+
+        if (still.matches) {
+            finishEscort();
+            return;
+        }
+
+        whaleEl.hidden = false;
+        whaleEl.style.translate = `${startX}px ${startY}px`;
+        const DURATION = 2100;
+        const t0 = performance.now();
+        let prevX = startX;
+
+        const stepWhale = (now) => {
+            const raw = Math.min(1, Math.max(0, (now - t0) / DURATION));
+            const t = raw < 0.5 ? 2 * raw * raw : 1 - (-2 * raw + 2) ** 2 / 2;
+            const u = 1 - t;
+            const x = u * u * startX + 2 * u * t * ctrlX + t * t * destX;
+            const y = u * u * startY + 2 * u * t * ctrlY + t * t * destY;
+            const dx = x - prevX;
+            if (Math.abs(dx) > 0.25) {
+                const goWest = dx < 0;
+                whaleEl.classList.toggle("west", goWest);
+                if (goWest !== facingWest) {
+                    facingWest = goWest;
+                    ship.classList.toggle("west", facingWest);
+                }
+            }
+            prevX = x;
+            at = { x, y };
+            whaleEl.style.translate = `${x.toFixed(1)}px ${(y + 18).toFixed(1)}px`;
+            ship.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+            sea.dispatchEvent(new CustomEvent("wake", { bubbles: true, detail: { x, y } }));
+            keepInView();
+            if (raw < 1) whaleFrame = requestAnimationFrame(stepWhale);
+            else finishEscort();
+        };
+        whaleFrame = requestAnimationFrame(stepWhale);
+    }
+
     function nextTarget() {
         if (collapsed) return -1;
         if (exploreMode) {
@@ -249,6 +519,11 @@
         collapsed = true;
         stop();
         if (document.activeElement === ship) ship.blur();
+        stopWhale();
+        laughTaleLog.hidden = true;
+        laughTaleEl.classList.remove("open", "surfaced");
+        laughTaleEl.style.removeProperty("left");
+        laughTaleEl.style.removeProperty("top");
         if (open >= 0) {
             logs[open].hidden = true;
             islands[open].classList.remove("open");
@@ -261,8 +536,11 @@
         sea.classList.remove("scattered");
         sea.classList.add("collapsed");
         clearScatterStyles();
+        if (exploreMode && laughTaleUnlocked) mountLaughTale();
+        else unmountLaughTale();
         if (!wasCollapsed && exploreMode) {
-            const stats = currentRunStats();
+            const stats = pendingStats ?? currentRunStats();
+            pendingStats = null;
             completedRun = {
                 timeMs: stats.timeMs,
                 distancePx: stats.distancePx,
@@ -314,10 +592,18 @@
     }
 
     function scheduleCollapse() {
-        if (!exploreMode || collapsed || !allFound() || open >= 0) return;
+        if (!exploreMode || collapsed || whaleEscorting || !allFound() || open >= 0) return;
+        const stats = currentRunStats();
+        if (!laughTaleUnlocked && stats.timeMs <= LAUGH_TALE_MS) {
+            clearTimeout(collapseTimer);
+            collapseTimer = 0;
+            pendingStats = stats;
+            summonWhaleToLaughTale(stats);
+            return;
+        }
         clearTimeout(collapseTimer);
         collapseTimer = setTimeout(() => {
-            if (exploreMode && !collapsed && allFound() && open < 0) applyCollapsed(true);
+            if (exploreMode && !collapsed && !whaleEscorting && allFound() && open < 0) applyCollapsed(true);
         }, still.matches ? 0 : 1000);
     }
 
@@ -333,6 +619,7 @@
             clearScatterStyles();
             return;
         }
+        if (laughTaleEl.isConnected && !collapsed) return;
         sea.classList.remove("collapsed");
         sea.classList.add("scattered");
         const arenaW = Math.max(320, islandsEl.clientWidth || sea.clientWidth);
@@ -1566,6 +1853,9 @@
         let lbSort = "score";
         let lbMyId = "";
         let lbRun = null;
+        let lbEtag = "";
+        let lbFetchedAt = 0;
+        const LB_CLIENT_TTL_MS = 15_000;
 
         try {
             lbNameInput.value = localStorage.getItem("grandline-sailor") ?? "";
@@ -1655,15 +1945,29 @@
             }
         }
 
-        async function fetchLeaderboard() {
+        async function fetchLeaderboard(force = false) {
+            if (!force && lbMode === "global" && lbFetchedAt && Date.now() - lbFetchedAt < LB_CLIENT_TTL_MS) {
+                renderLeaderboard();
+                return;
+            }
             try {
-                const res = await fetch("/api/leaderboard", { headers: { accept: "application/json" } });
+                const headers = { accept: "application/json" };
+                if (lbEtag) headers["if-none-match"] = lbEtag;
+                const res = await fetch("/api/leaderboard", { headers });
+                if (res.status === 304) {
+                    lbFetchedAt = Date.now();
+                    lbMode = "global";
+                    renderLeaderboard();
+                    return;
+                }
                 const ct = res.headers.get("content-type") ?? "";
                 if (res.ok && ct.includes("application/json")) {
                     const data = await res.json();
                     if (data?.ok && Array.isArray(data.entries)) {
                         lbMode = "global";
                         lbEntries = data.entries;
+                        lbEtag = res.headers.get("etag") ?? "";
+                        lbFetchedAt = Date.now();
                         renderLeaderboard();
                         return;
                     }
@@ -1674,13 +1978,13 @@
             renderLeaderboard();
         }
 
-        async function requestRunToken(isSecret) {
+        async function requestRunToken(code = "") {
             const gen = ++tokenGen;
             try {
                 const res = await fetch("/api/leaderboard/start", {
                     method: "POST",
                     headers: { "content-type": "application/json", accept: "application/json" },
-                    body: JSON.stringify({ secret: Boolean(isSecret) }),
+                    body: code ? JSON.stringify({ code }) : "{}",
                 });
                 const ct = res.headers.get("content-type") ?? "";
                 if (res.ok && ct.includes("application/json")) {
@@ -1724,6 +2028,10 @@
                                 ? data.entries
                                 : sortLeaderboard([...lbEntries.filter((e) => e.id !== data.entry.id), data.entry], "score").slice(0, MAX_LEADERBOARD);
                             lbMyId = data.entry.id ?? "";
+                            if (Array.isArray(data.entries)) {
+                                lbEtag = res.headers.get("etag") ?? lbEtag;
+                                lbFetchedAt = Date.now();
+                            }
                             run.rank = data.rank ?? null;
                             if (runToken === submittedToken) {
                                 runToken = "";
@@ -1966,6 +2274,11 @@
         }
 
         function resetHunt() {
+            stopWhale();
+            unmountLaughTale();
+            laughTaleUnlocked = false;
+            laughTaleFact = null;
+            pendingStats = null;
             seed = makeSeed(seed);
             huntOrder = buildHuntOrder(seed);
             revealed.clear();
@@ -1985,11 +2298,13 @@
                 localStorage.removeItem("voyage-distance-px");
                 localStorage.removeItem("voyage-token");
                 localStorage.removeItem("voyage-completed-run");
+                localStorage.removeItem("laughtale-unlocked");
+                localStorage.removeItem("laughtale-fact");
             } catch {}
             fog.clearTrail();
         }
 
-        function enterExplore(fromSecret) {
+        function enterExplore(fromSecret, code = "") {
             clearTimeout(collapseTimer);
             collapseTimer = 0;
             promptEl.hidden = true;
@@ -2019,7 +2334,7 @@
                 fog.resize();
                 fog.sync();
                 sync();
-                requestRunToken(secretRun);
+                requestRunToken(fromSecret ? code : "");
                 burstSplash();
                 showToast(
                     secretRun
@@ -2047,7 +2362,7 @@
             fog.resize();
             fog.sync();
             sync();
-            requestRunToken(secretRun);
+            requestRunToken(fromSecret ? code : "");
             burstSplash();
             showToast(
                 secretRun
@@ -2085,6 +2400,8 @@
             collapseTimer = 0;
             exploreMode = !exploreMode;
             if (!exploreMode) {
+                stopWhale();
+                unmountLaughTale();
                 secretRun = false;
                 tokenGen++;
                 runToken = "";
@@ -2134,17 +2451,40 @@
             fog.resize();
             fog.sync();
             sync();
-            requestRunToken(secretRun);
+            requestRunToken("");
             burstSplash();
         });
 
-        // Secret keyboard triggers: onepiece, grandline, setsail, or the Konami code.
-        const SECRETS = [
-            ["o", "n", "e", "p", "i", "e", "c", "e"],
-            ["g", "r", "a", "n", "d", "l", "i", "n", "e"],
-            ["s", "e", "t", "s", "a", "i", "l"],
-            ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"],
-        ];
+        // Hashed secret keyboard triggers (no plaintext codes shipped to the browser).
+        const hashCode = (str) => {
+            let h1 = 0xdeadbeef ^ 0x5f3759df;
+            let h2 = 0x41c6ce57 ^ 0x9e3779b9;
+            const s = `vsslog:${str}`;
+            for (let i = 0; i < s.length; i++) {
+                const ch = s.charCodeAt(i);
+                h1 = Math.imul(h1 ^ ch, 2654435761);
+                h2 = Math.imul(h2 ^ ch, 1597334677);
+            }
+            h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+            h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+            return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+        };
+        const SECRET_LENS = [10, 9, 8, 7];
+        const SECRET_FULL = new Set([
+            "1e01a5a2ec2b690f",
+            "1c1cc54725eb1af1",
+            "4c533c2728772a85",
+            "cb588e0f832c21fb",
+        ]);
+        const SECRET_PREFIXES = new Set([
+            "493e6f78819d7e35", "e7d6206d47d1904e", "a2a7bc00a290b96d", "988f025ebfead0e3",
+            "8fc3291a97bdad15", "dd97413fae16b9f0", "23accafcc6b0a147", "d921f89b7813db31",
+            "b15e46dd2fdde92e", "956f097cd58ee26f", "fd14f12484b207e9", "b3802bf47765d8fb",
+            "e413f8b94ab48b80", "11cb438fca83c9bb", "4369ba52470f39b0", "801b49ecb576261b",
+            "4b374c51b71554bb", "5af248b45162af3a", "f93d9da0cdf0fe9f", "895e9422161d0ab8",
+            "2e5e08070b260331", "bd715fdf0e326cf5", "897a3b44ac4be21a", "670662ecb6f9bb17",
+            "7bf43c1bad5e997e", "ffbe969a8a26091c",
+        ]);
         let buffer = [];
         let lastKeyAt = 0;
         let chargeTimer = 0;
@@ -2164,15 +2504,19 @@
             if (buffer.length > 12) buffer = buffer.slice(-12);
 
             let bestPrefix = 0;
-            let matched = false;
-            for (const seq of SECRETS) {
-                if (buffer.length >= seq.length && seq.every((k, i) => buffer[buffer.length - seq.length + i] === k)) {
-                    matched = true;
+            let matchedCode = "";
+            for (const len of SECRET_LENS) {
+                if (buffer.length < len) continue;
+                const joined = buffer.slice(buffer.length - len).join("|");
+                if (SECRET_FULL.has(hashCode(joined))) {
+                    matchedCode = joined;
                     break;
                 }
-                const maxLen = Math.min(buffer.length, seq.length - 1);
-                for (let len = maxLen; len > bestPrefix; len--) {
-                    if (seq.slice(0, len).every((k, i) => buffer[buffer.length - len + i] === k)) {
+            }
+            if (!matchedCode) {
+                for (let len = Math.min(buffer.length, 9); len >= 2; len--) {
+                    const joined = buffer.slice(buffer.length - len).join("|");
+                    if (SECRET_PREFIXES.has(hashCode(joined))) {
                         bestPrefix = len;
                         break;
                     }
@@ -2180,12 +2524,12 @@
             }
 
             clearTimeout(chargeTimer);
-            if (matched) {
+            if (matchedCode) {
                 buffer = [];
                 delete hud.dataset.charge;
                 delete emblemBtn.dataset.charge;
                 emblemBtn.style.removeProperty("transform");
-                enterExplore(true);
+                enterExplore(true, matchedCode);
             } else if (bestPrefix >= 2) {
                 if (exploreMode) {
                     hud.dataset.charge = String(bestPrefix);
@@ -2208,12 +2552,8 @@
 
         try {
             console.log(
-                "%c\u2693 Log Pose%c Click the compass symbol beside Projects to set sail — or type %conepiece%c / %cgrandline%c / Konami code for a secret reward.",
+                "%c\u2693 Log Pose%c Some voyages are hidden in plain sight.",
                 "background:#0c6a82;color:#fff;padding:2px 6px;border-radius:4px;font-weight:600",
-                "color:inherit",
-                "color:#e8432a;font-weight:600",
-                "color:inherit",
-                "color:#e8432a;font-weight:600",
                 "color:inherit",
             );
         } catch {}
@@ -2272,8 +2612,10 @@
     sea.classList.add("charted");
     fog = createFog();
     pose = createHud();
-    if (collapsed && exploreMode) pose.openLeaderboard(completedRun);
-    else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) pose.requestRunToken(secretRun);
+    if (collapsed && exploreMode) {
+        if (laughTaleUnlocked) mountLaughTale();
+        pose.openLeaderboard(completedRun);
+    } else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) pose.requestRunToken("");
 
     new ResizeObserver(chart).observe(sea);
     islands.forEach((island) => visible.observe(island));
