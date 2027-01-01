@@ -355,9 +355,17 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     assert.equal(initial.routeOpacity, "1");
     assert.equal(initial.allVisible, true);
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button hidden until Log Pose is clicked");
+    assert.equal(await page.locator(".sea-emblem").getAttribute("aria-label"), "What is this?");
+    const hoverTip = await page.locator(".sea-emblem").evaluate((el) => getComputedStyle(el, "::after").content);
+    assert.ok(hoverTip.includes("What is this?"), `expected curiosity hover tooltip, got ${hoverTip}`);
 
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), true, "Uncharted epigraph visible");
+    assert.ok(
+        (await page.locator(".voyage-prompt .vp-quote").textContent()).includes("I am a man of fortune, and I must seek my fortune."),
+        "Henry Avery quote shown before the clue"
+    );
     assert.equal(await page.locator(".vp-title").textContent(), "All men must die.");
     const coin = page.locator('.voyage-prompt .vp-coin[data-sigil="braavos-coin"]');
     assert.equal(await coin.isVisible(), true, "Braavosi iron coin visible in prompt");

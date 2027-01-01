@@ -291,7 +291,7 @@ html.sea-intro .footer {
 
 @media (min-width: 760px) {
     .sea-emblem::after {
-        content: "Log Pose";
+        content: "What is this? 👀";
         position: absolute;
         left: 50%;
         bottom: calc(100% + 8px);
@@ -359,10 +359,9 @@ html.sea-intro .footer {
 .voyage-prompt {
     position: relative;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px 20px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
     width: min(860px, 100%);
     margin: 0 0 20px;
     padding: 16px 42px 16px 20px;
@@ -375,6 +374,48 @@ html.sea-intro .footer {
 
 .voyage-prompt[hidden] {
     display: none;
+}
+
+.vp-quote {
+    margin: 0;
+    padding: 0 0 12px;
+    color: var(--secondary);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14.5px;
+    font-style: italic;
+    line-height: 1.45;
+    border-bottom: 1px solid color-mix(in srgb, var(--brass) 28%, transparent);
+}
+
+.vp-quote cite {
+    margin-left: 8px;
+    color: var(--brass);
+    font-family: var(--display);
+    font-size: 11.5px;
+    font-style: normal;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.vp-clue {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 20px;
+    animation: vp-clue-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) 0.24s both;
+}
+
+@keyframes vp-clue-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .vp-head {
@@ -2940,6 +2981,7 @@ html.sea-intro-run .voyage-hud {
     .voyage-hud[data-charge] .pose-pulse,
     .reward-card,
     .voyage-prompt,
+    .vp-clue,
     .leaderboard-card,
 
     .ship svg,

@@ -1849,7 +1849,7 @@
         const emblemBtn = document.createElement("button");
         emblemBtn.type = "button";
         emblemBtn.className = "sea-emblem";
-        emblemBtn.setAttribute("aria-label", "Log Pose");
+        emblemBtn.setAttribute("aria-label", "What is this?");
         emblemBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,5 14.5,12 12,11 9.5,12" fill="currentColor" stroke="none"/><polygon points="12,19 14,12 12,13 10,12" opacity="0.55" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="var(--theme)"/></svg>`;
         const seaScoresBtn = document.createElement("button");
         seaScoresBtn.type = "button";
@@ -1865,91 +1865,97 @@
         promptEl.hidden = true;
         promptEl.setAttribute("aria-label", "Mini-game gate");
         promptEl.innerHTML = `
-            <div class="vp-head">
-                <button type="button" class="vp-coin" data-sigil="braavos-coin" aria-label="Iron Coin of Braavos — click to flip" aria-pressed="false" title="Iron Coin of Braavos (click to flip)">
-                    <span class="vp-coin-inner" aria-hidden="true">
-                        <span class="vp-coin-face vp-coin-front">
-                            <svg viewBox="0 0 64 64" fill="none">
-                                <defs>
-                                    <radialGradient id="vp-iron-front" cx="34%" cy="28%" r="72%">
-                                        <stop offset="0%" stop-color="#848b97"/>
-                                        <stop offset="38%" stop-color="#4d535e"/>
-                                        <stop offset="78%" stop-color="#2b3038"/>
-                                        <stop offset="100%" stop-color="#191c22"/>
-                                    </radialGradient>
-                                    <radialGradient id="vp-iron-rust" cx="82%" cy="80%" r="48%">
-                                        <stop offset="0%" stop-color="#9e663f" stop-opacity="0.38"/>
-                                        <stop offset="100%" stop-color="#9e663f" stop-opacity="0"/>
-                                    </radialGradient>
-                                    <linearGradient id="vp-cloak-relief" x1="18%" y1="15%" x2="84%" y2="85%">
-                                        <stop offset="0%" stop-color="#b8c0cc"/>
-                                        <stop offset="48%" stop-color="#6b7280"/>
-                                        <stop offset="100%" stop-color="#323740"/>
-                                    </linearGradient>
-                                    <linearGradient id="vp-blank-face" x1="12%" y1="30%" x2="88%" y2="55%">
-                                        <stop offset="0%" stop-color="#a8b0bd"/>
-                                        <stop offset="44%" stop-color="#727987"/>
-                                        <stop offset="56%" stop-color="#3d434e"/>
-                                        <stop offset="100%" stop-color="#1a1e25"/>
-                                    </linearGradient>
-                                    <linearGradient id="vp-hood-shade" x1="50%" y1="0%" x2="50%" y2="100%">
-                                        <stop offset="0%" stop-color="#0f1217" stop-opacity="0.72"/>
-                                        <stop offset="55%" stop-color="#0f1217" stop-opacity="0.12"/>
-                                        <stop offset="100%" stop-color="#0f1217" stop-opacity="0"/>
-                                    </linearGradient>
-                                </defs>
-                                <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" fill="url(#vp-iron-front)" stroke="#9da5b2" stroke-opacity="0.4" stroke-width="1.2"/>
-                                <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" fill="url(#vp-iron-rust)"/>
-                                <circle cx="32" cy="32" r="24.6" stroke="#13161b" stroke-width="1.6" opacity="0.72"/>
-                                <circle cx="32" cy="32" r="23.5" stroke="#a8b0bc" stroke-width="0.95" stroke-dasharray="1.8 2.7" opacity="0.48"/>
-                                <circle cx="11.2" cy="31" r="1.2" fill="#9ca4b0" opacity="0.58"/>
-                                <circle cx="52.8" cy="31" r="1.2" fill="#7c8490" opacity="0.48"/>
-                                <path d="M32 10.5 C26.5 12.2 22.2 16.5 20.5 23.5 C19.5 28 19 32.5 15.2 38.8 C13.8 41.2 13.4 44.2 13.8 46.8 C19.5 51.4 25.6 53.6 32 53.6 C38.4 53.6 44.5 51.4 50.2 46.8 C50.6 44.2 50.2 41.2 48.8 38.8 C45 32.5 44.5 28 43.5 23.5 C41.8 16.5 37.5 12.2 32 10.5 Z" transform="translate(1 1.3)" fill="#0f1217" opacity="0.7"/>
-                                <path d="M32 10.5 C26.5 12.2 22.2 16.5 20.5 23.5 C19.5 28 19 32.5 15.2 38.8 C13.8 41.2 13.4 44.2 13.8 46.8 C19.5 51.4 25.6 53.6 32 53.6 C38.4 53.6 44.5 51.4 50.2 46.8 C50.6 44.2 50.2 41.2 48.8 38.8 C45 32.5 44.5 28 43.5 23.5 C41.8 16.5 37.5 12.2 32 10.5 Z" fill="url(#vp-cloak-relief)"/>
-                                <path d="M32 15.2 C26.8 16.8 23.4 21.8 23.8 28.4 C24.2 34.4 27.6 39.4 32 41.2 C36.4 39.4 39.8 34.4 40.2 28.4 C40.6 21.8 37.2 16.8 32 15.2 Z" fill="#12151b"/>
-                                <path d="M32 19.6 C28.2 19.6 26.2 23.2 26.4 28.2 C26.6 32.4 28.6 37.4 32 39.2 C35.4 37.4 37.4 32.4 37.6 28.2 C37.8 23.2 35.8 19.6 32 19.6 Z" fill="url(#vp-blank-face)"/>
-                                <path d="M32 19.6 C28.2 19.6 26.2 23.2 26.4 28.2 C26.6 32.4 28.6 37.4 32 39.2 C35.4 37.4 37.4 32.4 37.6 28.2 C37.8 23.2 35.8 19.6 32 19.6 Z" fill="url(#vp-hood-shade)"/>
-                                <path d="M32 15.2 C26.2 17.2 23 22.5 23.4 29.5 C23.7 35 26.5 40 31.4 43.2" stroke="#c8cfd9" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
-                                <path d="M32 15.2 C37.8 17.2 41 22.5 40.6 29.5 C40.3 35 37.5 40 32.6 43.2" stroke="#161920" stroke-width="1.3" stroke-linecap="round" opacity="0.7"/>
-                                <path d="M22.5 38.5 L34.5 51.5" stroke="#181c23" stroke-width="1.3" stroke-linecap="round" opacity="0.62"/>
-                                <path d="M41.5 38.5 L29.5 51.5" stroke="#b2bac6" stroke-width="1.05" stroke-linecap="round" opacity="0.44"/>
-                                <path d="M19.5 34.5 C17.5 39.5 16.5 44 16.2 47.5" stroke="#c2cad5" stroke-width="1.1" stroke-linecap="round" opacity="0.4"/>
-                                <path d="M44.5 34.5 C46.5 39.5 47.5 44 47.8 47.5" stroke="#171b22" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
-                            </svg>
+            <blockquote class="vp-quote">
+                “I am a man of fortune, and I must seek my fortune.”
+                <cite>— Henry Avery, 1694</cite>
+            </blockquote>
+            <div class="vp-clue">
+                <div class="vp-head">
+                    <button type="button" class="vp-coin" data-sigil="braavos-coin" aria-label="Iron Coin of Braavos — click to flip" aria-pressed="false" title="Iron Coin of Braavos (click to flip)">
+                        <span class="vp-coin-inner" aria-hidden="true">
+                            <span class="vp-coin-face vp-coin-front">
+                                <svg viewBox="0 0 64 64" fill="none">
+                                    <defs>
+                                        <radialGradient id="vp-iron-front" cx="34%" cy="28%" r="72%">
+                                            <stop offset="0%" stop-color="#848b97"/>
+                                            <stop offset="38%" stop-color="#4d535e"/>
+                                            <stop offset="78%" stop-color="#2b3038"/>
+                                            <stop offset="100%" stop-color="#191c22"/>
+                                        </radialGradient>
+                                        <radialGradient id="vp-iron-rust" cx="82%" cy="80%" r="48%">
+                                            <stop offset="0%" stop-color="#9e663f" stop-opacity="0.38"/>
+                                            <stop offset="100%" stop-color="#9e663f" stop-opacity="0"/>
+                                        </radialGradient>
+                                        <linearGradient id="vp-cloak-relief" x1="18%" y1="15%" x2="84%" y2="85%">
+                                            <stop offset="0%" stop-color="#b8c0cc"/>
+                                            <stop offset="48%" stop-color="#6b7280"/>
+                                            <stop offset="100%" stop-color="#323740"/>
+                                        </linearGradient>
+                                        <linearGradient id="vp-blank-face" x1="12%" y1="30%" x2="88%" y2="55%">
+                                            <stop offset="0%" stop-color="#a8b0bd"/>
+                                            <stop offset="44%" stop-color="#727987"/>
+                                            <stop offset="56%" stop-color="#3d434e"/>
+                                            <stop offset="100%" stop-color="#1a1e25"/>
+                                        </linearGradient>
+                                        <linearGradient id="vp-hood-shade" x1="50%" y1="0%" x2="50%" y2="100%">
+                                            <stop offset="0%" stop-color="#0f1217" stop-opacity="0.72"/>
+                                            <stop offset="55%" stop-color="#0f1217" stop-opacity="0.12"/>
+                                            <stop offset="100%" stop-color="#0f1217" stop-opacity="0"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" fill="url(#vp-iron-front)" stroke="#9da5b2" stroke-opacity="0.4" stroke-width="1.2"/>
+                                    <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" fill="url(#vp-iron-rust)"/>
+                                    <circle cx="32" cy="32" r="24.6" stroke="#13161b" stroke-width="1.6" opacity="0.72"/>
+                                    <circle cx="32" cy="32" r="23.5" stroke="#a8b0bc" stroke-width="0.95" stroke-dasharray="1.8 2.7" opacity="0.48"/>
+                                    <circle cx="11.2" cy="31" r="1.2" fill="#9ca4b0" opacity="0.58"/>
+                                    <circle cx="52.8" cy="31" r="1.2" fill="#7c8490" opacity="0.48"/>
+                                    <path d="M32 10.5 C26.5 12.2 22.2 16.5 20.5 23.5 C19.5 28 19 32.5 15.2 38.8 C13.8 41.2 13.4 44.2 13.8 46.8 C19.5 51.4 25.6 53.6 32 53.6 C38.4 53.6 44.5 51.4 50.2 46.8 C50.6 44.2 50.2 41.2 48.8 38.8 C45 32.5 44.5 28 43.5 23.5 C41.8 16.5 37.5 12.2 32 10.5 Z" transform="translate(1 1.3)" fill="#0f1217" opacity="0.7"/>
+                                    <path d="M32 10.5 C26.5 12.2 22.2 16.5 20.5 23.5 C19.5 28 19 32.5 15.2 38.8 C13.8 41.2 13.4 44.2 13.8 46.8 C19.5 51.4 25.6 53.6 32 53.6 C38.4 53.6 44.5 51.4 50.2 46.8 C50.6 44.2 50.2 41.2 48.8 38.8 C45 32.5 44.5 28 43.5 23.5 C41.8 16.5 37.5 12.2 32 10.5 Z" fill="url(#vp-cloak-relief)"/>
+                                    <path d="M32 15.2 C26.8 16.8 23.4 21.8 23.8 28.4 C24.2 34.4 27.6 39.4 32 41.2 C36.4 39.4 39.8 34.4 40.2 28.4 C40.6 21.8 37.2 16.8 32 15.2 Z" fill="#12151b"/>
+                                    <path d="M32 19.6 C28.2 19.6 26.2 23.2 26.4 28.2 C26.6 32.4 28.6 37.4 32 39.2 C35.4 37.4 37.4 32.4 37.6 28.2 C37.8 23.2 35.8 19.6 32 19.6 Z" fill="url(#vp-blank-face)"/>
+                                    <path d="M32 19.6 C28.2 19.6 26.2 23.2 26.4 28.2 C26.6 32.4 28.6 37.4 32 39.2 C35.4 37.4 37.4 32.4 37.6 28.2 C37.8 23.2 35.8 19.6 32 19.6 Z" fill="url(#vp-hood-shade)"/>
+                                    <path d="M32 15.2 C26.2 17.2 23 22.5 23.4 29.5 C23.7 35 26.5 40 31.4 43.2" stroke="#c8cfd9" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+                                    <path d="M32 15.2 C37.8 17.2 41 22.5 40.6 29.5 C40.3 35 37.5 40 32.6 43.2" stroke="#161920" stroke-width="1.3" stroke-linecap="round" opacity="0.7"/>
+                                    <path d="M22.5 38.5 L34.5 51.5" stroke="#181c23" stroke-width="1.3" stroke-linecap="round" opacity="0.62"/>
+                                    <path d="M41.5 38.5 L29.5 51.5" stroke="#b2bac6" stroke-width="1.05" stroke-linecap="round" opacity="0.44"/>
+                                    <path d="M19.5 34.5 C17.5 39.5 16.5 44 16.2 47.5" stroke="#c2cad5" stroke-width="1.1" stroke-linecap="round" opacity="0.4"/>
+                                    <path d="M44.5 34.5 C46.5 39.5 47.5 44 47.8 47.5" stroke="#171b22" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+                                </svg>
+                            </span>
+                            <span class="vp-coin-face vp-coin-back">
+                                <svg viewBox="0 0 64 64" fill="none">
+                                    <defs>
+                                        <clipPath id="vp-coin-clip">
+                                            <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z"/>
+                                        </clipPath>
+                                    </defs>
+                                    <g clip-path="url(#vp-coin-clip)">
+                                        <rect x="0" y="0" width="32" height="64" fill="#5b626e"/>
+                                        <rect x="32" y="0" width="32" height="64" fill="#232830"/>
+                                    </g>
+                                    <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" stroke="#9da5b2" stroke-opacity="0.45" stroke-width="1.3"/>
+                                    <circle cx="32" cy="32" r="24.4" stroke="#13161b" stroke-width="1.5" opacity="0.7"/>
+                                    <circle cx="32" cy="32" r="23.2" stroke="#b8c0cc" stroke-width="0.9" stroke-dasharray="1.8 2.7" opacity="0.5"/>
+                                    <line x1="32" y1="9" x2="32" y2="55" stroke="#c8cfd9" stroke-width="0.8" opacity="0.35"/>
+                                    <rect x="9.5" y="26" width="45" height="12" rx="2" fill="#1b1f26" fill-opacity="0.84" stroke="#a6aeb9" stroke-opacity="0.55" stroke-width="0.9"/>
+                                    <text x="32" y="34.1" text-anchor="middle" fill="#e1e6ee" font-family="Georgia, serif" font-size="6.2" font-weight="700" letter-spacing="0.75">BRAAVOS</text>
+                                    <text x="32" y="21.4" text-anchor="middle" fill="#d0d7e2" font-family="Georgia, serif" font-size="6.5" font-weight="600" letter-spacing="2.2" opacity="0.9">V·M</text>
+                                    <text x="32" y="47.2" text-anchor="middle" fill="#d0d7e2" font-family="Georgia, serif" font-size="6.5" font-weight="600" letter-spacing="2.2" opacity="0.9">V·D</text>
+                                </svg>
+                            </span>
                         </span>
-                        <span class="vp-coin-face vp-coin-back">
-                            <svg viewBox="0 0 64 64" fill="none">
-                                <defs>
-                                    <clipPath id="vp-coin-clip">
-                                        <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z"/>
-                                    </clipPath>
-                                </defs>
-                                <g clip-path="url(#vp-coin-clip)">
-                                    <rect x="0" y="0" width="32" height="64" fill="#5b626e"/>
-                                    <rect x="32" y="0" width="32" height="64" fill="#232830"/>
-                                </g>
-                                <path d="M32 2.4 C41.2 2.1 49.4 5.9 54.8 12.6 C60.1 19.2 62.2 27.6 61.1 36.2 C60 44.7 55.5 52.6 48.2 57.4 C41 62.1 31.6 62.8 23.2 60.4 C14.9 58 7.8 52.1 4.4 44.1 C1.1 36.1 1.7 26.6 5.8 18.8 C9.9 11 17.5 5.4 26 3.2 C28 2.7 30 2.5 32 2.4 Z" stroke="#9da5b2" stroke-opacity="0.45" stroke-width="1.3"/>
-                                <circle cx="32" cy="32" r="24.4" stroke="#13161b" stroke-width="1.5" opacity="0.7"/>
-                                <circle cx="32" cy="32" r="23.2" stroke="#b8c0cc" stroke-width="0.9" stroke-dasharray="1.8 2.7" opacity="0.5"/>
-                                <line x1="32" y1="9" x2="32" y2="55" stroke="#c8cfd9" stroke-width="0.8" opacity="0.35"/>
-                                <rect x="9.5" y="26" width="45" height="12" rx="2" fill="#1b1f26" fill-opacity="0.84" stroke="#a6aeb9" stroke-opacity="0.55" stroke-width="0.9"/>
-                                <text x="32" y="34.1" text-anchor="middle" fill="#e1e6ee" font-family="Georgia, serif" font-size="6.2" font-weight="700" letter-spacing="0.75">BRAAVOS</text>
-                                <text x="32" y="21.4" text-anchor="middle" fill="#d0d7e2" font-family="Georgia, serif" font-size="6.5" font-weight="600" letter-spacing="2.2" opacity="0.9">V·M</text>
-                                <text x="32" y="47.2" text-anchor="middle" fill="#d0d7e2" font-family="Georgia, serif" font-size="6.5" font-weight="600" letter-spacing="2.2" opacity="0.9">V·D</text>
-                            </svg>
-                        </span>
-                    </span>
-                </button>
-                <div class="vp-copy">
-                    <p class="vp-title">All men must die.</p>
-                    <p class="vp-error" hidden role="alert"></p>
+                    </button>
+                    <div class="vp-copy">
+                        <p class="vp-title">All men must die.</p>
+                        <p class="vp-error" hidden role="alert"></p>
+                    </div>
                 </div>
+                <form class="vp-form" autocomplete="off">
+                    <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
+                    <button type="submit" class="vp-play">Answer</button>
+                    <button type="button" class="vp-decline">View scores</button>
+                </form>
             </div>
-            <form class="vp-form" autocomplete="off">
-                <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
-                <button type="submit" class="vp-play">Answer</button>
-                <button type="button" class="vp-decline">View scores</button>
-            </form>
             <button type="button" class="vp-close" aria-label="Close">×</button>`;
         const vpForm = promptEl.querySelector(".vp-form");
         const vpAnswer = promptEl.querySelector(".vp-answer");
