@@ -1,0 +1,2722 @@
+// The sea on the home page as a small game. You sail the ship along the route, past one island after
+// another, and the one you chose opens its log when you arrive. The route's points are the .way elements, which the stylesheet positions.
+(() => {
+    const sea = document.querySelector(".sea");
+    const islandsEl = sea.querySelector(".islands");
+    const [route, pulse] = sea.querySelectorAll(".sea-route path");
+    const ship = sea.querySelector(".ship");
+    const islands = [...sea.querySelectorAll(".island")];
+    const logs = islands.map((island) => island.querySelector(".log"));
+    const phone = matchMedia("(max-width: 759px)");
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const KEYS = {
+        ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+        a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1],
+    };
+    const SPEED = 380; // Pixels a second.
+    const NEAR = 64; // How close to a dock counts as arriving.
+    const SIGHT = 195; // Classic sight distance.
+    const sightRange = () => (exploreMode ? (phone.matches ? 135 : 155) : SIGHT);
+    const CRUISE = 460; // Speed along the route, in pixels a second. Long trips go faster.
+    const LONGEST = 5.5; // Seconds, about, for the longest trip.
+    const SAMPLE = 6; // Pixels between the points the route is measured at.
+
+    let docks = [];
+    let middles = []; // The point of the route right in front of each island.
+    let course = []; // Points along the route, a fixed distance apart.
+    let pace = 0; // How fast the ship looks to be going, from 0 to 1.
+    let bow = 0; // How far ahead of its middle the ship cuts the water. Negative when it faces west.
+    let moved = 0; // When the ship last moved.
+    let settling = 0;
+    let at = { x: 0, y: 0 };
+    let speed = { x: 0, y: 0 };
+    let docked = 0; // The island the ship is at, or -1 on the open sea.
+    let open = -1;
+    let frame = 0;
+    let steering = false;
+    let landing = null; // What happens when the ship arrives.
+    let chosen = false; // Whether the ship is on a trip you asked for.
+    let watching = false; // Whether the page follows the ship.
+    let wandered = false; // Whether you scrolled away during this trip.
+    let scrolled = 0; // Where the page was left. Anywhere else means that you scrolled.
+    let shipWidth = 118;
+    let seaTop = 0;
+    let seaWidth = 0;
+    let seaHeight = 0;
+    let facingWest = false;
+    let isSailing = false;
+    const held = new Set();
+
+    // Deterministic PRNG so the scattered sea stays the same across reloads until reshuffled.
+    const mulberry32 = (seed) => {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    };
+
+    const makeSeed = (avoid) => {
+        let next = ((Math.random() * 0x7fffffff) | 0) || 1;
+        if (next === avoid) next = (next + 7919) | 0;
+        return next;
+    };
+
+    const buildHuntOrder = (s) => {
+        const order = islands.map((_, i) => i).slice(1);
+        const rng = mulberry32(s ^ 0x9e3779b9);
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        return order;
+    };
+
+    const MAX_LEADERBOARD = 50;
+    const TARGET_TOUR_PX = 6000;
+    const computeScore = (timeMs, distancePx) => {
+        const timeSec = Math.max(1, timeMs / 1000);
+        const distKm = Math.max(1, distancePx / 100);
+        const effort = timeSec + distKm * 0.8;
+        return Math.max(100_000_000, Math.round(5_000_000_000 / (1 + effort / 90) / 1_000_000) * 1_000_000);
+    };
+    const sanitizeName = (raw) =>
+        String(raw ?? "")
+            .replace(/[\u0000-\u001f\u007f]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 20) || "Anonymous Sailor";
+    const sortLeaderboard = (entries, sortBy = "score") =>
+        [...entries].sort((a, b) => {
+            if (sortBy === "time") {
+                return a.timeMs - b.timeMs || a.distancePx - b.distancePx || b.score - a.score || a.createdAt - b.createdAt;
+            }
+            if (sortBy === "distance") {
+                return a.distancePx - b.distancePx || a.timeMs - b.timeMs || b.score - a.score || a.createdAt - b.createdAt;
+            }
+            return b.score - a.score || a.timeMs - b.timeMs || a.distancePx - b.distancePx || a.createdAt - b.createdAt;
+        });
+    const formatTime = (ms) => {
+        const secs = Math.max(1, Math.round(ms / 1000));
+        return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    };
+    // 100 px = 1 km (1 px = 10 m): every randomized 6000 px Log Pose tour = 60.0 km.
+    const formatDistance = (px) => {
+        const meters = Math.round(Math.max(100, px) * 10);
+        return meters < 1000 ? `${meters} m` : `${(meters / 1000).toFixed(1)} km`;
+    };
+    const formatBounty = (score) => `\u0e3f ${score.toLocaleString("en-US")}`;
+
+    // Classic 3-column island map is the default; Explore mode activates via the compass emblem or a secret code.
+    let exploreMode = false;
+    let secretRun = false;
+    let kingUnlocked = false;
+    let runStart = 0;
+    let runElapsedMs = 0;
+    let sailedPx = 0;
+    let bestBounty = 0;
+    let completedRun = null;
+    let runToken = "";
+    let tokenGen = 0;
+    try {
+        exploreMode = localStorage.getItem("voyage-mode") === "on";
+        secretRun = localStorage.getItem("voyage-secret") === "1";
+        kingUnlocked = localStorage.getItem("grandline-reward") === "1";
+        bestBounty = parseInt(localStorage.getItem("grandline-bounty"), 10) || 0;
+        if (exploreMode) {
+            runElapsedMs = parseInt(localStorage.getItem("voyage-elapsed-ms"), 10) || 0;
+            sailedPx = parseFloat(localStorage.getItem("voyage-distance-px")) || 0;
+            runToken = localStorage.getItem("voyage-token") ?? "";
+            try {
+                const rawRun = localStorage.getItem("voyage-completed-run");
+                const parsedRun = rawRun ? JSON.parse(rawRun) : null;
+                if (
+                    parsedRun &&
+                    typeof parsedRun === "object" &&
+                    typeof parsedRun.timeMs === "number" &&
+                    Number.isFinite(parsedRun.timeMs) &&
+                    typeof parsedRun.distancePx === "number" &&
+                    Number.isFinite(parsedRun.distancePx) &&
+                    typeof parsedRun.score === "number" &&
+                    Number.isFinite(parsedRun.score)
+                ) {
+                    completedRun = {
+                        timeMs: parsedRun.timeMs,
+                        distancePx: parsedRun.distancePx,
+                        score: parsedRun.score,
+                        secret: Boolean(parsedRun.secret),
+                        submitted: Boolean(parsedRun.submitted),
+                        rank: typeof parsedRun.rank === "number" ? parsedRun.rank : null,
+                    };
+                }
+            } catch {}
+        }
+    } catch {}
+    if (kingUnlocked) sea.classList.add("king");
+    if (exploreMode && !runStart) runStart = performance.now();
+
+    const saveCompletedRun = () => {
+        try {
+            if (completedRun) localStorage.setItem("voyage-completed-run", JSON.stringify(completedRun));
+            else localStorage.removeItem("voyage-completed-run");
+        } catch {}
+    };
+
+    const currentRunStats = () => ({
+        timeMs: Math.max(1000, Math.round(runElapsedMs + (runStart ? Math.max(0, performance.now() - runStart) : 0))),
+        distancePx: Math.max(100, Math.round(sailedPx)),
+    });
+    const saveRunStats = () => {
+        if (!exploreMode) return;
+        try {
+            localStorage.setItem("voyage-elapsed-ms", String(Math.round(runElapsedMs + (runStart ? Math.max(0, performance.now() - runStart) : 0))));
+            localStorage.setItem("voyage-distance-px", String(Math.round(sailedPx)));
+        } catch {}
+    };
+    addEventListener("pagehide", () => {
+        if (exploreMode && !collapsed) saveRunStats();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && exploreMode && !collapsed) saveRunStats();
+    });
+
+    let seed = 0;
+    try {
+        seed = parseInt(localStorage.getItem("voyage-seed"), 10) || 0;
+    } catch {}
+    if (!seed) {
+        seed = makeSeed(0);
+        try {
+            localStorage.setItem("voyage-seed", String(seed));
+        } catch {}
+    }
+    let huntOrder = buildHuntOrder(seed);
+
+    // Which islands you have been to, kept for your next visit where the browser allows it.
+    const explored = new Set();
+    try {
+        for (const name of JSON.parse(localStorage.getItem("explored-islands")) ?? []) explored.add(name);
+    } catch {}
+
+    // Which islands have risen out of the mist. Synapse starts visible, and explored islands always are.
+    const revealed = new Set(explored);
+    if (islands[0]?.dataset.name) revealed.add(islands[0].dataset.name);
+    try {
+        for (const name of JSON.parse(localStorage.getItem("revealed-islands")) ?? []) revealed.add(name);
+    } catch {}
+
+    let fog = { resize() {}, sync() {}, stamp() {}, clearTrail() {} };
+    let pose = { sync() {}, showReward() {}, hideReward() {}, openLeaderboard() {}, hideLeaderboard() {}, requestRunToken() {} };
+    const allFound = () => islands.every((el) => revealed.has(el.dataset.name));
+    let collapsed = exploreMode && allFound();
+    let collapseTimer = 0;
+
+    function nextTarget() {
+        if (collapsed) return -1;
+        if (exploreMode) {
+            for (const i of huntOrder) {
+                if (!revealed.has(islands[i].dataset.name)) return i;
+            }
+            for (const i of huntOrder) {
+                if (!explored.has(islands[i].dataset.name)) return i;
+            }
+            return -1;
+        }
+        for (let i = 0; i < islands.length; i++) {
+            if (!explored.has(islands[i].dataset.name)) return i;
+        }
+        return -1;
+    }
+
+    function clearScatterStyles() {
+        islandsEl.style.removeProperty("--arena-h");
+        islandsEl.style.removeProperty("--scatter-w");
+        islandsEl.style.removeProperty("--waterline");
+        delete islandsEl.dataset.tourDistance;
+        delete islandsEl.dataset.huntOrder;
+        for (const island of islands) {
+            island.style.removeProperty("left");
+            island.style.removeProperty("top");
+        }
+    }
+
+    function applyCollapsed(animate = false) {
+        clearTimeout(collapseTimer);
+        collapseTimer = 0;
+        const wasCollapsed = collapsed;
+        collapsed = true;
+        stop();
+        if (document.activeElement === ship) ship.blur();
+        if (open >= 0) {
+            logs[open].hidden = true;
+            islands[open].classList.remove("open");
+            open = -1;
+        }
+
+        const shouldFlip = animate && !wasCollapsed && !still.matches;
+        const first = shouldFlip ? islands.map((el) => el.getBoundingClientRect()) : null;
+
+        sea.classList.remove("scattered");
+        sea.classList.add("collapsed");
+        clearScatterStyles();
+        if (!wasCollapsed && exploreMode) {
+            const stats = currentRunStats();
+            completedRun = {
+                timeMs: stats.timeMs,
+                distancePx: stats.distancePx,
+                score: computeScore(stats.timeMs, stats.distancePx),
+                secret: secretRun,
+                submitted: false,
+                rank: null,
+            };
+            saveCompletedRun();
+        }
+        if (secretRun && !wasCollapsed && exploreMode) {
+            pose.showReward(completedRun);
+        }
+        if (exploreMode) pose.openLeaderboard(completedRun);
+        else pose.openLeaderboard(null);
+        showProgress();
+        help();
+        fog.sync();
+        pose.sync();
+
+        if (!first) return;
+
+        const titleTop = sea.querySelector(".sea-title").getBoundingClientRect().top + scrollY - 88;
+        if (scrollY > titleTop + 40) scrollTo({ top: Math.max(0, titleTop), behavior: "instant" });
+
+        const last = islands.map((el) => el.getBoundingClientRect());
+        const bound = (v, a, b) => Math.min(Math.max(v, a), b);
+        islands.forEach((el, i) => {
+            const dx = bound(first[i].left - last[i].left, -innerWidth, innerWidth);
+            const dy = bound(first[i].top - last[i].top, -innerHeight * 0.9, innerHeight * 0.9);
+            el.style.transition = "none";
+            el.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
+            el.style.scale = "1.05";
+        });
+        void islandsEl.offsetHeight;
+        islands.forEach((el, i) => {
+            const delay = i * 45;
+            el.style.transition = `translate 760ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, scale 760ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`;
+            el.style.translate = "0px 0px";
+            el.style.scale = "1";
+        });
+        setTimeout(() => {
+            for (const el of islands) {
+                el.style.removeProperty("transition");
+                el.style.removeProperty("translate");
+                el.style.removeProperty("scale");
+            }
+        }, 780 + islands.length * 45);
+    }
+
+    function scheduleCollapse() {
+        if (!exploreMode || collapsed || !allFound() || open >= 0) return;
+        clearTimeout(collapseTimer);
+        collapseTimer = setTimeout(() => {
+            if (exploreMode && !collapsed && allFound() && open < 0) applyCollapsed(true);
+        }, still.matches ? 0 : 1000);
+    }
+
+    function scatter() {
+        if (collapsed) {
+            sea.classList.remove("scattered");
+            sea.classList.add("collapsed");
+            clearScatterStyles();
+            return;
+        }
+        if (!exploreMode) {
+            sea.classList.remove("scattered", "collapsed");
+            clearScatterStyles();
+            return;
+        }
+        sea.classList.remove("collapsed");
+        sea.classList.add("scattered");
+        const arenaW = Math.max(320, islandsEl.clientWidth || sea.clientWidth);
+        const scatterW = phone.matches ? Math.min(156, Math.floor(arenaW * 0.42)) : 192;
+        const wide = !phone.matches && arenaW >= 860;
+        const baseArenaH = phone.matches ? 2350 : wide ? 1950 : 2200;
+        const baseCardH = Math.round(scatterW * 0.8) + 128;
+        const padGap = phone.matches ? 14 : wide ? 36 : 24;
+        islandsEl.style.setProperty("--scatter-w", `${scatterW}px`);
+        islandsEl.style.setProperty("--waterline", `${Math.round(scatterW * 0.8)}px`);
+
+        const heights = islands.map((island) => island.querySelector("a")?.offsetHeight || baseCardH);
+        const leftPad = phone.matches ? 42 : Math.min(96, Math.max(36, Math.floor(arenaW * 0.08)));
+        const rightPad = phone.matches ? 16 : 24;
+        const maxX = Math.max(leftPad + 12, arenaW - scatterW - rightPad);
+        const rng = mulberry32(seed);
+        const tour = [0, ...huntOrder];
+
+        const tourLen = (pts, sy) => {
+            let sum = 0;
+            for (let k = 0; k < tour.length - 1; k++) {
+                const a = pts[tour[k]];
+                const b = pts[tour[k + 1]];
+                const ax = a.x + scatterW / 2;
+                const ay = 28 + (a.y - 28) * sy + a.h / 2;
+                const bx = b.x + scatterW / 2;
+                const by = 28 + (b.y - 28) * sy + b.h / 2;
+                sum += Math.hypot(bx - ax, by - ay);
+            }
+            return sum;
+        };
+
+        const validAt = (pts, sy, minDist) => {
+            for (let i = 0; i < pts.length; i++) {
+                const ai = pts[i];
+                const ay = 28 + (ai.y - 28) * sy;
+                for (let j = i + 1; j < pts.length; j++) {
+                    const aj = pts[j];
+                    const by = 28 + (aj.y - 28) * sy;
+                    if (
+                        ai.x < aj.x + scatterW + 6 &&
+                        ai.x + scatterW + 6 > aj.x &&
+                        ay < by + aj.h + 6 &&
+                        ay + ai.h + 6 > by
+                    ) {
+                        return false;
+                    }
+                    if (minDist > 0 && Math.hypot(ai.x - aj.x, ay + ai.h / 2 - (by + aj.h / 2)) < minDist) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+
+        const bands = phone.matches ? 7 : 4;
+        const distPasses = wide ? [480, 440, 380, 0] : [260, 200, 0];
+        const minReq = wide ? 425 : 180;
+        let finalPlaced = null;
+        let finalTour = 0;
+
+        // Deterministic shuffled-band placement + continuous Y-stretch so every randomized sea
+        // yields the exact same optimal Log Pose tour distance (TARGET_TOUR_PX = 60.0 km).
+        for (let attempt = 0; attempt < 35; attempt++) {
+            const bandSlots = Array.from({ length: islands.length - 1 }, (_, idx) => idx % bands);
+            for (let i = bandSlots.length - 1; i > 0; i--) {
+                const j = Math.floor(rng() * (i + 1));
+                [bandSlots[i], bandSlots[j]] = [bandSlots[j], bandSlots[i]];
+            }
+            const placed = [];
+            const collides = (cx, cy, h, margin) =>
+                placed.some(
+                    (p) =>
+                        cx < p.x + scatterW + margin &&
+                        cx + scatterW + margin > p.x &&
+                        cy < p.y + p.h + margin &&
+                        cy + h + margin > p.y,
+                );
+            const tooClose = (cx, cy, h, minDist) => {
+                if (minDist <= 0) return false;
+                const x = cx + scatterW / 2;
+                const y = cy + h / 2;
+                return placed.some((p) => Math.hypot(x - (p.x + scatterW / 2), y - (p.y + p.h / 2)) < minDist);
+            };
+
+            const sx = leftPad + rng() * Math.min(80, (maxX - leftPad) * 0.2);
+            placed.push({ x: sx, y: 28, h: heights[0] });
+
+            for (let i = 1; i < islands.length; i++) {
+                const h = heights[i];
+                const hiArena = Math.max(40, baseArenaH - h - 24);
+                const band = bandSlots[i - 1];
+                const bandMin = 28 + (band * (hiArena - 28)) / bands;
+                const bandMax = Math.max(bandMin + 10, 28 + ((band + 1) * (hiArena - 28)) / bands);
+                let best = null;
+                let bestDist = -1;
+                for (const minDist of distPasses) {
+                    for (const [minY, hiY, margin, tries] of [
+                        [bandMin, bandMax, padGap, 40],
+                        [28, hiArena, padGap, 60],
+                        [28, hiArena, 6, 60],
+                    ]) {
+                        for (let k = 0; k < tries; k++) {
+                            const cx = leftPad + rng() * (maxX - leftPad);
+                            const cy = minY + rng() * (hiY - minY);
+                            if (collides(cx, cy, h, margin) || tooClose(cx, cy, h, minDist)) continue;
+                            let minD = Infinity;
+                            for (const p of placed) minD = Math.min(minD, Math.hypot(cx - p.x, cy - p.y));
+                            if (minD > bestDist) {
+                                bestDist = minD;
+                                best = { x: cx, y: cy, h };
+                            }
+                        }
+                        if (best) break;
+                    }
+                    if (best) break;
+                }
+                placed.push(best ?? { x: leftPad, y: 28 + i * 280, h });
+            }
+
+            const minL = tourLen(placed, 0.75);
+            const maxL = tourLen(placed, 3.2);
+            finalPlaced = placed;
+            finalTour = tourLen(placed, 1);
+            if (TARGET_TOUR_PX < minL || TARGET_TOUR_PX > maxL) continue;
+
+            let lo = 0.75;
+            let hi = 3.2;
+            for (let it = 0; it < 36; it++) {
+                const mid = (lo + hi) / 2;
+                if (tourLen(placed, mid) < TARGET_TOUR_PX) lo = mid;
+                else hi = mid;
+            }
+            const sy = (lo + hi) / 2;
+            if (!validAt(placed, sy, attempt < 25 ? minReq : 0)) continue;
+            finalPlaced = placed.map((p) => ({ x: p.x, y: 28 + (p.y - 28) * sy, h: p.h }));
+            finalTour = tourLen(placed, sy);
+            break;
+        }
+
+        const finalH = Math.max(1600, Math.ceil(Math.max(...finalPlaced.map((p) => p.y + p.h)) + 48));
+        islandsEl.style.setProperty("--arena-h", `${finalH}px`);
+        islandsEl.dataset.tourDistance = String(Math.round(finalTour));
+        islandsEl.dataset.huntOrder = huntOrder.map((i) => islands[i].dataset.name).join(",");
+
+        islands.forEach((island, i) => {
+            island.style.left = `${finalPlaced[i].x.toFixed(1)}px`;
+            island.style.top = `${finalPlaced[i].y.toFixed(1)}px`;
+        });
+    }
+
+    function showProgress() {
+        islands.forEach((island) => {
+            const { name } = island.dataset;
+            island.classList.toggle("explored", explored.has(name));
+            island.classList.toggle("uncharted", exploreMode && !revealed.has(name));
+        });
+        const countEl = sea.querySelector(".sea-count");
+        if (collapsed) {
+            countEl.textContent = "";
+        } else if (exploreMode) {
+            const found = islands.filter((island) => revealed.has(island.dataset.name)).length;
+            countEl.textContent =
+                found === islands.length ? `You've found all ${found} islands.` : `${found} of ${islands.length} islands found.`;
+        } else {
+            const found = islands.filter((island) => explored.has(island.dataset.name)).length;
+            countEl.textContent =
+                found === islands.length ? `You've explored all ${found} islands.` : `${found} of ${islands.length} islands explored.`;
+        }
+        pose.sync();
+    }
+
+    function reveal(i, ripple = true) {
+        const island = islands[i];
+        const name = island?.dataset.name;
+        if (!name || revealed.has(name)) return;
+        revealed.add(name);
+        island.classList.remove("uncharted");
+        try {
+            localStorage.setItem("revealed-islands", JSON.stringify([...revealed]));
+        } catch {}
+        if (exploreMode) {
+            saveRunStats();
+            const found = islands.filter((el) => revealed.has(el.dataset.name)).length;
+            sea.querySelector(".sea-count").textContent =
+                found === islands.length ? `You've found all ${found} islands.` : `${found} of ${islands.length} islands found.`;
+        }
+        fog.sync();
+        pose.sync();
+        if (ripple && !still.matches) {
+            const art = island.querySelector(".island-art")?.getBoundingClientRect();
+            if (art && (art.width || art.height)) {
+                document.dispatchEvent(
+                    new CustomEvent("splash", {
+                        detail: {
+                            x: art.left + art.width / 2 + scrollX,
+                            y: art.bottom - art.height * 0.14 + scrollY,
+                            wide: 32,
+                            push: 1.6,
+                            foam: 0.38,
+                        },
+                    }),
+                );
+            }
+        }
+        if (allFound()) scheduleCollapse();
+    }
+
+    function explore(i) {
+        reveal(i);
+        const { name } = islands[i].dataset;
+        if (explored.has(name)) return;
+        explored.add(name);
+        try {
+            localStorage.setItem("explored-islands", JSON.stringify([...explored]));
+        } catch {}
+        showProgress();
+    }
+
+    // A smooth segment from b to c. Handles scale with the segment, so short hops don't kink.
+    const curve = (a, b, c, d) => {
+        const reach = Math.min(64, Math.hypot(c[0] - b[0], c[1] - b[1]) * 0.36);
+        const handle = (from, to, sign, [x, y]) => {
+            const size = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+            return `${x + (sign * reach * (to[0] - from[0])) / size} ${y + (sign * reach * (to[1] - from[1])) / size}`;
+        };
+        return `C${handle(a, c, 1, b)} ${handle(b, d, -1, c)} ${c[0]} ${c[1]}`;
+    };
+
+    function place(x, y, { discover = false } = {}) {
+        const now = performance.now();
+        const seconds = Math.min(0.1, Math.max(0.004, (now - moved) / 1000));
+        const turn = x - at.x;
+        const stepDist = Math.hypot(turn, y - at.y);
+        if (frame > 0 && exploreMode) sailedPx += stepDist;
+        const fast = Math.min(1, stepDist / seconds / 600);
+        moved = now;
+        if (Math.abs(turn) > 0.5) {
+            const nextWest = turn < 0;
+            if (nextWest !== facingWest) {
+                facingWest = nextWest;
+                ship.classList.toggle("west", facingWest);
+            }
+        }
+        const ahead = shipWidth * (facingWest ? -0.3 : 0.3);
+        bow += (ahead - bow) * (1 - Math.exp(-seconds * 9));
+        at = { x, y };
+        ship.style.translate = `${x}px ${y}px`;
+        surge(pace + (fast - pace) * (1 - Math.exp(-seconds * 7)));
+        sea.dispatchEvent(new CustomEvent("wake", { bubbles: true, detail: { x: x + bow, y } }));
+        const range = sightRange();
+        const shouldDiscover = frame > 0 || discover;
+        islands.forEach((island, i) => {
+            island.classList.toggle("passing", frame > 0 && gap(middles[i], at) < NEAR * 1.6);
+            if (shouldDiscover && ((middles[i] && gap(middles[i], at) < range) || (docks[i] && gap(docks[i], at) < range))) {
+                reveal(i);
+            }
+        });
+        if (exploreMode) fog.stamp(x, y);
+        fog.sync();
+        pose.sync();
+        if (!isSailing) {
+            isSailing = true;
+            ship.classList.add("sailing");
+        }
+        clearTimeout(settling);
+        settling = setTimeout(settle, 120);
+    }
+
+    // The faster the ship goes, the higher its bow and the water it throws up.
+    function surge(to) {
+        pace = to;
+        ship.style.setProperty("--pace", still.matches ? 0 : pace.toFixed(3));
+    }
+
+    // Lets the bow back down once the ship stands still. The stylesheet makes that gradual.
+    function settle() {
+        surge(0);
+        isSailing = false;
+        ship.classList.remove("sailing");
+        islands.forEach((island) => island.classList.remove("passing"));
+    }
+
+    function chart() {
+        if (collapsed) {
+            const box = sea.getBoundingClientRect();
+            seaTop = box.top + scrollY;
+            seaWidth = sea.clientWidth;
+            seaHeight = sea.clientHeight;
+            shipWidth = ship.clientWidth || 118;
+            ship.classList.add("ready");
+            fog.resize();
+            fog.sync();
+            pose.sync();
+            return;
+        }
+        if (exploreMode && islandsEl.clientWidth) scatter();
+        const box = sea.getBoundingClientRect();
+        seaTop = box.top + scrollY;
+        seaWidth = sea.clientWidth;
+        seaHeight = sea.clientHeight;
+        shipWidth = ship.clientWidth || 118;
+        const points = [];
+        docks = [];
+        middles = [];
+        for (const way of sea.querySelectorAll(".way")) {
+            const { x, y } = way.getBoundingClientRect();
+            const point = [x - box.x, y - box.y];
+            if (getComputedStyle(way).getPropertyValue("--dock").trim() === "1") docks.push({ x: point[0], y: point[1] });
+            points.push(point);
+        }
+        for (let i = 0; i < points.length; i += 2) {
+            middles.push({ x: (points[i][0] + points[i + 1][0]) / 2, y: (points[i][1] + points[i + 1][1]) / 2 });
+        }
+        let path = `M${points[0]}`;
+        for (let i = 1; i < points.length; i++) {
+            path += curve(points[i - 2] ?? points[i - 1], points[i - 1], points[i], points[i + 1] ?? points[i]);
+        }
+        route.setAttribute("d", path);
+        pulse.setAttribute("d", path);
+        const length = route.getTotalLength();
+        const parts = Math.max(1, Math.round(length / SAMPLE));
+        course = Array.from({ length: parts + 1 }, (_, i) => {
+            const { x, y } = route.getPointAtLength((length * i) / parts);
+            return { x, y };
+        });
+
+        // A new layout moves the docks, so a ship at one moves with it.
+        if (docked >= 0) {
+            const arrived = landing;
+            stop();
+            place(docks[docked].x, docks[docked].y);
+            facingWest = false;
+            ship.classList.remove("west");
+            arrived?.();
+        }
+        ship.classList.add("ready");
+        fog.resize();
+        fog.sync();
+        pose.sync();
+    }
+
+    function stop() {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        chosen = false;
+        landing = null;
+        speed = { x: 0, y: 0 };
+    }
+
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const smooth = (t) => t * t * (3 - 2 * t);
+    const closest = (points, spot) => points.reduce((best, point, i) => (gap(point, spot) < gap(points[best], spot) ? i : best), 0);
+
+    // The way to a point: direct open-sea sailing in Explore mode, or along the snake route in Classic mode.
+    function plot(to) {
+        if (exploreMode) {
+            const steps = Math.max(1, Math.ceil(gap(at, to) / SAMPLE));
+            return Array.from({ length: steps + 1 }, (_, i) => {
+                const t = i / steps;
+                return { x: at.x + (to.x - at.x) * t, y: at.y + (to.y - at.y) * t };
+            });
+        }
+        const [first, last] = [closest(course, at), closest(course, to)];
+        const steps = Math.max(1, Math.abs(last - first), Math.ceil(gap(at, to) / SAMPLE));
+        const blend = Math.min(1, 240 / (Math.abs(last - first) * SAMPLE || 1));
+        const [join, leave] = [course[first], course[last]];
+        const way = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const spot = course[Math.round(first + (last - first) * t)];
+            const off = 1 - smooth(Math.min(1, t / blend));
+            const out = smooth(Math.max(0, 1 - (1 - t) / blend));
+            way.push({
+                x: spot.x + (at.x - join.x) * off + (to.x - leave.x) * out,
+                y: spot.y + (at.y - join.y) * off + (to.y - leave.y) * out,
+            });
+        }
+        return way;
+    }
+
+    // Sails to a point, slowing down past each island on the way, then calls `arrived`.
+    function sail(to, { arrived, longest = LONGEST, watch = false } = {}) {
+        stop();
+        if (still.matches || gap(at, to) < 1) {
+            const distance = gap(at, to);
+            if (exploreMode && distance >= 1) sailedPx += distance;
+            place(to.x, to.y, { discover: distance >= 1 });
+            return arrived?.();
+        }
+        const way = plot(to);
+        const marks = [0];
+        for (let i = 1; i < way.length; i++) marks.push(marks[i - 1] + gap(way[i - 1], way[i]));
+        const total = marks.at(-1);
+        const passed = middles
+            .map((middle) => closest(way, middle))
+            .filter((i, n) => gap(way[i], middles[n]) < NEAR / 2 && marks[i] > 90 && total - marks[i] > 90)
+            .map((i) => marks[i]);
+        const baseCruise = exploreMode ? 560 : CRUISE;
+        const maxTime = exploreMode ? Math.min(longest, 3.2) : longest;
+        const cruise = Math.max(baseCruise, (total * 1.35) / maxTime);
+
+        // The page keeps up with the ship if you were watching it, until you scroll away yourself.
+        seaTop = sea.getBoundingClientRect().top + scrollY;
+        const top = seaTop - scrollY;
+        chosen = watch;
+        landing = arrived;
+        wandered = false;
+        watching = watch && at.y + top > 0 && at.y + top < innerHeight;
+        if (watching) scrollTo({ top: scrollY, behavior: "instant" }); // Ends a smooth scroll that is still going.
+        scrolled = scrollY;
+
+        let [sailed, i, last] = [0, 0, performance.now()];
+        const step = (now) => {
+            const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000));
+            last = now;
+            const ends = Math.min(1, 0.16 + sailed / 130, 0.1 + (total - sailed) / 170);
+            const beside = Math.max(0, ...passed.map((mark) => Math.exp(-(((sailed - mark) / 80) ** 2))));
+            sailed = Math.min(total, sailed + cruise * ends * (1 - beside * 0.6) * seconds);
+            while (i < way.length - 2 && marks[i + 1] < sailed) i++;
+            const t = Math.min(1, (sailed - marks[i]) / (marks[i + 1] - marks[i] || 1));
+            place(way[i].x + (way[i + 1].x - way[i].x) * t, way[i].y + (way[i + 1].y - way[i].y) * t);
+            if (watching && Math.abs(scrollY - scrolled) >= 2) {
+                watching = false;
+                wandered = true;
+            }
+            if (watching) keepInView();
+            scrolled = scrollY;
+            if (total - sailed > 0.5) {
+                frame = requestAnimationFrame(step);
+            } else {
+                frame = 0;
+                chosen = false;
+                place(to.x, to.y);
+                arrived?.();
+            }
+        };
+        frame = requestAnimationFrame(step);
+    }
+
+    function closeLog(giveFocus) {
+        if (open < 0) return;
+        const island = islands[open];
+        logs[open].hidden = true;
+        island.classList.remove("open");
+        open = -1;
+        if (giveFocus && document.activeElement !== ship) island.querySelector("a").focus({ preventScroll: true });
+        if (exploreMode && !collapsed && allFound()) scheduleCollapse();
+    }
+
+    function openLog(i, takeFocus) {
+        if (open !== i) closeLog(false);
+        open = i;
+        logs[i].hidden = false;
+        islands[i].classList.add("open");
+        if (collapsed) {
+            logs[i].style.removeProperty("margin-left");
+        } else if (!phone.matches) {
+            logs[i].style.removeProperty("margin-left");
+            const box = logs[i].getBoundingClientRect();
+            const base = parseFloat(getComputedStyle(logs[i]).marginLeft) || -box.width / 2;
+            const shift = box.left < 12 ? 12 - box.left : box.right > innerWidth - 12 ? innerWidth - 12 - box.right : 0;
+            if (shift) logs[i].style.marginLeft = `${base + shift}px`;
+        }
+        explore(i);
+        // With a mouse or a finger the ship keeps the arrow keys. From the keyboard, the log is read next.
+        (takeFocus || collapsed ? logs[i] : ship).focus({ preventScroll: true });
+        if (wandered) return; // The page stays where you put it.
+        // On phones the log covers the bottom of the screen, so the island moves up instead.
+        const [target, block] = phone.matches ? [islands[i], "start"] : [logs[i], "nearest"];
+        target.scrollIntoView({ block, behavior: still.matches ? "auto" : "smooth" });
+    }
+
+    function visit(i, takeFocus) {
+        if (collapsed) {
+            if (open === i) return closeLog(takeFocus);
+            return openLog(i, takeFocus);
+        }
+        steering = false;
+        wandered = false;
+        if (open !== i) closeLog(false);
+        docked = i;
+        sail(docks[i], { arrived: () => openLog(i, takeFocus), watch: true });
+    }
+
+    // Steering: the ship picks up speed while a key is held and glides to a stop after.
+    function steer() {
+        if (frame && steering) return;
+        stop();
+        steering = true;
+        wandered = false;
+        seaTop = sea.getBoundingClientRect().top + scrollY;
+        seaWidth = sea.clientWidth;
+        seaHeight = sea.clientHeight;
+        let last = performance.now();
+        const step = (now) => {
+            const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000));
+            last = now;
+            let [x, y] = [0, 0];
+            for (const key of held) {
+                x += KEYS[key][0];
+                y += KEYS[key][1];
+            }
+            const size = Math.hypot(x, y) || 1;
+            const ease = 1 - Math.exp(-seconds * 5);
+            const maxSpeed = exploreMode ? 480 : SPEED;
+            speed.x += ((x / size) * maxSpeed - speed.x) * ease;
+            speed.y += ((y / size) * maxSpeed - speed.y) * ease;
+            place(
+                Math.max(50, Math.min(seaWidth - 50, at.x + speed.x * seconds)),
+                Math.max(150, Math.min(seaHeight - 30, at.y + speed.y * seconds)),
+            );
+            keepInView();
+
+            const near = docks.findIndex((dock) => Math.hypot(dock.x - at.x, dock.y - at.y) < NEAR);
+            if (near !== docked) {
+                docked = near;
+                if (near >= 0) openLog(near, false);
+                else closeLog(false);
+            }
+            if (held.size || Math.hypot(speed.x, speed.y) > 6) {
+                frame = requestAnimationFrame(step);
+            } else {
+                frame = 0;
+                steering = false;
+            }
+        };
+        frame = requestAnimationFrame(step);
+    }
+
+    function keepInView() {
+        const y = at.y + seaTop - scrollY;
+        const past = Math.min(0, y - 170) + Math.max(0, y - innerHeight + 130);
+        if (past) scrollBy({ top: past, behavior: "instant" });
+    }
+
+    islands.forEach((island, i) => {
+        island.querySelector("a").addEventListener("click", (event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey) return; // Still a link, for a new tab.
+            event.preventDefault();
+            visit(i, event.detail === 0);
+        });
+        logs[i].querySelector(".log-close").addEventListener("click", () => closeLog(true));
+        logs[i].querySelector(".log-next").addEventListener("click", (event) => visit((i + 1) % islands.length, event.detail === 0));
+    });
+
+    // A click on open water sends the ship there, and gives you the arrow keys.
+    sea.addEventListener("click", (event) => {
+        if (collapsed) return;
+        if (event.target.closest("a, button, .log, .sea-greeting, .sea-guide, .voyage-hud, .voyage-prompt, .reward-card, .leaderboard-card")) return;
+        const box = sea.getBoundingClientRect();
+        const to = { x: event.clientX - box.x, y: Math.max(150, event.clientY - box.y) };
+        const near = docks.findIndex((dock) => Math.hypot(dock.x - to.x, dock.y - to.y) < NEAR);
+        steering = false;
+        ship.focus({ preventScroll: true });
+        if (near >= 0 && (!exploreMode || revealed.has(islands[near].dataset.name))) return visit(near, false);
+        closeLog(false);
+        docked = -1;
+        sail(to, {
+            watch: true,
+            arrived: () => {
+                const hit = docks.findIndex((dock) => Math.hypot(dock.x - at.x, dock.y - at.y) < NEAR);
+                if (hit >= 0) {
+                    docked = hit;
+                    openLog(hit, false);
+                }
+            },
+        });
+    });
+
+    sea.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") return closeLog(true);
+        if (collapsed) return;
+        const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+        if (!KEYS[key] || document.activeElement !== ship || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        held.add(key);
+        steer();
+    });
+    addEventListener("keyup", (event) => held.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key));
+    ship.addEventListener("blur", () => held.clear());
+
+    // On phones, the ship follows you down the page until you open a log.
+    const visible = new IntersectionObserver((entries) => {
+        if (!phone.matches || !docks.length || open >= 0 || chosen) return;
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            docked = islands.indexOf(entry.target);
+            sail(docks[docked], { longest: 1.2 });
+        }
+    }, { rootMargin: "-50% 0px -50% 0px" });
+
+    // ---------------------------------------------------------------------------
+    // WebGL2 three-state Fog of War: drifting ocean clouds that part around the ship,
+    // leave a thinned searched-water trail, and permanently clear around discovered islands.
+
+    function createFog() {
+        const canvas = document.createElement("canvas");
+        canvas.className = "sea-fog";
+        canvas.setAttribute("aria-hidden", "true");
+        const gl = canvas.getContext("webgl2", {
+            antialias: false,
+            depth: false,
+            alpha: true,
+            premultipliedAlpha: true,
+            powerPreference: "low-power",
+            failIfMajorPerformanceCaveat: true,
+        });
+        if (!gl) return { resize() {}, sync() {}, stamp() {}, clearTrail() {} };
+        sea.append(canvas);
+
+        const SCALE = 0.4;
+        const FOG_SPARE = 160;
+        const NOISE_SIZE = 128;
+        const TRAIL_W = 128;
+        const TRAIL_H = 256;
+        const trailData = new Uint8Array(TRAIL_W * TRAIL_H);
+        const packed = new Float32Array(16 * 4);
+        let noiseData = null;
+
+        function buildFogNoise() {
+            const out = new Uint8Array(NOISE_SIZE * NOISE_SIZE * 2);
+            const h2 = (ix, iy, p, seed) => {
+                const wx = ((ix % p) + p) % p;
+                const wy = ((iy % p) + p) % p;
+                let n = Math.imul(wx, 374761393) + Math.imul(wy, 668265263) + Math.imul(seed, 1442695041);
+                n = (n ^ (n >>> 13)) >>> 0;
+                n = Math.imul(n, 1274126177) >>> 0;
+                return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+            };
+            const octaves = [[4, 0.5], [8, 0.25], [16, 0.125], [32, 0.0625]];
+            const sampleChannel = (u, v, seed) => {
+                let sum = 0;
+                for (const [p, amp] of octaves) {
+                    const fx = u * p;
+                    const fy = v * p;
+                    const ix = Math.floor(fx);
+                    const iy = Math.floor(fy);
+                    const tx = fx - ix;
+                    const ty = fy - iy;
+                    const sx = tx * tx * (3 - 2 * tx);
+                    const sy = ty * ty * (3 - 2 * ty);
+                    const a = h2(ix, iy, p, seed);
+                    const b = h2(ix + 1, iy, p, seed);
+                    const c = h2(ix, iy + 1, p, seed);
+                    const d = h2(ix + 1, iy + 1, p, seed);
+                    const topRow = a + (b - a) * sx;
+                    const botRow = c + (d - c) * sx;
+                    sum += amp * (topRow + (botRow - topRow) * sy);
+                }
+                return Math.min(255, Math.max(0, Math.round((sum / 0.9375) * 255)));
+            };
+            for (let y = 0; y < NOISE_SIZE; y++) {
+                const v = y / NOISE_SIZE;
+                for (let x = 0; x < NOISE_SIZE; x++) {
+                    const u = x / NOISE_SIZE;
+                    const idx = (y * NOISE_SIZE + x) * 2;
+                    out[idx] = sampleChannel(u, v, 11);
+                    out[idx + 1] = sampleChannel(u, v, 47);
+                }
+            }
+            return out;
+        }
+
+        const VERSION = "#version 300 es\nprecision highp float;\n";
+        const VERT = `${VERSION}
+            in vec2 pos;
+            void main() { gl_Position = vec4(pos, 0.0, 1.0); }`;
+        const FRAG = `${VERSION}
+            uniform sampler2D trail;
+            uniform sampler2D noiseTex;
+            uniform vec2 bandSize, sliceSize, pxScale;
+            uniform float sliceOffset, time, fade, opacity;
+            uniform vec3 fogBase, fogLight, fogShadow, shipPos;
+            uniform int count;
+            uniform vec4 spots[16];
+            out vec4 outCol;
+
+            void main() {
+                if (fade <= 0.002) discard;
+                vec2 p = vec2(gl_FragCoord.x / pxScale.x, sliceSize.y - gl_FragCoord.y / pxScale.y + sliceOffset);
+                float edgeY = smoothstep(0.0, 88.0, p.y) * smoothstep(0.0, 96.0, bandSize.y - p.y);
+                if (edgeY <= 0.002) discard;
+
+                float n1 = texture(noiseTex, p * 0.001375 + vec2(time * 0.01125, time * 0.0045)).r;
+                float n2 = texture(noiseTex, p * 0.002875 - vec2(time * 0.0080, -time * 0.0060) + 0.37).g;
+                float cloud = clamp(n1 * 0.62 + n2 * 0.38, 0.0, 1.0);
+                float warp = (cloud - 0.5) * 76.0;
+
+                float clear = 0.0;
+                float sd = length(p - shipPos.xy) + warp * 0.65;
+                clear = max(clear, 1.0 - smoothstep(shipPos.z * 0.55, shipPos.z * 1.18, sd));
+
+                for (int i = 0; i < 16; i++) {
+                    if (i >= count) break;
+                    vec4 s = spots[i];
+                    if (s.w <= 0.001) continue;
+                    float d = length(p - s.xy) + warp;
+                    float r = s.z * (0.35 + 0.65 * s.w);
+                    float c = (1.0 - smoothstep(r * 0.55, r * 1.05, d)) * s.w;
+                    clear = max(clear, c);
+                }
+
+                float visited = texture(trail, clamp(p / max(bandSize, vec2(1.0)), 0.0, 1.0)).r;
+                clear = max(clear, visited * 0.55);
+
+                float thick = clamp(1.0 - clear, 0.0, 1.0);
+                float density = thick * edgeY * fade * opacity * (0.82 + 0.24 * smoothstep(0.2, 0.85, cloud));
+                float rim = smoothstep(0.08, 0.35, thick) * (1.0 - smoothstep(0.35, 0.8, thick)) * edgeY * fade;
+                vec3 col = mix(fogShadow, fogBase, smoothstep(0.18, 0.72, cloud));
+                col = mix(col, fogLight, smoothstep(0.55, 0.96, cloud) * 0.55 + rim * 0.42);
+                float alpha = clamp(density, 0.0, 0.98);
+                outCol = vec4(col * alpha, alpha);
+            }`;
+
+        let prog, u, vbo, trailTex, noiseTex;
+        let bandTop = 0;
+        let width = 1;
+        let bandHeight = 1;
+        let sliceTop = 0;
+        let sliceH = 1;
+        let hidden = false;
+        let centers = [];
+        let openState = islands.map((el) => (revealed.has(el.dataset.name) ? 1 : 0));
+        let globalFade = exploreMode && revealed.size < islands.length ? 1 : 0;
+        let lastStamp = null;
+        let trailDirty = false;
+        let inView = true;
+        let raf = 0;
+        let last = 0;
+        let clock = 12;
+
+        function readColor(name) {
+            canvas.style.color = `var(${name})`;
+            const m = getComputedStyle(canvas).color.match(/[\d.]+/g);
+            return m ? m.slice(0, 3).map((n) => Number(n) / 255) : [0.5, 0.6, 0.7];
+        }
+
+        function prepare() {
+            prog = gl.createProgram();
+            for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+                const s = gl.createShader(type);
+                gl.shaderSource(s, src);
+                gl.compileShader(s);
+                gl.attachShader(prog, s);
+            }
+            gl.bindAttribLocation(prog, 0, "pos");
+            gl.linkProgram(prog);
+            u = {};
+            for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
+                const name = gl.getActiveUniform(prog, i).name.replace("[0]", "");
+                u[name] = gl.getUniformLocation(prog, name);
+            }
+            vbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+            trailTex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, trailTex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            if (!noiseData) noiseData = buildFogNoise();
+            noiseTex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, NOISE_SIZE, NOISE_SIZE, 0, gl.RG, gl.UNSIGNED_BYTE, noiseData);
+            trailDirty = true;
+            hidden = false;
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            recolour();
+        }
+
+        function recolour() {
+            gl.useProgram(prog);
+            gl.uniform3f(u.fogBase, ...readColor("--fog-base"));
+            gl.uniform3f(u.fogLight, ...readColor("--fog-light"));
+            gl.uniform3f(u.fogShadow, ...readColor("--fog-shadow"));
+            gl.uniform1f(u.opacity, parseFloat(getComputedStyle(canvas).getPropertyValue("--fog-opacity")) || 0.96);
+            draw();
+        }
+
+        function uploadTrail() {
+            if (!trailDirty) return;
+            trailDirty = false;
+            gl.bindTexture(gl.TEXTURE_2D, trailTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, TRAIL_W, TRAIL_H, 0, gl.RED, gl.UNSIGNED_BYTE, trailData);
+        }
+
+        function stamp(x, y) {
+            if (!exploreMode || bandHeight <= 1 || width <= 1) return;
+            const lx = x;
+            const ly = y - bandTop;
+            if (lastStamp && Math.hypot(lx - lastStamp.x, ly - lastStamp.y) < 18) return;
+            lastStamp = { x: lx, y: ly };
+            const rPx = phone.matches ? 105 : 138;
+            const cx = (lx / width) * TRAIL_W;
+            const cy = (ly / bandHeight) * TRAIL_H;
+            const rx = (rPx / width) * TRAIL_W;
+            const ry = (rPx / bandHeight) * TRAIL_H;
+            const x0 = Math.max(0, Math.floor(cx - rx));
+            const x1 = Math.min(TRAIL_W - 1, Math.ceil(cx + rx));
+            const y0 = Math.max(0, Math.floor(cy - ry));
+            const y1 = Math.min(TRAIL_H - 1, Math.ceil(cy + ry));
+            for (let ty = y0; ty <= y1; ty++) {
+                for (let tx = x0; tx <= x1; tx++) {
+                    const d = Math.hypot((tx - cx) / rx, (ty - cy) / ry);
+                    if (d >= 1) continue;
+                    const val = Math.round((1 - d * d) * 255);
+                    const idx = ty * TRAIL_W + tx;
+                    if (val > trailData[idx]) {
+                        trailData[idx] = val;
+                        trailDirty = true;
+                    }
+                }
+            }
+        }
+
+        function clearTrail() {
+            trailData.fill(0);
+            lastStamp = null;
+            trailDirty = true;
+        }
+
+        function follow(always) {
+            const neededH = Math.max(1, Math.min(bandHeight, innerHeight + 2 * FOG_SPARE));
+            const viewTop = scrollY - seaTop;
+            const maxTop = bandTop + Math.max(0, bandHeight - neededH);
+            const wanted = Math.round(Math.max(bandTop, Math.min(viewTop - (neededH - innerHeight) / 2, maxTop)));
+            const roomTop = viewTop - sliceTop;
+            const roomBot = sliceTop + sliceH - (viewTop + innerHeight);
+            const needMove = (roomTop < FOG_SPARE / 2 && sliceTop > bandTop) || (roomBot < FOG_SPARE / 2 && sliceTop < maxTop);
+            if (always || neededH !== sliceH || (needMove && wanted !== sliceTop)) {
+                sliceH = neededH;
+                sliceTop = wanted;
+                canvas.style.top = `${sliceTop}px`;
+                canvas.style.height = `${sliceH}px`;
+                const nextW = Math.max(1, Math.round(width * SCALE));
+                const nextH = Math.max(1, Math.round(sliceH * SCALE));
+                if (canvas.width !== nextW) canvas.width = nextW;
+                if (canvas.height !== nextH) canvas.height = nextH;
+                draw();
+            }
+        }
+
+        function draw() {
+            if (!prog || !canvas.width || !canvas.height) return;
+            if (globalFade <= 0.002) {
+                if (!hidden) {
+                    gl.viewport(0, 0, canvas.width, canvas.height);
+                    gl.clearColor(0, 0, 0, 0);
+                    gl.clear(gl.COLOR_BUFFER_BIT);
+                    canvas.style.visibility = "hidden";
+                    hidden = true;
+                }
+                return;
+            }
+            if (hidden) {
+                canvas.style.visibility = "";
+                hidden = false;
+            }
+            uploadTrail();
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+
+            gl.useProgram(prog);
+            gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, trailTex);
+            gl.uniform1i(u.trail, 0);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+            gl.uniform1i(u.noiseTex, 1);
+            gl.uniform2f(u.bandSize, width, bandHeight);
+            gl.uniform2f(u.sliceSize, width, sliceH);
+            gl.uniform2f(u.pxScale, canvas.width / width, canvas.height / sliceH);
+            gl.uniform1f(u.sliceOffset, sliceTop - bandTop);
+            gl.uniform1f(u.time, clock);
+            gl.uniform1f(u.fade, globalFade);
+            gl.uniform3f(u.shipPos, at.x, at.y - bandTop, phone.matches ? 115 : 148);
+            const spotR = phone.matches ? 165 : 210;
+            const n = Math.min(16, centers.length);
+            for (let i = 0; i < n; i++) {
+                packed[i * 4] = centers[i].x;
+                packed[i * 4 + 1] = centers[i].y;
+                packed[i * 4 + 2] = spotR;
+                packed[i * 4 + 3] = openState[i] ?? 0;
+            }
+            gl.uniform1i(u.count, n);
+            gl.uniform4fv(u.spots, packed);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
+        function needsLoop() {
+            const wantFade = exploreMode && islands.some((el) => !revealed.has(el.dataset.name)) ? 1 : 0;
+            const opening = islands.some((el, i) => Math.abs((revealed.has(el.dataset.name) ? 1 : 0) - (openState[i] ?? 0)) > 0.002);
+            return !still.matches && !document.hidden && inView && (globalFade > 0.002 || wantFade > 0 || opening);
+        }
+
+        function tick(now) {
+            raf = 0;
+            const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
+            last = now;
+            clock += dt;
+            const easeOpen = 1 - Math.exp(-dt * 3.5);
+            islands.forEach((el, i) => {
+                const target = revealed.has(el.dataset.name) ? 1 : 0;
+                openState[i] += (target - (openState[i] ?? 0)) * easeOpen;
+                if (Math.abs(target - openState[i]) < 0.002) openState[i] = target;
+            });
+            const wantFade = exploreMode && islands.some((el) => !revealed.has(el.dataset.name)) ? 1 : 0;
+            globalFade += (wantFade - globalFade) * (1 - Math.exp(-dt * 4.2));
+            if (Math.abs(wantFade - globalFade) < 0.002) globalFade = wantFade;
+            draw();
+            if (needsLoop()) raf = requestAnimationFrame(tick);
+            else last = 0;
+        }
+
+        function run() {
+            if (raf || !needsLoop()) return;
+            last = performance.now();
+            raf = requestAnimationFrame(tick);
+        }
+
+        function sync() {
+            const wantFade = exploreMode && islands.some((el) => !revealed.has(el.dataset.name)) ? 1 : 0;
+            if (still.matches) {
+                islands.forEach((el, i) => (openState[i] = revealed.has(el.dataset.name) ? 1 : 0));
+                globalFade = wantFade;
+                if (globalFade > 0.002) follow(true);
+                else draw();
+                return;
+            }
+            const wasHidden = hidden;
+            run();
+            if (!raf || wasHidden) draw();
+        }
+
+        function resize() {
+            const seaBox = sea.getBoundingClientRect();
+            const iBox = islandsEl.getBoundingClientRect();
+            bandTop = Math.max(0, Math.round(iBox.top - seaBox.top - 72));
+            width = Math.max(1, sea.clientWidth);
+            bandHeight = Math.max(1, Math.round(iBox.height + 160));
+            centers = islands.map((island) => {
+                const a = island.querySelector("a").getBoundingClientRect();
+                return { x: a.left + a.width / 2 - seaBox.left, y: a.top - seaBox.top - bandTop + a.height * 0.56 };
+            });
+            follow(true);
+        }
+
+        canvas.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            cancelAnimationFrame(raf);
+            raf = 0;
+        });
+        canvas.addEventListener("webglcontextrestored", () => {
+            prepare();
+            resize();
+            run();
+        });
+
+        prepare();
+        addEventListener("scroll", () => {
+            if (globalFade > 0.002) follow(false);
+        }, { passive: true });
+        new MutationObserver(recolour).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolour);
+        new IntersectionObserver(([entry]) => {
+            inView = entry.isIntersecting;
+            if (inView) run();
+        }).observe(sea);
+        still.addEventListener("change", sync);
+        document.addEventListener("visibilitychange", run);
+        return { resize, sync, stamp, clearTrail, recolour };
+    }
+
+    // ---------------------------------------------------------------------------
+    // Side navigation HUD: One Piece Log Pose compass, Explore toggle, and New sea reshuffle.
+
+    function createHud() {
+        const hud = document.createElement("aside");
+        hud.className = "voyage-hud";
+        hud.setAttribute("aria-label", "Voyage navigation");
+        hud.innerHTML = `
+            <button type="button" class="log-pose" data-target="" data-angle="0" aria-label="Log Pose pointing to next island">
+                <svg viewBox="0 0 80 80" aria-hidden="true">
+                    <circle class="pose-glass" cx="40" cy="40" r="34"/>
+                    <circle class="pose-pulse" cx="40" cy="40" r="30"/>
+                    <g class="pose-ticks">
+                        <line x1="40" y1="10" x2="40" y2="16"/>
+                        <line x1="70" y1="40" x2="64" y2="40"/>
+                        <line x1="40" y1="70" x2="40" y2="64"/>
+                        <line x1="10" y1="40" x2="16" y2="40"/>
+                    </g>
+                    <g class="pose-needle" transform="rotate(0 40 40)">
+                        <polygon class="pose-north" points="40,12 45.5,40 34.5,40"/>
+                        <polygon class="pose-south" points="40,66 44.5,40 35.5,40"/>
+                    </g>
+                    <circle class="pose-pivot" cx="40" cy="40" r="4.5"/>
+                    <ellipse class="pose-sheen" cx="30" cy="24" rx="11" ry="6" transform="rotate(-24 30 24)"/>
+                    <circle class="pose-bezel-inner" cx="40" cy="40" r="30.5"/>
+                    <circle class="pose-bezel" cx="40" cy="40" r="34"/>
+                </svg>
+            </button>
+            <div class="pose-meta">
+                <span class="pose-label">Log Pose</span>
+                <span class="pose-status">1/8 found</span>
+                <span class="pose-hint"></span>
+            </div>
+            <div class="hud-actions">
+                <button type="button" class="hud-toggle" role="switch" aria-checked="${exploreMode}">
+                    <span>Explore</span>
+                    <span class="hud-switch" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="hud-shuffle"${exploreMode ? "" : " hidden"}>New sea</button>
+            </div>`;
+        sea.append(hud);
+
+        const poseBtn = hud.querySelector(".log-pose");
+        const needle = hud.querySelector(".pose-needle");
+        const statusEl = hud.querySelector(".pose-status");
+        const hintEl = hud.querySelector(".pose-hint");
+        const toggleBtn = hud.querySelector(".hud-toggle");
+        const shuffleBtn = hud.querySelector(".hud-shuffle");
+
+        let angle = 0;
+        let vel = 0;
+        let goal = 0;
+        let raf = 0;
+        let last = 0;
+
+        const targetSpot = (i) => {
+            if (i < 0) return null;
+            if (docks[i] && middles[i]) return middles[i];
+            const seaBox = sea.getBoundingClientRect();
+            const a = islands[i].querySelector("a").getBoundingClientRect();
+            return { x: a.left + a.width / 2 - seaBox.left, y: a.top + a.height / 2 - seaBox.top };
+        };
+
+        function stepNeedle(now) {
+            raf = 0;
+            const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
+            last = now;
+            const diff = ((goal - angle + 540) % 360) - 180;
+            const w = 14;
+            const z = 0.55;
+            const acc = w * w * diff - 2 * z * w * vel;
+            vel += acc * dt;
+            angle += vel * dt;
+            if (Math.abs(diff) < 0.08 && Math.abs(vel) < 0.08) {
+                angle = goal;
+                vel = 0;
+            }
+            needle.setAttribute("transform", `rotate(${angle.toFixed(2)} 40 40)`);
+            poseBtn.dataset.angle = String(Math.round(((angle % 360) + 360) % 360));
+            if (vel !== 0 || Math.abs(((goal - angle + 540) % 360) - 180) >= 0.08) {
+                raf = requestAnimationFrame(stepNeedle);
+            } else {
+                last = 0;
+            }
+        }
+
+        // Quiet inline Log Pose emblem beside "Projects" — zero floating side widget until playing.
+        const titleEl = sea.querySelector(".sea-title");
+        const emblemBtn = document.createElement("button");
+        emblemBtn.type = "button";
+        emblemBtn.className = "sea-emblem";
+        emblemBtn.setAttribute("aria-label", "Log Pose");
+        emblemBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,5 14.5,12 12,11 9.5,12" fill="currentColor" stroke="none"/><polygon points="12,19 14,12 12,13 10,12" opacity="0.55" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="var(--theme)"/></svg>`;
+        const seaScoresBtn = document.createElement("button");
+        seaScoresBtn.type = "button";
+        seaScoresBtn.className = "sea-scores-btn";
+        seaScoresBtn.hidden = !exploreMode;
+        seaScoresBtn.setAttribute("aria-label", "View scoreboard");
+        seaScoresBtn.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M5 5.5H3a2 2 0 0 0 2 2.5"/><path d="M15 5.5h2a2 2 0 0 1-2 2.5"/><path d="M10 13v3"/><path d="M7 16h6"/></svg><span>Scores</span>`;
+        titleEl.append(emblemBtn, seaScoresBtn);
+
+        // Mini-game invitation shown when clicking the Log Pose emblem.
+        const promptEl = document.createElement("section");
+        promptEl.className = "voyage-prompt";
+        promptEl.hidden = true;
+        promptEl.setAttribute("aria-label", "Mini-game invitation");
+        promptEl.innerHTML = `
+            <div class="vp-copy">
+                <p class="vp-title">Do you want to play the mini-game?</p>
+                <p class="vp-sub">Navigate the fog with your Log Pose to find all 8 islands and post a score.</p>
+            </div>
+            <div class="vp-actions">
+                <button type="button" class="vp-play">Play mini-game</button>
+                <button type="button" class="vp-decline">No thanks, show list &amp; scores</button>
+            </div>
+            <button type="button" class="vp-close" aria-label="Close">×</button>`;
+        islandsEl.before(promptEl);
+
+        // Silent Straw Hat mark shown beside Easter Egg scores with no tooltip or explanation.
+        const STRAW_HAT_SVG = `<svg class="lb-strawhat" viewBox="0 0 28 18" width="22" height="14" aria-hidden="true"><path d="M2 12.6c4.2-1.9 20-1.9 24 0 .6.3.4 1.1-.3 1.3-5.8 1.5-17.6 1.5-23.4 0-.7-.2-.9-1-.3-1.3Z" fill="#e5b84b" stroke="#6b4b12" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.6 11.2c.2-4.8 3.1-8.1 7.4-8.1s7.2 3.3 7.4 8.1" fill="#f3c95b" stroke="#6b4b12" stroke-width="1.2"/><path d="M6.7 9.6c3.8-.9 10.8-.9 14.6 0l.2 2c-4-.9-11-.9-15 0l.2-2Z" fill="#d93829" stroke="#7d1911" stroke-width="0.9"/></svg>`;
+
+        // Laugh Tale Bounty Reward card shown above the collapsed project list after a secret run.
+        const rewardCard = document.createElement("section");
+        rewardCard.className = "reward-card";
+        rewardCard.hidden = true;
+        rewardCard.setAttribute("aria-label", "Laugh Tale reward");
+        rewardCard.innerHTML = `
+            <div class="reward-crest" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <path d="M12 30h40v20a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V30Z" fill="#7b4a2b" stroke="#2f3645" stroke-width="2"/>
+                    <path d="M12 30c0-8 9-14 20-14s20 6 20 14H12Z" fill="#a86432" stroke="#2f3645" stroke-width="2"/>
+                    <path d="M12 38h40" stroke="#e0b35a" stroke-width="4"/>
+                    <rect x="27" y="32" width="10" height="12" rx="2" fill="#e0b35a" stroke="#2f3645" stroke-width="1.8"/>
+                    <circle cx="32" cy="38" r="1.8" fill="#2f3645"/>
+                    <path d="M21 15l4-7 7 5 7-5 4 7-2 4H23l-2-4Z" fill="#ffd873" stroke="#855e1e" stroke-width="1.6" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div class="reward-content">
+                <p class="reward-eyebrow">Laugh Tale Reached · Secret Voyage</p>
+                <div class="reward-head">
+                    <h3>Pirate King of Vss Log</h3>
+                    <span class="reward-bounty"></span>
+                </div>
+                <p class="reward-body"></p>
+            </div>
+            <div class="reward-actions">
+                <button type="button" class="reward-replay">Sail again</button>
+            </div>
+            <button type="button" class="reward-close" aria-label="Close reward">×</button>`;
+        islandsEl.before(rewardCard);
+
+        const bountyEl = rewardCard.querySelector(".reward-bounty");
+        const rewardBody = rewardCard.querySelector(".reward-body");
+
+        function hideReward() {
+            rewardCard.hidden = true;
+        }
+
+        function showReward(run) {
+            const stats = run ?? currentRunStats();
+            const bounty = run?.score ?? computeScore(stats.timeMs, stats.distancePx);
+            kingUnlocked = true;
+            secretRun = false;
+            if (bounty > bestBounty) bestBounty = bounty;
+            sea.classList.add("king");
+            try {
+                localStorage.setItem("grandline-reward", "1");
+                localStorage.setItem("grandline-bounty", String(bestBounty));
+                localStorage.removeItem("voyage-secret");
+            } catch {}
+            bountyEl.textContent = formatBounty(bounty);
+            rewardBody.textContent = `Charted all ${islands.length} islands in ${formatTime(stats.timeMs)} over ${formatDistance(stats.distancePx)}. Your ship now sails with the Pirate King's golden crest.`;
+            rewardCard.hidden = false;
+            burstSplash();
+            showToast("Laugh Tale reached — Pirate King crest unlocked!");
+        }
+
+        rewardCard.querySelector(".reward-close").addEventListener("click", hideReward);
+        rewardCard.querySelector(".reward-replay").addEventListener("click", () => enterExplore(true));
+
+        // Grand Line Leaderboard card (global Cloudflare Pages KV with automatic localStorage fallback).
+        const lbCard = document.createElement("section");
+        lbCard.className = "leaderboard-card";
+        lbCard.hidden = true;
+        lbCard.setAttribute("aria-label", "Grand Line Leaderboard");
+        lbCard.innerHTML = `
+            <div class="lb-head">
+                <div>
+                    <p class="lb-eyebrow">Grand Line Rankings</p>
+                    <div class="lb-title-row">
+                        <h3>Voyage Leaderboard</h3>
+                        <span class="lb-mode">Local board</span>
+                    </div>
+                </div>
+                <div class="lb-sorts" role="group" aria-label="Sort leaderboard">
+                    <button type="button" class="lb-sort" data-sort="score" aria-pressed="true">Score</button>
+                    <button type="button" class="lb-sort" data-sort="time" aria-pressed="false">Fastest</button>
+                    <button type="button" class="lb-sort" data-sort="distance" aria-pressed="false">Shortest</button>
+                </div>
+                <button type="button" class="lb-close" aria-label="Close leaderboard">×</button>
+            </div>
+            <div class="lb-submit" hidden>
+                <div class="lb-run-stats">
+                    <span class="lb-stat"><strong>Score</strong> <span class="lb-run-score"></span></span>
+                    <span class="lb-stat"><strong>Time</strong> <span class="lb-run-time"></span></span>
+                    <span class="lb-stat"><strong>Distance</strong> <span class="lb-run-dist"></span></span>
+                </div>
+                <form class="lb-form">
+                    <input type="text" class="lb-name" maxlength="20" placeholder="Sailor name" aria-label="Sailor name" autocomplete="nickname">
+                    <button type="submit" class="lb-post">Post score</button>
+                </form>
+            </div>
+            <p class="lb-posted" hidden role="status"></p>
+            <div class="lb-table-wrap">
+                <table class="lb-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">#</th>
+                            <th scope="col">Sailor</th>
+                            <th scope="col">Score</th>
+                            <th scope="col">Time</th>
+                            <th scope="col">Distance</th>
+                        </tr>
+                    </thead>
+                    <tbody class="lb-rows"></tbody>
+                </table>
+                <p class="lb-empty">No voyages charted yet — post the first score!</p>
+            </div>`;
+        rewardCard.after(lbCard);
+
+        const lbModeEl = lbCard.querySelector(".lb-mode");
+        const lbSubmitEl = lbCard.querySelector(".lb-submit");
+        const lbRunScoreEl = lbCard.querySelector(".lb-run-score");
+        const lbRunTimeEl = lbCard.querySelector(".lb-run-time");
+        const lbRunDistEl = lbCard.querySelector(".lb-run-dist");
+        const lbForm = lbCard.querySelector(".lb-form");
+        const lbNameInput = lbCard.querySelector(".lb-name");
+        const lbPostBtn = lbCard.querySelector(".lb-post");
+        const lbPostedEl = lbCard.querySelector(".lb-posted");
+        const lbRowsEl = lbCard.querySelector(".lb-rows");
+        const lbEmptyEl = lbCard.querySelector(".lb-empty");
+        const lbSortBtns = [...lbCard.querySelectorAll(".lb-sort")];
+
+        let lbEntries = [];
+        let lbMode = "local";
+        let lbSort = "score";
+        let lbMyId = "";
+        let lbRun = null;
+
+        try {
+            lbNameInput.value = localStorage.getItem("grandline-sailor") ?? "";
+        } catch {}
+
+        const readLocalBoard = () => {
+            try {
+                const parsed = JSON.parse(localStorage.getItem("grandline-leaderboard") ?? "[]");
+                return Array.isArray(parsed) ? parsed : [];
+            } catch {
+                return [];
+            }
+        };
+
+        const writeLocalBoard = (entries) => {
+            try {
+                localStorage.setItem("grandline-leaderboard", JSON.stringify(entries.slice(0, MAX_LEADERBOARD)));
+            } catch {}
+        };
+
+        function renderLeaderboard() {
+            lbModeEl.textContent = lbMode === "global" ? "Global board" : "Local board";
+            lbModeEl.dataset.mode = lbMode;
+            const sorted = sortLeaderboard(lbEntries, lbSort).slice(0, MAX_LEADERBOARD);
+            lbRowsEl.replaceChildren();
+            lbEmptyEl.hidden = sorted.length > 0;
+            lbCard.querySelector(".lb-table").hidden = sorted.length === 0;
+            sorted.forEach((entry, i) => {
+                const tr = document.createElement("tr");
+                tr.className = "lb-row";
+                if (entry.secret) tr.classList.add("secret");
+                if (lbMyId && entry.id === lbMyId) tr.classList.add("mine");
+                if (i < 3) tr.dataset.rank = String(i + 1);
+
+                const rankTd = document.createElement("td");
+                rankTd.className = "lb-col-rank";
+                rankTd.textContent = `#${i + 1}`;
+
+                const nameTd = document.createElement("td");
+                nameTd.className = "lb-col-name";
+                nameTd.textContent = sanitizeName(entry.name);
+
+                const scoreTd = document.createElement("td");
+                scoreTd.className = "lb-col-score";
+                if (entry.secret) {
+                    const wrap = document.createElement("span");
+                    wrap.className = "lb-score-wrap";
+                    const val = document.createElement("span");
+                    val.textContent = formatBounty(entry.score);
+                    wrap.append(val);
+                    wrap.insertAdjacentHTML("beforeend", STRAW_HAT_SVG);
+                    scoreTd.append(wrap);
+                } else {
+                    scoreTd.textContent = formatBounty(entry.score);
+                }
+
+                const timeTd = document.createElement("td");
+                timeTd.className = "lb-col-time";
+                timeTd.textContent = formatTime(entry.timeMs);
+
+                const distTd = document.createElement("td");
+                distTd.className = "lb-col-dist";
+                distTd.textContent = formatDistance(entry.distancePx);
+
+                tr.append(rankTd, nameTd, scoreTd, timeTd, distTd);
+                lbRowsEl.append(tr);
+            });
+        }
+
+        function updateSubmitStrip() {
+            const showForm = Boolean(lbRun && !lbRun.submitted);
+            lbSubmitEl.hidden = !showForm;
+            if (showForm) {
+                lbRunScoreEl.classList.toggle("secret", Boolean(lbRun.secret));
+                lbRunScoreEl.textContent = formatBounty(lbRun.score);
+                if (lbRun.secret) lbRunScoreEl.insertAdjacentHTML("beforeend", ` ${STRAW_HAT_SVG}`);
+                lbRunTimeEl.textContent = formatTime(lbRun.timeMs);
+                lbRunDistEl.textContent = formatDistance(lbRun.distancePx);
+            }
+            if (lbRun?.submitted) {
+                lbPostedEl.hidden = false;
+                lbPostedEl.textContent = lbRun.rank
+                    ? `Posted to the ${lbMode === "global" ? "global" : "local"} leaderboard — ranked #${lbRun.rank}!`
+                    : `Posted to the ${lbMode === "global" ? "global" : "local"} leaderboard!`;
+            } else {
+                lbPostedEl.hidden = true;
+            }
+        }
+
+        async function fetchLeaderboard() {
+            try {
+                const res = await fetch("/api/leaderboard", { headers: { accept: "application/json" } });
+                const ct = res.headers.get("content-type") ?? "";
+                if (res.ok && ct.includes("application/json")) {
+                    const data = await res.json();
+                    if (data?.ok && Array.isArray(data.entries)) {
+                        lbMode = "global";
+                        lbEntries = data.entries;
+                        renderLeaderboard();
+                        return;
+                    }
+                }
+            } catch {}
+            lbMode = "local";
+            lbEntries = readLocalBoard();
+            renderLeaderboard();
+        }
+
+        async function requestRunToken(isSecret) {
+            const gen = ++tokenGen;
+            try {
+                const res = await fetch("/api/leaderboard/start", {
+                    method: "POST",
+                    headers: { "content-type": "application/json", accept: "application/json" },
+                    body: JSON.stringify({ secret: Boolean(isSecret) }),
+                });
+                const ct = res.headers.get("content-type") ?? "";
+                if (res.ok && ct.includes("application/json")) {
+                    const data = await res.json();
+                    if (gen === tokenGen && data?.ok && typeof data.token === "string" && data.token) {
+                        runToken = data.token;
+                        try {
+                            localStorage.setItem("voyage-token", runToken);
+                        } catch {}
+                    }
+                }
+            } catch {}
+        }
+
+        async function submitScore(rawName, run) {
+            const name = sanitizeName(rawName);
+            try {
+                localStorage.setItem("grandline-sailor", name);
+            } catch {}
+            lbPostBtn.disabled = true;
+            let posted = false;
+            const submittedToken = runToken;
+            if (submittedToken) {
+                try {
+                    const res = await fetch("/api/leaderboard", {
+                        method: "POST",
+                        headers: { "content-type": "application/json", accept: "application/json" },
+                        body: JSON.stringify({
+                            name,
+                            timeMs: run.timeMs,
+                            distancePx: run.distancePx,
+                            token: submittedToken,
+                        }),
+                    });
+                    const ct = res.headers.get("content-type") ?? "";
+                    if (res.ok && ct.includes("application/json")) {
+                        const data = await res.json();
+                        if (data?.ok && data.entry) {
+                            lbMode = "global";
+                            lbEntries = Array.isArray(data.entries)
+                                ? data.entries
+                                : sortLeaderboard([...lbEntries.filter((e) => e.id !== data.entry.id), data.entry], "score").slice(0, MAX_LEADERBOARD);
+                            lbMyId = data.entry.id ?? "";
+                            run.rank = data.rank ?? null;
+                            if (runToken === submittedToken) {
+                                runToken = "";
+                                try {
+                                    localStorage.removeItem("voyage-token");
+                                } catch {}
+                            }
+                            posted = true;
+                        }
+                    } else if (res.status !== 404 && res.status !== 503 && ct.includes("application/json")) {
+                        const data = await res.json().catch(() => null);
+                        lbPostBtn.disabled = false;
+                        lbPostedEl.hidden = false;
+                        lbPostedEl.textContent = data?.error ?? "Unable to submit score right now.";
+                        showToast(data?.error ?? "Unable to submit score right now.");
+                        return;
+                    }
+                } catch {}
+            }
+
+            if (!posted) {
+                const entry = {
+                    id: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    name,
+                    timeMs: run.timeMs,
+                    distancePx: run.distancePx,
+                    distanceKm: Number((run.distancePx / 100).toFixed(1)),
+                    score: computeScore(run.timeMs, run.distancePx),
+                    secret: Boolean(run.secret),
+                    createdAt: Date.now(),
+                };
+                const next = sortLeaderboard([...readLocalBoard(), entry], "score").slice(0, MAX_LEADERBOARD);
+                writeLocalBoard(next);
+                lbMode = "local";
+                lbEntries = next;
+                lbMyId = entry.id;
+                run.rank = next.findIndex((e) => e.id === entry.id) + 1 || null;
+            }
+
+            run.submitted = true;
+            if (run === completedRun) saveCompletedRun();
+            lbPostBtn.disabled = false;
+            updateSubmitStrip();
+            renderLeaderboard();
+            showToast(run.rank ? `Score posted — ranked #${run.rank}!` : "Score posted to the leaderboard!");
+        }
+
+        function openLeaderboard(run = lbRun) {
+            lbRun = run ?? null;
+            lbCard.hidden = false;
+            updateSubmitStrip();
+            fetchLeaderboard();
+        }
+
+        function hideLeaderboard() {
+            lbCard.hidden = true;
+        }
+
+        lbCard.querySelector(".lb-close").addEventListener("click", hideLeaderboard);
+        lbSortBtns.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                lbSort = btn.dataset.sort;
+                lbSortBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+                renderLeaderboard();
+            });
+        });
+        lbForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            if (!lbRun || lbRun.submitted) return;
+            submitScore(lbNameInput.value, lbRun);
+        });
+        seaScoresBtn.addEventListener("click", () => {
+            promptEl.hidden = true;
+            if (lbCard.hidden) openLeaderboard(completedRun);
+            else hideLeaderboard();
+        });
+        promptEl.querySelector(".vp-close").addEventListener("click", () => {
+            promptEl.hidden = true;
+        });
+        promptEl.querySelector(".vp-play").addEventListener("click", () => {
+            promptEl.hidden = true;
+            enterExplore(false);
+        });
+        promptEl.querySelector(".vp-decline").addEventListener("click", () => {
+            promptEl.hidden = true;
+            seaScoresBtn.hidden = false;
+            if (exploreMode) {
+                clearTimeout(collapseTimer);
+                collapseTimer = 0;
+                exploreMode = false;
+                secretRun = false;
+                tokenGen++;
+                runToken = "";
+                completedRun = null;
+                hideReward();
+                try {
+                    localStorage.setItem("voyage-mode", "off");
+                    localStorage.removeItem("voyage-secret");
+                    localStorage.removeItem("voyage-token");
+                    localStorage.removeItem("voyage-completed-run");
+                } catch {}
+            } else {
+                completedRun = null;
+                try {
+                    localStorage.removeItem("voyage-completed-run");
+                } catch {}
+            }
+            applyCollapsed(true);
+            openLeaderboard(null);
+            chart();
+            fog.resize();
+            fog.sync();
+            sync();
+        });
+
+        let lastStatus = "";
+        let lastHint = "";
+        let lastProx = "";
+        let lastTarget = null;
+        let lastPulse = "";
+
+        function sync() {
+            hud.hidden = !exploreMode;
+            hud.dataset.secret = secretRun ? "true" : "";
+            toggleBtn.setAttribute("aria-checked", String(exploreMode));
+            shuffleBtn.hidden = !exploreMode;
+            const idx = nextTarget();
+            const found = islands.filter((el) => (exploreMode ? revealed : explored).has(el.dataset.name)).length;
+            if (idx < 0) {
+                if (lastTarget !== "") {
+                    lastTarget = "";
+                    poseBtn.dataset.target = "";
+                }
+                if (lastProx !== "") {
+                    lastProx = "";
+                    hud.dataset.proximity = "";
+                }
+                if (lastHint !== "") {
+                    lastHint = "";
+                    hintEl.textContent = "";
+                }
+                const nextStatus = exploreMode ? "All found!" : "All explored!";
+                if (lastStatus !== nextStatus) {
+                    lastStatus = nextStatus;
+                    statusEl.textContent = nextStatus;
+                }
+                return;
+            }
+            const name = islands[idx].dataset.name;
+            if (lastTarget !== name) {
+                lastTarget = name;
+                poseBtn.dataset.target = name;
+            }
+            const spot = targetSpot(idx);
+            if (!spot) return;
+            const dist = Math.hypot(spot.x - at.x, spot.y - at.y);
+            goal = (Math.atan2(spot.y - at.y, spot.x - at.x) * 180) / Math.PI + 90;
+            const nextStatus = `${found}/${islands.length} ${exploreMode ? "found" : "explored"}`;
+            if (lastStatus !== nextStatus) {
+                lastStatus = nextStatus;
+                statusEl.textContent = nextStatus;
+            }
+            let nextHint = "";
+            let nextProx = "";
+            let nextPulse = "2.6s";
+            if (exploreMode) {
+                if (dist <= 340) {
+                    nextHint = "Nearby!";
+                    nextProx = "near";
+                    nextPulse = "0.85s";
+                } else if (dist <= 760) {
+                    nextHint = "Getting closer";
+                    nextProx = "warm";
+                    nextPulse = "1.6s";
+                } else {
+                    nextHint = "Far away";
+                    nextProx = "far";
+                    nextPulse = "2.8s";
+                }
+            }
+            if (lastHint !== nextHint) {
+                lastHint = nextHint;
+                hintEl.textContent = nextHint;
+            }
+            if (lastProx !== nextProx) {
+                lastProx = nextProx;
+                hud.dataset.proximity = nextProx;
+            }
+            if (lastPulse !== nextPulse) {
+                lastPulse = nextPulse;
+                hud.style.setProperty("--pulse", nextPulse);
+            }
+            if (still.matches) {
+                angle = goal;
+                vel = 0;
+                needle.setAttribute("transform", `rotate(${angle.toFixed(2)} 40 40)`);
+                poseBtn.dataset.angle = String(Math.round(((angle % 360) + 360) % 360));
+            } else if (!raf) {
+                last = performance.now();
+                raf = requestAnimationFrame(stepNeedle);
+            }
+        }
+
+        let toastTimer = 0;
+        const toastEl = document.createElement("div");
+        toastEl.className = "voyage-toast";
+        toastEl.setAttribute("role", "status");
+        toastEl.setAttribute("aria-live", "polite");
+        document.body.append(toastEl);
+
+        function showToast(msg) {
+            clearTimeout(toastTimer);
+            toastEl.textContent = msg;
+            toastEl.classList.add("show");
+            toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+        }
+
+        function nudgeNeedle(impulse) {
+            if (still.matches) return;
+            vel += impulse;
+            if (!raf) {
+                last = performance.now();
+                raf = requestAnimationFrame(stepNeedle);
+            }
+        }
+
+        function burstSplash() {
+            if (still.matches) return;
+            document.dispatchEvent(
+                new CustomEvent("splash", {
+                    detail: {
+                        x: innerWidth / 2 + scrollX,
+                        y: innerHeight / 2 + scrollY,
+                        wide: 52,
+                        push: 2.8,
+                        foam: 0.7,
+                    },
+                }),
+            );
+        }
+
+        function resetHunt() {
+            seed = makeSeed(seed);
+            huntOrder = buildHuntOrder(seed);
+            revealed.clear();
+            explored.clear();
+            runElapsedMs = 0;
+            sailedPx = 0;
+            runStart = performance.now();
+            completedRun = null;
+            tokenGen++;
+            runToken = "";
+            if (islands[0]?.dataset.name) revealed.add(islands[0].dataset.name);
+            try {
+                localStorage.setItem("voyage-seed", String(seed));
+                localStorage.removeItem("revealed-islands");
+                localStorage.removeItem("explored-islands");
+                localStorage.removeItem("voyage-elapsed-ms");
+                localStorage.removeItem("voyage-distance-px");
+                localStorage.removeItem("voyage-token");
+                localStorage.removeItem("voyage-completed-run");
+            } catch {}
+            fog.clearTrail();
+        }
+
+        function enterExplore(fromSecret) {
+            clearTimeout(collapseTimer);
+            collapseTimer = 0;
+            promptEl.hidden = true;
+            seaScoresBtn.hidden = false;
+            hideReward();
+            hideLeaderboard();
+            runElapsedMs = 0;
+            runStart = performance.now();
+            sailedPx = 0;
+            completedRun = null;
+            tokenGen++;
+            if (exploreMode) {
+                secretRun = Boolean(fromSecret);
+                collapsed = false;
+                resetHunt();
+                try {
+                    if (secretRun) localStorage.setItem("voyage-secret", "1");
+                    else localStorage.removeItem("voyage-secret");
+                } catch {}
+                stop();
+                closeLog(false);
+                docked = 0;
+                scatter();
+                showProgress();
+                help();
+                chart();
+                fog.resize();
+                fog.sync();
+                sync();
+                requestRunToken(secretRun);
+                burstSplash();
+                showToast(
+                    secretRun
+                        ? "Secret Grand Line unlocked — find all 8 islands to claim the reward!"
+                        : "The sea shifts — a new Grand Line awaits!",
+                );
+                return;
+            }
+            exploreMode = true;
+            secretRun = Boolean(fromSecret);
+            resetHunt();
+            collapsed = false;
+            try {
+                localStorage.setItem("voyage-mode", "on");
+                if (secretRun) localStorage.setItem("voyage-secret", "1");
+                else localStorage.removeItem("voyage-secret");
+            } catch {}
+            stop();
+            closeLog(false);
+            docked = 0;
+            scatter();
+            showProgress();
+            help();
+            chart();
+            fog.resize();
+            fog.sync();
+            sync();
+            requestRunToken(secretRun);
+            burstSplash();
+            showToast(
+                secretRun
+                    ? "Secret Grand Line unlocked — find all 8 islands to claim the reward!"
+                    : "The Log Pose has locked on — follow it through the fog!",
+            );
+        }
+
+        emblemBtn.addEventListener("click", () => {
+            seaScoresBtn.hidden = false;
+            promptEl.hidden = !promptEl.hidden;
+            if (!promptEl.hidden) promptEl.querySelector(".vp-play").focus({ preventScroll: true });
+        });
+
+        poseBtn.addEventListener("click", () => {
+            if (!exploreMode) return enterExplore(false);
+            const idx = nextTarget();
+            if (idx < 0) return;
+            const spot = targetSpot(idx);
+            if (!spot) return;
+            const dist = Math.hypot(spot.x - at.x, spot.y - at.y) || 1;
+            const hop = Math.min(dist, 260);
+            const to = {
+                x: Math.max(50, Math.min(sea.clientWidth - 50, at.x + ((spot.x - at.x) / dist) * hop)),
+                y: Math.max(150, Math.min(sea.clientHeight - 40, at.y + ((spot.y - at.y) / dist) * hop)),
+            };
+            closeLog(false);
+            docked = -1;
+            ship.focus({ preventScroll: true });
+            sail(to, { watch: true });
+        });
+
+        toggleBtn.addEventListener("click", () => {
+            clearTimeout(collapseTimer);
+            collapseTimer = 0;
+            exploreMode = !exploreMode;
+            if (!exploreMode) {
+                secretRun = false;
+                tokenGen++;
+                runToken = "";
+                completedRun = null;
+                hideReward();
+                hideLeaderboard();
+                try {
+                    localStorage.removeItem("voyage-secret");
+                    localStorage.removeItem("voyage-token");
+                    localStorage.removeItem("voyage-completed-run");
+                } catch {}
+            }
+            collapsed = exploreMode && allFound();
+            try {
+                localStorage.setItem("voyage-mode", exploreMode ? "on" : "off");
+            } catch {}
+            stop();
+            closeLog(false);
+            docked = 0;
+            scatter();
+            showProgress();
+            help();
+            chart();
+            fog.resize();
+            fog.sync();
+            sync();
+        });
+
+        shuffleBtn.addEventListener("click", () => {
+            clearTimeout(collapseTimer);
+            collapseTimer = 0;
+            collapsed = false;
+            hideReward();
+            hideLeaderboard();
+            runStart = performance.now();
+            sailedPx = 0;
+            runElapsedMs = 0;
+            completedRun = null;
+            resetHunt();
+            stop();
+            closeLog(false);
+            docked = 0;
+            scatter();
+            showProgress();
+            help();
+            chart();
+            fog.resize();
+            fog.sync();
+            sync();
+            requestRunToken(secretRun);
+            burstSplash();
+        });
+
+        // Secret keyboard triggers: onepiece, grandline, setsail, or the Konami code.
+        const SECRETS = [
+            ["o", "n", "e", "p", "i", "e", "c", "e"],
+            ["g", "r", "a", "n", "d", "l", "i", "n", "e"],
+            ["s", "e", "t", "s", "a", "i", "l"],
+            ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"],
+        ];
+        let buffer = [];
+        let lastKeyAt = 0;
+        let chargeTimer = 0;
+
+        addEventListener("keydown", (event) => {
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
+            if (event.target?.closest?.("input, textarea, [contenteditable]")) return;
+            const raw = event.key;
+            const key = raw.length === 1 ? raw.toLowerCase() : raw;
+            if (document.activeElement === ship && KEYS[key]) return;
+            if (key.length > 1 && !key.startsWith("Arrow")) return;
+
+            const now = performance.now();
+            if (now - lastKeyAt > 2200) buffer = [];
+            lastKeyAt = now;
+            buffer.push(key);
+            if (buffer.length > 12) buffer = buffer.slice(-12);
+
+            let bestPrefix = 0;
+            let matched = false;
+            for (const seq of SECRETS) {
+                if (buffer.length >= seq.length && seq.every((k, i) => buffer[buffer.length - seq.length + i] === k)) {
+                    matched = true;
+                    break;
+                }
+                const maxLen = Math.min(buffer.length, seq.length - 1);
+                for (let len = maxLen; len > bestPrefix; len--) {
+                    if (seq.slice(0, len).every((k, i) => buffer[buffer.length - len + i] === k)) {
+                        bestPrefix = len;
+                        break;
+                    }
+                }
+            }
+
+            clearTimeout(chargeTimer);
+            if (matched) {
+                buffer = [];
+                delete hud.dataset.charge;
+                delete emblemBtn.dataset.charge;
+                emblemBtn.style.removeProperty("transform");
+                enterExplore(true);
+            } else if (bestPrefix >= 2) {
+                if (exploreMode) {
+                    hud.dataset.charge = String(bestPrefix);
+                    nudgeNeedle((bestPrefix % 2 ? 1 : -1) * 460);
+                } else {
+                    emblemBtn.dataset.charge = String(bestPrefix);
+                    emblemBtn.style.transform = `rotate(${(bestPrefix % 2 ? 1 : -1) * 20}deg) scale(1.16)`;
+                }
+                chargeTimer = setTimeout(() => {
+                    delete hud.dataset.charge;
+                    delete emblemBtn.dataset.charge;
+                    emblemBtn.style.removeProperty("transform");
+                }, 1600);
+            } else {
+                delete hud.dataset.charge;
+                delete emblemBtn.dataset.charge;
+                emblemBtn.style.removeProperty("transform");
+            }
+        });
+
+        try {
+            console.log(
+                "%c\u2693 Log Pose%c Click the compass symbol beside Projects to set sail — or type %conepiece%c / %cgrandline%c / Konami code for a secret reward.",
+                "background:#0c6a82;color:#fff;padding:2px 6px;border-radius:4px;font-weight:600",
+                "color:inherit",
+                "color:#e8432a;font-weight:600",
+                "color:inherit",
+                "color:#e8432a;font-weight:600",
+                "color:inherit",
+            );
+        } catch {}
+
+        new IntersectionObserver(
+            ([entry]) => hud.classList.toggle("away", !entry.isIntersecting),
+            { threshold: 0.08 },
+        ).observe(sea);
+
+        return { sync, nudgeNeedle, showReward, hideReward, openLeaderboard, hideLeaderboard, requestRunToken };
+    }
+
+    const guide = sea.querySelector(".sea-guide");
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "sea-map-btn";
+    mapBtn.hidden = true;
+    mapBtn.textContent = "Back to island map";
+    guide.append(" ", mapBtn);
+    mapBtn.addEventListener("click", () => {
+        collapsed = false;
+        pose.hideLeaderboard();
+        pose.hideReward();
+        sea.classList.remove("collapsed", "scattered");
+        clearScatterStyles();
+        showProgress();
+        help();
+        chart();
+        fog.resize();
+        fog.sync();
+        pose.sync();
+    });
+
+    const help = () => {
+        mapBtn.hidden = !(collapsed && !exploreMode);
+        guide.querySelector(".sea-help").textContent = collapsed
+            ? !exploreMode
+                ? `Scroll through all ${islands.length} projects below or click any row for details.`
+                : kingUnlocked
+                  ? `All ${islands.length} islands charted — scroll through the projects or click any row for details.`
+                  : `All ${islands.length} islands charted — scroll through the projects below. Rumor says a secret word unlocks Laugh Tale...`
+            : exploreMode
+              ? phone.matches
+                  ? "Follow the Log Pose — tap anywhere in the fog to sail."
+                  : "Follow the Log Pose through the fog — click the water or steer with arrow keys."
+              : phone.matches
+                ? "Tap an island to sail there."
+                : "Click an island to sail there, or click the water and steer with the arrow keys.";
+    };
+    guide.hidden = false;
+    scatter();
+    help();
+    phone.addEventListener("change", help);
+    showProgress();
+    void sea.offsetHeight;
+    sea.classList.add("charted");
+    fog = createFog();
+    pose = createHud();
+    if (collapsed && exploreMode) pose.openLeaderboard(completedRun);
+    else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) pose.requestRunToken(secretRun);
+
+    new ResizeObserver(chart).observe(sea);
+    islands.forEach((island) => visible.observe(island));
+
+    // ---------------------------------------------------------------------------
+    // Opening drop: a water bead swells, necks, pinches off and plunges into the sea,
+    // stirring a real wave and waking every island and word radially outward from impact.
+
+    const root = document.documentElement;
+    const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
+    const mix = (a, b, t) => a + (b - a) * t;
+    const springAt = (t, w) => (t <= 0 ? 0 : 1 - Math.exp(-w * t) * (1 + w * t));
+    const ring = (t, w, z) => (t <= 0 ? 0 : Math.exp(-z * w * t) * Math.sin(w * Math.sqrt(1 - z * z) * t));
+    const svgEl = (tag, attrs = {}) => {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+    };
+
+    function loosenWords(selectors) {
+        const items = [];
+        const kept = [];
+        for (const selector of selectors) {
+            for (const host of document.querySelectorAll(selector)) {
+                const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+                const nodes = [];
+                while (walk.nextNode()) {
+                    if (walk.currentNode.data.trim()) nodes.push(walk.currentNode);
+                }
+                for (const node of nodes) {
+                    const parts = [];
+                    for (const word of node.data.match(/\s+|\S+/g)) {
+                        if (!word.trim()) {
+                            parts.push(document.createTextNode(word));
+                            continue;
+                        }
+                        const span = document.createElement("span");
+                        span.style.display = "inline-block";
+                        span.textContent = word;
+                        parts.push(span);
+                        items.push({ el: span, kind: "word", box: null });
+                    }
+                    node.replaceWith(...parts);
+                    kept.push([node, parts]);
+                }
+            }
+        }
+        for (const item of items) item.box = item.el.getBoundingClientRect();
+        return {
+            items,
+            restore() {
+                for (const [node, parts] of kept) {
+                    parts[0].before(node);
+                    for (const part of parts) part.remove();
+                }
+            },
+        };
+    }
+
+    function makeDrop() {
+        const x0 = Math.round(innerWidth / 2);
+        const firstIsland = islands[0]?.getBoundingClientRect();
+        const ideal = firstIsland && firstIsland.top > 120 && firstIsland.top < innerHeight * 0.9 ? firstIsland.top - 36 : innerHeight * 0.42;
+        const y0 = Math.round(clamp(ideal, innerHeight * 0.28, innerHeight * 0.56));
+
+        // Teardrop outline in its own viewBox units (right half, tip to foot).
+        const CX = 512;
+        const TIP = 297.48;
+        const FOOT = 748.02;
+        const TALL = FOOT - TIP;
+        const half = [];
+        const lean = Math.atan2(-10.11, 17.25);
+        for (let i = 0; i <= 8; i++) {
+            const a = mix(-Math.PI / 2, lean, i / 8);
+            half.push([20 * Math.cos(a), 317.48 + 20 * Math.sin(a)]);
+        }
+        for (let i = 1; i < 12; i++) half.push([mix(17.25, 136.24, i / 12), mix(307.37, 509.99, i / 12)]);
+        for (let i = 0; i <= 34; i++) {
+            const a = mix(lean, Math.PI / 2, i / 34);
+            half.push([158 * Math.cos(a), 590.02 + 158 * Math.sin(a)]);
+        }
+        const outline = (points) => {
+            const right = points.map(([x, y]) => `${(CX + x).toFixed(2)} ${y.toFixed(2)}`);
+            const left = points.map(([x, y]) => `${(CX - x).toFixed(2)} ${y.toFixed(2)}`).reverse();
+            return `M${right.join("L")}L${left.join("L")}Z`;
+        };
+        const circle = (y, r) =>
+            r > 0.5
+                ? `M${(CX - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0Z`
+                : "";
+
+        const DROP_H = phone.matches ? 34 : 44;
+        const pxScale = DROP_H / TALL;
+        const unit = TALL / DROP_H;
+        const PINCH = 0.44;
+        const FALL = phone.matches ? 48 : 64;
+        const GRAVITY = 2800;
+        const v0 = 85 * unit;
+        const g = GRAVITY * unit;
+        const far = FALL * unit;
+        const flight = (Math.sqrt(v0 * v0 + 2 * g * far) - v0) / g;
+        const HIT = PINCH + flight;
+        const speed = v0 + g * flight;
+        const GAP = 84;
+        const SIZE = 0.95;
+        const ceiling = FOOT - far - TALL * SIZE - GAP;
+        const W = 41;
+        const Z = 0.25;
+        const give = Math.min(0.58, speed / (W * TALL));
+
+        const overlay = svgEl("svg", { class: "sea-drop", "aria-hidden": "true" });
+        const defs = svgEl("defs");
+        const grad = svgEl("linearGradient", { id: "sea-drop-fill", x1: "0", y1: "0", x2: "0", y2: "1" });
+        grad.append(
+            svgEl("stop", { offset: "0%", style: "stop-color: var(--drop-top)" }),
+            svgEl("stop", { offset: "48%", style: "stop-color: var(--drop-mid)" }),
+            svgEl("stop", { offset: "100%", style: "stop-color: var(--drop-bot)" }),
+        );
+        defs.append(grad);
+        const rings = [0, 1].map(() => svgEl("ellipse", { class: "drop-ring", cx: x0, cy: y0, rx: 0, ry: 0, opacity: 0 }));
+        const group = svgEl("g", { transform: `translate(${(x0 - CX * pxScale).toFixed(2)} ${(y0 - FOOT * pxScale).toFixed(2)}) scale(${pxScale.toFixed(5)})` });
+        const path = svgEl("path", { class: "drop-body", fill: "url(#sea-drop-fill)", d: "", opacity: "0" });
+        group.append(path);
+        overlay.append(defs, ...rings, group);
+        document.body.append(overlay);
+
+        function hanging(t) {
+            const k = clamp(t / PINCH);
+            const grow = 1 - (1 - k) ** 2.3;
+            const size = SIZE * (0.08 + 0.92 * grow);
+            const t0 = clamp((k - 0.14) / 0.72);
+            const tear = t0 * t0 * (3 - 2 * t0);
+            const sag = 0.36 * k * k + 0.64 * k ** 4.2;
+            const tip = ceiling + GAP * sag;
+            const bodyH = mix(316, TALL, tear) * size;
+            const neck = 30 * (1 - k) ** (2 / 3) * tear * clamp((k - 0.18) / 0.25);
+            const capR = 20 * tear * (1 - 0.25 * k);
+            const points = [];
+            if (tip - ceiling > 1.5 && capR > 0.5) {
+                for (let i = 0; i <= 6; i++) {
+                    const a = mix(-Math.PI / 2, 0, i / 6);
+                    points.push([capR * Math.cos(a), ceiling + capR * Math.sin(a)]);
+                }
+                for (let i = 1; i < 14; i++) {
+                    const f = i / 14;
+                    const y = mix(ceiling, tip, f);
+                    const waist = Math.sin(f * Math.PI);
+                    const r = mix(capR, neck, clamp(f * 2.2)) * (1 - 0.55 * waist * k) + neck * 0.55 * waist * k;
+                    points.push([Math.max(neck * (1 - 0.25 * waist), r * (1 - k * 0.65 * f)), y]);
+                }
+            }
+            for (const [x, y0p] of half) {
+                const s = clamp((y0p - TIP) / TALL);
+                const sphereX = 2 * 158 * Math.sqrt(Math.max(0, s * (1 - s)));
+                const bx = mix(sphereX, x, tear) * size;
+                const y = tip + s * bodyH;
+                const hold = neck * Math.exp(-Math.max(0, y - tip) / 72);
+                points.push([Math.hypot(bx, hold), y]);
+            }
+            return outline(points);
+        }
+
+        function leftovers(u) {
+            let d = "";
+            const back = 1 - u / 0.11;
+            if (back > 0) d += circle(ceiling + 4 * back, 15 * back * back);
+            const y = ceiling + GAP * 0.55 + (g * u * u) / 2;
+            const r = 18 * clamp(u / 0.025);
+            if (y < TIP + 48) d += circle(y, r);
+            return d;
+        }
+
+        function loose(t) {
+            const u = t - PINCH;
+            const down = Math.min(0, -far + v0 * u + (g * u * u) / 2);
+            const hit = t - HIT;
+            const size = mix(SIZE, 1, springAt(u, 40));
+            const sink = hit > 0 ? hit * hit * 1800 : 0;
+            return (
+                outline(
+                    half.map(([x, y]) => {
+                        const up = (FOOT - y) / TALL;
+                        const late = hit - up * 0.026;
+                        const air = 0.07 * ring(u, 46, 0.12) * (hit > 0 ? Math.exp(-hit * 40) : 1);
+                        const tall = 1 + air - give * ring(late, W, Z);
+                        const wide = tall ** -0.62;
+                        const skin = 1 + 0.085 * ring(late, 92, 0.13) * Math.sin(up * Math.PI * 2.4);
+                        return [x * size * wide * skin, FOOT + down + sink - (FOOT - y) * size * tall];
+                    }),
+                ) + leftovers(u)
+            );
+        }
+
+        const type = loosenWords([".sea-greeting h1", ".sea-greeting p", ".sea-title"]);
+        const place = (o, box) => {
+            const dx = box.left + box.width / 2 - x0;
+            const dy = box.top + box.height / 2 - y0;
+            const r = Math.hypot(dx, dy) || 1;
+            return { ...o, box, r, nx: dx / r, ny: dy / r, on: -1 };
+        };
+
+        const items = type.items.map((item) => place(item, item.box));
+        const pushEl = (el, kind) => {
+            if (!el) return;
+            const box = el.getBoundingClientRect();
+            if (box.width || box.height) items.push(place({ el, kind }, box));
+        };
+        for (const el of document.querySelectorAll(".header .logo, .header .menu li, .sea-greeting .social-icons a, .sea-guide, .home-blog > h2, .home-blog .post-row, .footer")) {
+            pushEl(el, "el");
+        }
+        pushEl(sea.querySelector(".sea-emblem"), "el");
+        pushEl(sea.querySelector(".sea-route"), "route");
+        if (!collapsed) {
+            pushEl(sea.querySelector(".sea-fog"), "route");
+            pushEl(ship, "ship");
+        }
+        const hudEl = sea.querySelector(".voyage-hud");
+        if (hudEl && !hudEl.hidden) pushEl(hudEl, "el");
+        const seaScoresEl = sea.querySelector(".sea-scores-btn");
+        if (seaScoresEl && !seaScoresEl.hidden) pushEl(seaScoresEl, "el");
+        const promptBoxEl = sea.querySelector(".voyage-prompt");
+        if (promptBoxEl && !promptBoxEl.hidden) pushEl(promptBoxEl, "el");
+        const rewardEl = sea.querySelector(".reward-card");
+        if (rewardEl && !rewardEl.hidden) pushEl(rewardEl, "el");
+        const lbEl = sea.querySelector(".leaderboard-card");
+        if (lbEl && !lbEl.hidden) pushEl(lbEl, "el");
+        for (const island of islands) {
+            pushEl(island.querySelector(".island-art"), "island");
+            pushEl(island.querySelector(".island-text"), "el");
+        }
+
+        // Calibrate wave speed from in-viewport items so below-the-fold blog rows don't compress the archipelago wave.
+        const visibleRs = items.filter((i) => i.box.bottom > 0 && i.box.top < innerHeight).map((i) => i.r);
+        const edge = Math.max(260, visibleRs.length ? Math.max(...visibleRs) : Math.hypot(innerWidth * 0.55, innerHeight * 0.65));
+        const WAVE = 0.48;
+        const pace = edge / WAVE;
+        for (const item of items) {
+            item.at = HIT + Math.min(item.r / pace, 0.56);
+            item.push = 5.5 * Math.sqrt(110 / (110 + item.r));
+        }
+
+        const maxRing = Math.min(innerWidth * 0.46, 360);
+        let splashed = false;
+        let dropHidden = true;
+        const ringHidden = [true, true];
+        const resetStyles = (item) => {
+            const props = item.kind === "ship" ? ["opacity", "scale", "filter"] : ["opacity", "translate", "scale", "filter"];
+            for (const k of props) item.el.style.removeProperty(k);
+        };
+
+        return {
+            length: HIT + 0.56 + 0.72,
+            paint(t) {
+                if (t <= 0) {
+                    if (!dropHidden) {
+                        path.setAttribute("d", "");
+                        path.setAttribute("opacity", "0");
+                        dropHidden = true;
+                    }
+                } else if (t < PINCH) {
+                    path.setAttribute("d", hanging(t));
+                    path.setAttribute("opacity", (t < 0.09 ? t / 0.09 : 1).toFixed(3));
+                    dropHidden = false;
+                } else if (t < HIT + 0.2) {
+                    path.setAttribute("d", loose(t));
+                    const hit = Math.max(0, t - HIT);
+                    const fade = (1 - clamp((hit - 0.04) / 0.16)) ** 1.5;
+                    path.setAttribute("opacity", fade.toFixed(3));
+                    dropHidden = false;
+                } else if (!dropHidden) {
+                    path.setAttribute("d", "");
+                    path.setAttribute("opacity", "0");
+                    dropHidden = true;
+                }
+
+                if (t >= HIT && !splashed) {
+                    splashed = true;
+                    document.dispatchEvent(
+                        new CustomEvent("splash", {
+                            detail: { x: x0 + scrollX, y: y0 + scrollY, wide: 42, push: 2.6, foam: 0.6 },
+                        }),
+                    );
+                }
+
+                rings.forEach((el, idx) => {
+                    const u = t - HIT - idx * 0.09;
+                    if (u <= 0 || u > 0.78) {
+                        if (!ringHidden[idx]) {
+                            el.setAttribute("opacity", "0");
+                            ringHidden[idx] = true;
+                        }
+                        return;
+                    }
+                    ringHidden[idx] = false;
+                    const rx = 8 + maxRing * (1 - Math.exp(-u * 4.2));
+                    const alpha = (1 - clamp(u / 0.78)) ** 1.7 * (idx ? 0.55 : 1);
+                    el.setAttribute("rx", rx.toFixed(1));
+                    el.setAttribute("ry", (rx * 0.34).toFixed(1));
+                    el.setAttribute("stroke-width", mix(2.4, 0.8, clamp(u / 0.78)).toFixed(2));
+                    el.setAttribute("opacity", alpha.toFixed(3));
+                });
+
+                for (const i of items) {
+                    const u = t - i.at;
+                    const s = i.el.style;
+                    if (u <= 0) {
+                        if (i.on !== 0) {
+                            resetStyles(i);
+                            s.opacity = "0";
+                            i.on = 0;
+                        }
+                        continue;
+                    }
+                    if (u > 0.7) {
+                        if (i.on !== 2) {
+                            resetStyles(i);
+                            i.on = 2;
+                        }
+                        continue;
+                    }
+                    i.on = 1;
+                    const w0 = 1 - Math.exp(-u * 13);
+                    const wake = w0 * w0;
+                    const glint = 1.5 * wake * Math.exp(-u * 8.5) * Math.sqrt(200 / (200 + i.r));
+                    const swing = ring(u, 25, 0.38) * i.push;
+                    s.opacity = wake.toFixed(3);
+                    if (i.kind === "route") {
+                        continue;
+                    }
+                    if (i.kind === "ship") {
+                        // Never touch ship.style.translate — the map positions the ship with it.
+                        s.scale = (0.9 + 0.1 * wake + 0.04 * ring(u, 22, 0.42)).toFixed(4);
+                        s.filter = `brightness(${(1 + glint * 0.3).toFixed(3)})`;
+                        continue;
+                    }
+                    if (i.kind === "island") {
+                        const rise = (1 - springAt(u, 14)) * 24;
+                        s.translate = `${(swing * i.nx * 0.7).toFixed(3)}px ${(rise + swing * (i.ny * 0.7 + 0.5)).toFixed(3)}px`;
+                        s.scale = (0.88 + 0.12 * wake + 0.045 * ring(u, 22, 0.42)).toFixed(4);
+                        s.filter = `brightness(${(1 + glint * 0.35).toFixed(3)})`;
+                        continue;
+                    }
+                    const tx = swing * i.nx * 0.7;
+                    const ty = swing * (i.ny * 0.7 + 0.5);
+                    s.translate = `${tx.toFixed(3)}px ${ty.toFixed(3)}px`;
+                }
+            },
+            end() {
+                overlay.remove();
+                type.restore();
+                for (const item of items) resetStyles(item);
+            },
+        };
+    }
+
+    function skipIntro() {
+        root.classList.remove("sea-intro", "sea-intro-run");
+    }
+
+    function playIntro() {
+        if (still.matches) return skipIntro();
+        if (!course.length) chart();
+        const show = makeDrop();
+        try {
+            sessionStorage.setItem("vss-intro", "1");
+        } catch {}
+
+        const startW = innerWidth;
+        const startH = innerHeight;
+        const startedAt = performance.now();
+        let introRaf = 0;
+        let t = -0.06;
+        let prev = 0;
+        let rush = 0;
+        let left = false;
+        let done = false;
+        let was = null;
+
+        root.classList.add("sea-intro-run");
+        show.paint(0);
+        root.classList.remove("sea-intro");
+
+        const onMove = (e) => {
+            const moved = was && Math.hypot(e.screenX - was[0], e.screenY - was[1]) > 4;
+            was = [e.screenX, e.screenY];
+            if (moved && performance.now() - startedAt > 120 && e.target.closest?.("a, button")) leave();
+        };
+        const onKey = (e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey || ["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
+            leave();
+        };
+        const onResize = () => {
+            if (innerWidth !== startW || Math.abs(innerHeight - startH) > 80) cut();
+        };
+        const interruptEvents = ["pointerdown", "wheel", "touchstart"];
+
+        function cleanup() {
+            removeEventListener("pointermove", onMove);
+            for (const type of interruptEvents) removeEventListener(type, leave);
+            removeEventListener("keydown", onKey);
+            removeEventListener("resize", onResize);
+            still.removeEventListener("change", cut);
+        }
+        function cut() {
+            if (done) return;
+            done = true;
+            cancelAnimationFrame(introRaf);
+            cleanup();
+            show.end();
+            root.classList.remove("sea-intro", "sea-intro-run");
+        }
+        function leave() {
+            if (done || left) return;
+            left = true;
+            rush = Math.max(1, (show.length - t) / 0.09);
+        }
+        function step(ms) {
+            introRaf = requestAnimationFrame(step);
+            if (!prev) {
+                prev = ms;
+                return;
+            }
+            t += Math.min((ms - prev) / 1000, 0.034) * (rush || 1);
+            prev = ms;
+            if (t <= 0) return;
+            if (t >= show.length) return cut();
+            show.paint(t);
+        }
+
+        addEventListener("pointermove", onMove, { passive: true });
+        for (const type of interruptEvents) addEventListener(type, leave, { passive: true });
+        addEventListener("keydown", onKey);
+        addEventListener("resize", onResize);
+        still.addEventListener("change", cut);
+        introRaf = requestAnimationFrame(step);
+    }
+
+    if (root.classList.contains("sea-intro")) {
+        const late = new Promise((done) => setTimeout(done, 800, "late"));
+        Promise.race([document.fonts.ready, late]).then(async (how) => {
+            if (document.hidden) await new Promise((seen) => document.addEventListener("visibilitychange", seen, { once: true }));
+            if (how === "late" || !root.classList.contains("sea-intro")) return skipIntro();
+            playIntro();
+        });
+    }
+})();
