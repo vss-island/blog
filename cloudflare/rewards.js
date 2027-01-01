@@ -22,6 +22,7 @@ import {
 export const PINT_JACKPOT_ODDS = 1000;
 export const PINTWISE_URL = "https://pintwise.pages.dev/";
 export const PINTWISE_API_URL = "https://pintwise.pages.dev/api/pints";
+const PINT_DESCRIPTION = "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!";
 const LAUGH_TALE_LIMIT_PER_MIN = 15;
 const PINT_CLAIM_LIMIT_PER_MIN = 10;
 
@@ -210,39 +211,59 @@ export async function handlePintClaimRequest({ request, env, fetchImpl }) {
         throw err;
     }
 
-    const apiUrl = env.PINTWISE_API_URL || PINTWISE_API_URL;
-    let pintRes;
-    try {
-        pintRes = await (fetchImpl ?? fetch)(apiUrl, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-                debtor: "Vikas",
-                creditor: winnerName,
-                description: "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!",
-                amount: 1,
-            }),
-        });
-    } catch {
-        pintRes = null;
-    }
-
-    if (!pintRes || !pintRes.ok) {
-        try {
-            await env.LEADERBOARD_DB.prepare("DELETE FROM pint_claims WHERE token_id = ?")
-                .bind(tokenPayload.id)
-                .run();
-        } catch {}
-        return json({ ok: false, error: "Could not log the pint on Pintwise right now. Please try again." }, 502);
-    }
-
     let pintwiseId = null;
-    try {
-        const pintData = await pintRes.json();
-        if (pintData && pintData.id !== undefined && pintData.id !== null) {
-            pintwiseId = String(pintData.id);
+    if (env.PINTWISE_DB) {
+        try {
+            const { meta } = await env.PINTWISE_DB.prepare(
+                "INSERT INTO pint_entries (debtor, creditor, description, amount, date_created, status) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+                .bind("Vikas", winnerName, PINT_DESCRIPTION, 1, new Date(now).toISOString(), "pending")
+                .run();
+            if (meta?.last_row_id !== undefined && meta?.last_row_id !== null) {
+                pintwiseId = String(meta.last_row_id);
+            }
+        } catch {
+            try {
+                await env.LEADERBOARD_DB.prepare("DELETE FROM pint_claims WHERE token_id = ?")
+                    .bind(tokenPayload.id)
+                    .run();
+            } catch {}
+            return json({ ok: false, error: "Could not log the pint on Pintwise right now. Please try again." }, 502);
         }
-    } catch {}
+    } else {
+        const apiUrl = env.PINTWISE_API_URL || PINTWISE_API_URL;
+        let pintRes;
+        try {
+            pintRes = await (fetchImpl ?? fetch)(apiUrl, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                    debtor: "Vikas",
+                    creditor: winnerName,
+                    description: PINT_DESCRIPTION,
+                    amount: 1,
+                }),
+            });
+        } catch {
+            pintRes = null;
+        }
+
+        if (!pintRes || !pintRes.ok) {
+            try {
+                await env.LEADERBOARD_DB.prepare("DELETE FROM pint_claims WHERE token_id = ?")
+                    .bind(tokenPayload.id)
+                    .run();
+            } catch {}
+            return json({ ok: false, error: "Could not log the pint on Pintwise right now. Please try again." }, 502);
+        }
+
+        try {
+            const pintData = await pintRes.json();
+            if (pintData && pintData.id !== undefined && pintData.id !== null) {
+                pintwiseId = String(pintData.id);
+            }
+        } catch {}
+    }
 
     if (pintwiseId !== null) {
         try {

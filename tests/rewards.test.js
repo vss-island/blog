@@ -355,3 +355,87 @@ test("handlePintClaimRequest validates winner/name, calls Pintwise, blocks dupli
     });
     assert.equal(dupRes.status, 409);
 });
+
+function makePintwiseD1({ failInsert = false } = {}) {
+    const entries = [];
+    let nextId = 41;
+    let shouldFail = failInsert;
+    const makeStatement = (sql, params = []) => {
+        const s = sql.replace(/\s+/g, " ").trim();
+        return {
+            bind(...values) {
+                return makeStatement(sql, values);
+            },
+            async run() {
+                if (s.startsWith("INSERT INTO pint_entries")) {
+                    if (shouldFail) throw new Error("D1_ERROR: pint_entries insert failed");
+                    const [debtor, creditor, description, amount, date_created, status] = params;
+                    const id = nextId++;
+                    entries.push({ id, debtor, creditor, description, amount, date_created, status });
+                    return { meta: { changes: 1, last_row_id: id } };
+                }
+                throw new Error(`Unsupported Pintwise SQL run: ${s}`);
+            },
+        };
+    };
+    return {
+        entries,
+        setFailInsert: (v) => (shouldFail = v),
+        prepare: (sql) => makeStatement(sql),
+    };
+}
+
+test("handlePintClaimRequest writes directly to PINTWISE_DB binding when configured", async () => {
+    const env = makeEnv();
+    const pintDb = makePintwiseD1({ failInsert: true });
+    env.PINTWISE_DB = pintDb;
+    const { winId } = await findJackpotTokens();
+    const now = Date.now();
+    const winTok = await signRunToken({ id: winId, startedAt: now - 25_000, secret: false }, SECRET);
+
+    const noFetch = async () => {
+        throw new Error("HTTP fetch must not be used when PINTWISE_DB is bound");
+    };
+
+    // Failed D1 insert rolls back pint_claims and returns 502 so winner can retry.
+    const failRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Usopp" }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(failRes.status, 502);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 0, "claim rolled back on PINTWISE_DB failure");
+    assert.equal(pintDb.entries.length, 0);
+
+    // Retry writes directly to pint_entries with numeric last_row_id mapped to string pintwiseId.
+    pintDb.setFailInsert(false);
+    const okRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "  Usopp  " }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(okRes.status, 201);
+    assert.deepEqual(await okRes.json(), {
+        ok: true,
+        winnerName: "Usopp",
+        pintwiseId: "41",
+        pintwiseUrl: PINTWISE_URL,
+    });
+    assert.equal(pintDb.entries.length, 1);
+    assert.equal(pintDb.entries[0].debtor, "Vikas");
+    assert.equal(pintDb.entries[0].creditor, "Usopp");
+    assert.equal(pintDb.entries[0].description, "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!");
+    assert.equal(pintDb.entries[0].amount, 1);
+    assert.equal(pintDb.entries[0].status, "pending");
+    assert.ok(!Number.isNaN(Date.parse(pintDb.entries[0].date_created)), "valid ISO date_created");
+    assert.equal(env.LEADERBOARD_DB.pintClaims.get(winId).pintwise_id, "41");
+
+    // Duplicate claim still blocked with 409 without inserting a second pint.
+    const dupRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Usopp" }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(dupRes.status, 409);
+    assert.equal(pintDb.entries.length, 1);
+});
