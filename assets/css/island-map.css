@@ -1306,6 +1306,10 @@ html.sea-intro .footer {
     pointer-events: none;
 }
 
+.sea.collapsed .ship {
+    visibility: hidden;
+}
+
 .sea.collapsed .islands {
     display: flex;
     flex-direction: column;
@@ -2467,6 +2471,7 @@ html.sea-intro-run .voyage-hud {
 
     .sea.collapsed .island-art {
         width: 44px;
+        order: 0;
     }
 
     .sea.collapsed .island-text {

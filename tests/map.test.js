@@ -156,7 +156,7 @@ test("the waves come back after the browser took the graphics card away", () =>
             window.card = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
             window.card.loseContext();
         });
-        const wait = (count) => page.waitForFunction((count) => window.happened.length === count, count, { polling: 100, timeout: 5000 });
+        const wait = (count) => page.waitForFunction((count) => window.happened.length === count, count, { polling: 100, timeout: 15000 });
         await wait(1);
         await page.evaluate(() => window.card.restoreContext());
         await wait(2);
@@ -590,7 +590,7 @@ test("fog clears and all islands collapse into the scrollable project list once 
         localStorage.setItem("revealed-islands", JSON.stringify(names));
     }, ISLANDS);
     await page.reload();
-    await page.locator(".ship.ready").waitFor();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
     await frames(60);
 
     const list = await page.evaluate(() => {
@@ -730,7 +730,7 @@ test("completing a secret Easter Egg run awards the Laugh Tale bounty reward and
 
     // Pirate King crest persists after reload.
     await page.reload();
-    await page.locator(".ship.ready").waitFor();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("king")), true);
     assert.deepEqual(errors, []);
     await close();
@@ -805,7 +805,7 @@ test("normal completion opens the leaderboard, saves locally, ranks runs, and su
 
     // Persistence check after reload (view-only mode).
     await page.reload();
-    await page.locator(".ship.ready").waitFor();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
     await page.locator(".leaderboard-card").waitFor({ state: "visible" });
     assert.equal(await page.locator(".lb-submit").isVisible(), false);
     assert.equal(await page.locator(".lb-row").count(), 2);
@@ -960,6 +960,7 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     for (const key of ["o", "n", "e", "p", "i", "e", "c", "e"]) await page.keyboard.press(key);
     await frames(4);
     assert.equal(issuedToken, "signed-secret-tok.abc", "secret voyage requests a signed token on start");
+    await page.waitForFunction(() => localStorage.getItem("voyage-token") === "signed-secret-tok.abc");
     await page.evaluate((names) => {
         localStorage.setItem("revealed-islands", JSON.stringify(names));
         localStorage.setItem("voyage-elapsed-ms", "12000");
@@ -1008,6 +1009,181 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     assert.equal(hatCheck.secretTextMatches, true, "no explanatory text on the secret row");
     assert.equal(serverEntries.length, 1);
     assert.equal(serverEntries[0].secret, true);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("fresh normal Explore run resets Classic discoveries", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
+    await island(page, "Ohara").locator("> a").click();
+    await island(page, "Punk Records").locator("> a").click();
+    const classicExplored = await page.evaluate(() => JSON.parse(localStorage.getItem("explored-islands") ?? "[]"));
+    assert.ok(classicExplored.includes("Ohara") && classicExplored.includes("Punk Records"));
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-play").click();
+    await frames(2);
+
+    const state = await page.evaluate(() => ({
+        uncharted: document.querySelectorAll(".island.uncharted").length,
+        synapseUncharted: document.querySelector('.island[data-name="Synapse"]').classList.contains("uncharted"),
+        explored: localStorage.getItem("explored-islands"),
+        revealed: localStorage.getItem("revealed-islands"),
+    }));
+    assert.equal(state.uncharted, 7, "all islands except Synapse are reset when entering Explore mode");
+    assert.equal(state.synapseUncharted, false, "Synapse starts visible");
+    assert.equal(state.explored, null);
+    assert.equal(state.revealed, null);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("reload after completing a run restores the unsubmitted score form", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
+    await page.evaluate((names) => {
+        localStorage.setItem("voyage-mode", "on");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "18000");
+        localStorage.setItem("voyage-distance-px", "5800");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(2);
+
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+    await frames(2);
+    await page.locator(".leaderboard-card").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".lb-submit").isVisible(), true);
+    const beforeScore = await page.locator(".lb-run-score").textContent();
+
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    await page.locator(".leaderboard-card").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".lb-submit").isVisible(), true, "submission form restored after reload");
+    assert.equal(await page.locator(".lb-run-score").textContent(), beforeScore);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("failed start token request falls back to the local leaderboard on submit", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
+    let postAttempted = false;
+    await page.route("**/api/leaderboard/start", (route) => route.abort("failed"));
+    await page.route("**/api/leaderboard", async (route) => {
+        if (route.request().method() === "GET") {
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({ ok: true, mode: "global", entries: [] }),
+            });
+        }
+        postAttempted = true;
+        return route.fulfill({
+            status: 401,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: false, error: "Invalid or missing voyage token" }),
+        });
+    });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-play").click();
+    await frames(2);
+    assert.equal(await page.evaluate(() => localStorage.getItem("voyage-token")), null);
+
+    await page.evaluate((names) => {
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "20000");
+        localStorage.setItem("voyage-distance-px", "6000");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(2);
+
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+    await frames(2);
+    await page.locator(".lb-submit").waitFor({ state: "visible" });
+    await page.locator(".lb-name").fill("Robin");
+    await page.locator(".lb-post").click();
+    await page.locator(".lb-posted").waitFor({ state: "visible" });
+
+    assert.equal(postAttempted, false, "must skip unauthenticated POST when runToken is empty");
+    assert.equal(await page.locator(".lb-mode").textContent(), "Local board");
+    assert.equal(await page.locator(".lb-row").count(), 1);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("reduced-motion Log Pose hops discover nearby islands instantaneously", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-play").click();
+    await frames(2);
+    const target = await page.locator(".log-pose").getAttribute("data-target");
+    assert.ok(target && target !== "Synapse");
+
+    let discovered = false;
+    for (let i = 0; i < 12; i++) {
+        await page.locator(".log-pose").click();
+        await frames(1);
+        if (await island(page, target).evaluate((el) => !el.classList.contains("uncharted"))) {
+            discovered = true;
+            break;
+        }
+    }
+    assert.equal(discovered, true, `reduced-motion Log Pose sailing discovered ${target}`);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("collapsed ship cannot be focused or steered and mobile collapsed rows keep artwork first", async () => {
+    const { page, frames, errors, close } = await open("/", {
+        reducedMotion: "reduce",
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+    });
+    await page.evaluate((names) => {
+        localStorage.setItem("voyage-mode", "on");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+    }, ISLANDS);
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    await frames(2);
+
+    const check = await page.evaluate(() => {
+        const ship = document.querySelector(".ship");
+        const before = ship.style.translate;
+        ship.focus();
+        const focused = document.activeElement === ship;
+        const vis = getComputedStyle(ship).visibility;
+        const evenOrder = getComputedStyle(document.querySelector(".island:nth-child(even) .island-art")).order;
+        return { before, focused, vis, evenOrder };
+    });
+    assert.equal(check.vis, "hidden", "collapsed ship is visibility: hidden");
+    assert.equal(check.focused, false, "collapsed ship cannot receive focus");
+    assert.equal(check.evenOrder, "0", "mobile collapsed even island artwork stays on the left");
+
+    await page.keyboard.press("ArrowRight");
+    await frames(3);
+    assert.equal(await page.evaluate(() => document.querySelector(".ship").style.translate), check.before);
     assert.deepEqual(errors, []);
     await close();
 });

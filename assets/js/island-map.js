@@ -119,6 +119,7 @@
     let bestBounty = 0;
     let completedRun = null;
     let runToken = "";
+    let tokenGen = 0;
     try {
         exploreMode = localStorage.getItem("voyage-mode") === "on";
         secretRun = localStorage.getItem("voyage-secret") === "1";
@@ -128,10 +129,40 @@
             runElapsedMs = parseInt(localStorage.getItem("voyage-elapsed-ms"), 10) || 0;
             sailedPx = parseFloat(localStorage.getItem("voyage-distance-px")) || 0;
             runToken = localStorage.getItem("voyage-token") ?? "";
+            try {
+                const rawRun = localStorage.getItem("voyage-completed-run");
+                const parsedRun = rawRun ? JSON.parse(rawRun) : null;
+                if (
+                    parsedRun &&
+                    typeof parsedRun === "object" &&
+                    typeof parsedRun.timeMs === "number" &&
+                    Number.isFinite(parsedRun.timeMs) &&
+                    typeof parsedRun.distancePx === "number" &&
+                    Number.isFinite(parsedRun.distancePx) &&
+                    typeof parsedRun.score === "number" &&
+                    Number.isFinite(parsedRun.score)
+                ) {
+                    completedRun = {
+                        timeMs: parsedRun.timeMs,
+                        distancePx: parsedRun.distancePx,
+                        score: parsedRun.score,
+                        secret: Boolean(parsedRun.secret),
+                        submitted: Boolean(parsedRun.submitted),
+                        rank: typeof parsedRun.rank === "number" ? parsedRun.rank : null,
+                    };
+                }
+            } catch {}
         }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
     if (exploreMode && !runStart) runStart = performance.now();
+
+    const saveCompletedRun = () => {
+        try {
+            if (completedRun) localStorage.setItem("voyage-completed-run", JSON.stringify(completedRun));
+            else localStorage.removeItem("voyage-completed-run");
+        } catch {}
+    };
 
     const currentRunStats = () => ({
         timeMs: Math.max(1000, Math.round(runElapsedMs + (runStart ? Math.max(0, performance.now() - runStart) : 0))),
@@ -144,6 +175,12 @@
             localStorage.setItem("voyage-distance-px", String(Math.round(sailedPx)));
         } catch {}
     };
+    addEventListener("pagehide", () => {
+        if (exploreMode && !collapsed) saveRunStats();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && exploreMode && !collapsed) saveRunStats();
+    });
 
     let seed = 0;
     try {
@@ -211,6 +248,7 @@
         const wasCollapsed = collapsed;
         collapsed = true;
         stop();
+        if (document.activeElement === ship) ship.blur();
         if (open >= 0) {
             logs[open].hidden = true;
             islands[open].classList.remove("open");
@@ -233,6 +271,7 @@
                 submitted: false,
                 rank: null,
             };
+            saveCompletedRun();
         }
         if (secretRun && !wasCollapsed && exploreMode) {
             pose.showReward(completedRun);
@@ -523,7 +562,7 @@
         return `C${handle(a, c, 1, b)} ${handle(b, d, -1, c)} ${c[0]} ${c[1]}`;
     };
 
-    function place(x, y) {
+    function place(x, y, { discover = false } = {}) {
         const now = performance.now();
         const seconds = Math.min(0.1, Math.max(0.004, (now - moved) / 1000));
         const turn = x - at.x;
@@ -545,9 +584,10 @@
         surge(pace + (fast - pace) * (1 - Math.exp(-seconds * 7)));
         sea.dispatchEvent(new CustomEvent("wake", { bubbles: true, detail: { x: x + bow, y } }));
         const range = sightRange();
+        const shouldDiscover = frame > 0 || discover;
         islands.forEach((island, i) => {
             island.classList.toggle("passing", frame > 0 && gap(middles[i], at) < NEAR * 1.6);
-            if (frame > 0 && ((middles[i] && gap(middles[i], at) < range) || (docks[i] && gap(docks[i], at) < range))) {
+            if (shouldDiscover && ((middles[i] && gap(middles[i], at) < range) || (docks[i] && gap(docks[i], at) < range))) {
                 reveal(i);
             }
         });
@@ -678,8 +718,9 @@
     function sail(to, { arrived, longest = LONGEST, watch = false } = {}) {
         stop();
         if (still.matches || gap(at, to) < 1) {
-            if (exploreMode && gap(at, to) >= 1) sailedPx += gap(at, to);
-            place(to.x, to.y);
+            const distance = gap(at, to);
+            if (exploreMode && distance >= 1) sailedPx += distance;
+            place(to.x, to.y, { discover: distance >= 1 });
             return arrived?.();
         }
         const way = plot(to);
@@ -864,6 +905,7 @@
 
     sea.addEventListener("keydown", (event) => {
         if (event.key === "Escape") return closeLog(true);
+        if (collapsed) return;
         const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
         if (!KEYS[key] || document.activeElement !== ship || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
@@ -1633,6 +1675,7 @@
         }
 
         async function requestRunToken(isSecret) {
+            const gen = ++tokenGen;
             try {
                 const res = await fetch("/api/leaderboard/start", {
                     method: "POST",
@@ -1642,7 +1685,7 @@
                 const ct = res.headers.get("content-type") ?? "";
                 if (res.ok && ct.includes("application/json")) {
                     const data = await res.json();
-                    if (data?.ok && typeof data.token === "string" && data.token) {
+                    if (gen === tokenGen && data?.ok && typeof data.token === "string" && data.token) {
                         runToken = data.token;
                         try {
                             localStorage.setItem("voyage-token", runToken);
@@ -1659,40 +1702,47 @@
             } catch {}
             lbPostBtn.disabled = true;
             let posted = false;
-            try {
-                const res = await fetch("/api/leaderboard", {
-                    method: "POST",
-                    headers: { "content-type": "application/json", accept: "application/json" },
-                    body: JSON.stringify({
-                        name,
-                        timeMs: run.timeMs,
-                        distancePx: run.distancePx,
-                        token: runToken,
-                    }),
-                });
-                const ct = res.headers.get("content-type") ?? "";
-                if (res.ok && ct.includes("application/json")) {
-                    const data = await res.json();
-                    if (data?.ok && Array.isArray(data.entries)) {
-                        lbMode = "global";
-                        lbEntries = data.entries;
-                        lbMyId = data.entry?.id ?? "";
-                        run.rank = data.rank ?? null;
-                        runToken = "";
-                        try {
-                            localStorage.removeItem("voyage-token");
-                        } catch {}
-                        posted = true;
+            const submittedToken = runToken;
+            if (submittedToken) {
+                try {
+                    const res = await fetch("/api/leaderboard", {
+                        method: "POST",
+                        headers: { "content-type": "application/json", accept: "application/json" },
+                        body: JSON.stringify({
+                            name,
+                            timeMs: run.timeMs,
+                            distancePx: run.distancePx,
+                            token: submittedToken,
+                        }),
+                    });
+                    const ct = res.headers.get("content-type") ?? "";
+                    if (res.ok && ct.includes("application/json")) {
+                        const data = await res.json();
+                        if (data?.ok && data.entry) {
+                            lbMode = "global";
+                            lbEntries = Array.isArray(data.entries)
+                                ? data.entries
+                                : sortLeaderboard([...lbEntries.filter((e) => e.id !== data.entry.id), data.entry], "score").slice(0, MAX_LEADERBOARD);
+                            lbMyId = data.entry.id ?? "";
+                            run.rank = data.rank ?? null;
+                            if (runToken === submittedToken) {
+                                runToken = "";
+                                try {
+                                    localStorage.removeItem("voyage-token");
+                                } catch {}
+                            }
+                            posted = true;
+                        }
+                    } else if (res.status !== 404 && res.status !== 503 && ct.includes("application/json")) {
+                        const data = await res.json().catch(() => null);
+                        lbPostBtn.disabled = false;
+                        lbPostedEl.hidden = false;
+                        lbPostedEl.textContent = data?.error ?? "Unable to submit score right now.";
+                        showToast(data?.error ?? "Unable to submit score right now.");
+                        return;
                     }
-                } else if (res.status !== 404 && res.status !== 503 && ct.includes("application/json")) {
-                    const data = await res.json().catch(() => null);
-                    lbPostBtn.disabled = false;
-                    lbPostedEl.hidden = false;
-                    lbPostedEl.textContent = data?.error ?? "Unable to submit score right now.";
-                    showToast(data?.error ?? "Unable to submit score right now.");
-                    return;
-                }
-            } catch {}
+                } catch {}
+            }
 
             if (!posted) {
                 const entry = {
@@ -1714,6 +1764,7 @@
             }
 
             run.submitted = true;
+            if (run === completedRun) saveCompletedRun();
             lbPostBtn.disabled = false;
             updateSubmitStrip();
             renderLeaderboard();
@@ -1764,6 +1815,7 @@
                 collapseTimer = 0;
                 exploreMode = false;
                 secretRun = false;
+                tokenGen++;
                 runToken = "";
                 completedRun = null;
                 hideReward();
@@ -1771,6 +1823,12 @@
                     localStorage.setItem("voyage-mode", "off");
                     localStorage.removeItem("voyage-secret");
                     localStorage.removeItem("voyage-token");
+                    localStorage.removeItem("voyage-completed-run");
+                } catch {}
+            } else {
+                completedRun = null;
+                try {
+                    localStorage.removeItem("voyage-completed-run");
                 } catch {}
             }
             applyCollapsed(true);
@@ -1916,6 +1974,7 @@
             sailedPx = 0;
             runStart = performance.now();
             completedRun = null;
+            tokenGen++;
             runToken = "";
             if (islands[0]?.dataset.name) revealed.add(islands[0].dataset.name);
             try {
@@ -1925,6 +1984,7 @@
                 localStorage.removeItem("voyage-elapsed-ms");
                 localStorage.removeItem("voyage-distance-px");
                 localStorage.removeItem("voyage-token");
+                localStorage.removeItem("voyage-completed-run");
             } catch {}
             fog.clearTrail();
         }
@@ -1940,6 +2000,7 @@
             runStart = performance.now();
             sailedPx = 0;
             completedRun = null;
+            tokenGen++;
             if (exploreMode) {
                 secretRun = Boolean(fromSecret);
                 collapsed = false;
@@ -1969,7 +2030,7 @@
             }
             exploreMode = true;
             secretRun = Boolean(fromSecret);
-            if (allFound() || secretRun) resetHunt();
+            resetHunt();
             collapsed = false;
             try {
                 localStorage.setItem("voyage-mode", "on");
@@ -2025,12 +2086,15 @@
             exploreMode = !exploreMode;
             if (!exploreMode) {
                 secretRun = false;
+                tokenGen++;
                 runToken = "";
+                completedRun = null;
                 hideReward();
                 hideLeaderboard();
                 try {
                     localStorage.removeItem("voyage-secret");
                     localStorage.removeItem("voyage-token");
+                    localStorage.removeItem("voyage-completed-run");
                 } catch {}
             }
             collapsed = exploreMode && allFound();
@@ -2208,8 +2272,8 @@
     sea.classList.add("charted");
     fog = createFog();
     pose = createHud();
-    if (collapsed && exploreMode) pose.openLeaderboard(null);
-    else if (exploreMode && !runToken) pose.requestRunToken(secretRun);
+    if (collapsed && exploreMode) pose.openLeaderboard(completedRun);
+    else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) pose.requestRunToken(secretRun);
 
     new ResizeObserver(chart).observe(sea);
     islands.forEach((island) => visible.observe(island));

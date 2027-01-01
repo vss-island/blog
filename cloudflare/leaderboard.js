@@ -291,15 +291,6 @@ export async function handleLeaderboardRequest({ request, env }) {
         return json({ ok: false, error: "Unrealistic sailing speed" }, 400);
     }
 
-    const consumed = await env.LEADERBOARD_DB.prepare(
-        "INSERT OR IGNORE INTO used_tokens (token_id, used_at) VALUES (?, ?)",
-    )
-        .bind(tokenPayload.id, now)
-        .run();
-    if (!(consumed?.meta?.changes > 0)) {
-        return json({ ok: false, error: "This voyage score has already been submitted" }, 409);
-    }
-
     const timeMs = Math.round(rawTimeMs);
     const distancePx = Math.round(rawDistancePx);
     const distanceKm = Number((distancePx / 100).toFixed(1));
@@ -315,29 +306,51 @@ export async function handleLeaderboardRequest({ request, env }) {
         createdAt: now,
     };
 
-    await env.LEADERBOARD_DB.prepare(
+    const insertUsedToken = env.LEADERBOARD_DB.prepare(
+        "INSERT INTO used_tokens (token_id, used_at) VALUES (?, ?)",
+    ).bind(tokenPayload.id, now);
+    const insertScore = env.LEADERBOARD_DB.prepare(
         "INSERT INTO scores (id, name, time_ms, distance_px, distance_km, score, secret, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-        .bind(
-            entry.id,
-            entry.name,
-            entry.timeMs,
-            entry.distancePx,
-            entry.distanceKm,
-            entry.score,
-            entry.secret ? 1 : 0,
-            entry.createdAt,
-        )
-        .run();
+    ).bind(
+        entry.id,
+        entry.name,
+        entry.timeMs,
+        entry.distancePx,
+        entry.distanceKm,
+        entry.score,
+        entry.secret ? 1 : 0,
+        entry.createdAt,
+    );
+
+    try {
+        await env.LEADERBOARD_DB.batch([insertUsedToken, insertScore]);
+    } catch (err) {
+        const msg = String(err?.message ?? err);
+        const isDuplicateToken =
+            (/UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(msg) && /used_tokens/i.test(msg)) ||
+            (/duplicate primary key/i.test(msg) && !/\bscores\b/i.test(msg));
+        if (isDuplicateToken) {
+            return json({ ok: false, error: "This voyage score has already been submitted" }, 409);
+        }
+        throw err;
+    }
 
     // Opportunistically prune old rate-limit buckets and expired one-time tokens.
     const currentBucket = Math.floor(now / 60_000);
-    await env.LEADERBOARD_DB.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(currentBucket - 5).run();
-    await env.LEADERBOARD_DB.prepare("DELETE FROM used_tokens WHERE used_at < ?")
-        .bind(now - 2 * MAX_TOKEN_AGE_MS)
-        .run();
+    try {
+        await env.LEADERBOARD_DB.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(currentBucket - 5).run();
+    } catch {}
+    try {
+        await env.LEADERBOARD_DB.prepare("DELETE FROM used_tokens WHERE used_at < ?")
+            .bind(now - 2 * MAX_TOKEN_AGE_MS)
+            .run();
+    } catch {}
 
-    const entries = await listTopScores(env.LEADERBOARD_DB);
-    const rank = entries.findIndex((e) => e.id === entry.id) + 1 || null;
+    let entries = null;
+    let rank = null;
+    try {
+        entries = await listTopScores(env.LEADERBOARD_DB);
+        rank = entries.findIndex((e) => e.id === entry.id) + 1 || null;
+    } catch {}
     return json({ ok: true, mode: "global", entry, rank, entries }, 201);
 }

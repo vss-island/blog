@@ -7,11 +7,15 @@ import { onRequest as onStart } from "../functions/api/leaderboard/start.js";
 const ORIGIN = "https://vsslog.dev";
 const SECRET = "test-hmac-secret-value-for-d1-leaderboard";
 
-// Pure-JS in-memory Cloudflare D1 mock supporting the exact SQL statements used by cloudflare/leaderboard.js.
-function makeD1() {
+// Pure-JS in-memory Cloudflare D1 mock supporting the exact SQL statements and transactional batch()
+// used by cloudflare/leaderboard.js.
+function makeD1({ failScoreInsert = false, failCleanup = false, failList = false } = {}) {
     const scores = new Map();
     const usedTokens = new Map();
     const rateLimits = new Map();
+    let scoreInsertFails = failScoreInsert;
+    let cleanupFails = failCleanup;
+    let listFails = failList;
 
     const makeStatement = (sql, params = []) => {
         const s = sql.replace(/\s+/g, " ").trim();
@@ -26,18 +30,24 @@ function makeD1() {
                     rateLimits.set(key, (rateLimits.get(key) ?? 0) + 1);
                     return { meta: { changes: 1 } };
                 }
-                if (s.startsWith("INSERT OR IGNORE INTO used_tokens")) {
+                if (s.startsWith("INSERT INTO used_tokens")) {
                     const [tokenId, usedAt] = params;
-                    if (usedTokens.has(tokenId)) return { meta: { changes: 0 } };
+                    if (usedTokens.has(tokenId)) {
+                        throw new Error("D1_ERROR: UNIQUE constraint failed: used_tokens.token_id: SQLITE_CONSTRAINT");
+                    }
                     usedTokens.set(tokenId, usedAt);
                     return { meta: { changes: 1 } };
                 }
                 if (s.startsWith("INSERT INTO scores")) {
+                    if (scoreInsertFails) {
+                        throw new Error("D1_ERROR: score insert failed");
+                    }
                     const [id, name, time_ms, distance_px, distance_km, score, secret, created_at] = params;
                     scores.set(id, { id, name, time_ms, distance_px, distance_km, score, secret, created_at });
                     return { meta: { changes: 1 } };
                 }
                 if (s.startsWith("DELETE FROM rate_limits WHERE bucket < ?")) {
+                    if (cleanupFails) throw new Error("D1_ERROR: cleanup failed");
                     const [cutoff] = params;
                     for (const key of rateLimits.keys()) {
                         const bucket = Number(key.split("\0")[1]);
@@ -46,6 +56,7 @@ function makeD1() {
                     return { meta: { changes: 1 } };
                 }
                 if (s.startsWith("DELETE FROM used_tokens WHERE used_at < ?")) {
+                    if (cleanupFails) throw new Error("D1_ERROR: cleanup failed");
                     const [cutoff] = params;
                     for (const [id, usedAt] of usedTokens.entries()) {
                         if (usedAt < cutoff) usedTokens.delete(id);
@@ -64,6 +75,7 @@ function makeD1() {
             },
             async all() {
                 if (s.startsWith("SELECT id, name, time_ms, distance_px, distance_km, score, secret, created_at FROM scores")) {
+                    if (listFails) throw new Error("D1_ERROR: select failed");
                     const [limit] = params;
                     const rows = [...scores.values()]
                         .sort(
@@ -83,11 +95,36 @@ function makeD1() {
 
     return {
         prepare: (sql) => makeStatement(sql),
+        async batch(stmts) {
+            const scoresBackup = new Map(scores);
+            const usedTokensBackup = new Map(usedTokens);
+            const rateLimitsBackup = new Map(rateLimits);
+            try {
+                const results = [];
+                for (const stmt of stmts) results.push(await stmt.run());
+                return results;
+            } catch (err) {
+                scores.clear();
+                for (const [k, v] of scoresBackup) scores.set(k, v);
+                usedTokens.clear();
+                for (const [k, v] of usedTokensBackup) usedTokens.set(k, v);
+                rateLimits.clear();
+                for (const [k, v] of rateLimitsBackup) rateLimits.set(k, v);
+                throw err;
+            }
+        },
+        _state: {
+            scores,
+            usedTokens,
+            setFailScoreInsert: (v) => (scoreInsertFails = v),
+            setFailCleanup: (v) => (cleanupFails = v),
+            setFailList: (v) => (listFails = v),
+        },
     };
 }
 
-function makeEnv() {
-    return { LEADERBOARD_DB: makeD1(), LEADERBOARD_SECRET: SECRET };
+function makeEnv(opts) {
+    return { LEADERBOARD_DB: makeD1(opts), LEADERBOARD_SECRET: SECRET };
 }
 
 function makeReq(path, method, body, { origin = ORIGIN, headers = {} } = {}) {
@@ -343,4 +380,79 @@ test("rejects tampered tokens, impossible time/distance/speed, bad methods, and 
         env,
     });
     assert.equal(limited.status, 429);
+});
+
+test("atomic batch rolls back used_tokens on score insert failure and maps only duplicate tokens to 409", async () => {
+    const env = makeEnv({ failScoreInsert: true });
+    const now = Date.now();
+    const tok = await signRunToken({ id: "tok-rollback", startedAt: now - 30_000, secret: false }, SECRET);
+
+    await assert.rejects(
+        () =>
+            onRequest({
+                request: makeReq("/api/leaderboard", "POST", {
+                    name: "Sanji",
+                    timeMs: 20_000,
+                    distancePx: 6_000,
+                    token: tok,
+                }),
+                env,
+            }),
+        /score insert failed/,
+    );
+    assert.equal(env.LEADERBOARD_DB._state.usedTokens.has("tok-rollback"), false, "token must not be burned on rollback");
+    assert.equal(env.LEADERBOARD_DB._state.scores.size, 0, "no score row committed");
+
+    // Once score writes succeed, the unburned token can be submitted cleanly.
+    env.LEADERBOARD_DB._state.setFailScoreInsert(false);
+    const ok = await onRequest({
+        request: makeReq("/api/leaderboard", "POST", {
+            name: "Sanji",
+            timeMs: 20_000,
+            distancePx: 6_000,
+            token: tok,
+        }),
+        env,
+    });
+    assert.equal(ok.status, 201);
+    assert.equal(env.LEADERBOARD_DB._state.usedTokens.has("tok-rollback"), true);
+    assert.equal(env.LEADERBOARD_DB._state.scores.size, 1);
+
+    // Replaying the same token hits plain INSERT UNIQUE constraint and returns 409.
+    const dup = await onRequest({
+        request: makeReq("/api/leaderboard", "POST", {
+            name: "Sanji Again",
+            timeMs: 20_000,
+            distancePx: 6_000,
+            token: tok,
+        }),
+        env,
+    });
+    assert.equal(dup.status, 409);
+    assert.equal(env.LEADERBOARD_DB._state.scores.size, 1);
+});
+
+test("best-effort cleanup and refresh failures still return 201 after score commit", async () => {
+    const env = makeEnv({ failCleanup: true, failList: true });
+    const now = Date.now();
+    const tok = await signRunToken({ id: "tok-201", startedAt: now - 30_000, secret: false }, SECRET);
+
+    const res = await onRequest({
+        request: makeReq("/api/leaderboard", "POST", {
+            name: "Chopper",
+            timeMs: 22_000,
+            distancePx: 6_000,
+            token: tok,
+        }),
+        env,
+    });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.mode, "global");
+    assert.equal(data.entry.name, "Chopper");
+    assert.equal(data.rank, null);
+    assert.equal(data.entries, null);
+    assert.equal(env.LEADERBOARD_DB._state.scores.size, 1);
+    assert.equal(env.LEADERBOARD_DB._state.usedTokens.has("tok-201"), true);
 });
