@@ -355,28 +355,36 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     assert.equal(initial.routeOpacity, "1");
     assert.equal(initial.allVisible, true);
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button hidden until Log Pose is clicked");
-    assert.equal(await page.locator(".sea-emblem").getAttribute("aria-label"), "What is this?");
+    assert.equal(await page.locator(".sea-emblem").getAttribute("aria-label"), "Try your luck");
     const hoverTip = await page.locator(".sea-emblem").evaluate((el) => getComputedStyle(el, "::after").content);
-    assert.ok(hoverTip.includes("What is this?"), `expected curiosity hover tooltip, got ${hoverTip}`);
+    assert.ok(hoverTip.includes("Try your luck"), `expected curiosity hover tooltip, got ${hoverTip}`);
 
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), true, "Uncharted epigraph visible");
+    assert.ok((await page.locator(".voyage-prompt .vp-quote .vp-ch").count()) > 20, "epigraph renders letter-by-letter spans");
+    assert.equal(await page.locator(".voyage-prompt .vp-clue").isVisible(), false, "clue waits until quote fades out");
     assert.ok(
-        (await page.locator(".voyage-prompt .vp-quote").textContent()).includes("I am a man of fortune, and I must seek my fortune."),
+        (await page.locator(".voyage-prompt .vp-quote").textContent()).includes("I am a Man of Fortune, and I must seek my Fortune"),
         "Henry Avery quote shown before the clue"
     );
+    await frames(10);
+    await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
+    assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), false, "quote fades out before clue appears");
     assert.equal(await page.locator(".vp-title").textContent(), "All men must die.");
     const coin = page.locator('.voyage-prompt .vp-coin[data-sigil="braavos-coin"]');
     assert.equal(await coin.isVisible(), true, "Braavosi iron coin visible in prompt");
     assert.equal(await coin.getAttribute("aria-pressed"), "false");
+    assert.ok((await coin.getAttribute("aria-label")).includes("hooded Faceless Man"));
     await coin.click();
     assert.equal(await coin.getAttribute("aria-pressed"), "true");
+    assert.ok((await coin.getAttribute("aria-label")).includes("BRAAVOS"), "flipped coin exposes BRAAVOS inscription to screen readers");
     assert.equal(await coin.evaluate((el) => el.classList.contains("flipped")), true);
     assert.equal(await page.locator(".voyage-prompt").isVisible(), true, "flipping coin keeps prompt open");
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "flipping coin does not start Explore mode");
     await coin.click();
     assert.equal(await coin.getAttribute("aria-pressed"), "false");
+    assert.ok((await coin.getAttribute("aria-label")).includes("hooded Faceless Man"));
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores button appears next to Log Pose");
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "not in Explore mode until answered");
     await page.locator(".vp-answer").fill("hello");
@@ -385,6 +393,16 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "wrong phrase keeps mini-game locked");
     await page.locator(".vp-answer").fill("VaLaR mOrGhUlIs");
     await page.locator(".vp-play").click();
+    const welcome = page.locator(".voyage-prompt .vp-welcome");
+    await welcome.waitFor({ state: "visible" });
+    assert.ok((await welcome.locator(".vp-ch").count()) > 20, "welcome renders letter-by-letter spans");
+    const welcomeText = await welcome.textContent();
+    assert.ok(welcomeText.includes("You may now play this Easter game!"), "welcome message shown");
+    assert.ok(welcomeText.includes("And always remember, you may find more things hidden within things."), "hidden-within-things hint shown");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "Explore mode waits until popup fades");
+    await frames(12);
+    await page.locator(".voyage-prompt").waitFor({ state: "hidden", timeout: 6000 });
+    await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
     await frames(2);
     const info = await page.evaluate(() => {
         const sea = document.querySelector(".sea");
@@ -498,9 +516,19 @@ test("secret keyboard triggers (onepiece and Konami code) charge the emblem and 
 
 const startMiniGame = async (page, phrase = "ValarMorghulis") => {
     await page.locator(".sea-emblem").click();
+    const quote = page.locator(".voyage-prompt .vp-quote");
+    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    if (await quote.isVisible().catch(() => false)) {
+        await quote.click().catch(() => {});
+    }
     await page.locator(".vp-answer").waitFor({ state: "visible" });
     await page.locator(".vp-answer").fill(phrase);
     await page.locator(".vp-play").click();
+    const welcome = page.locator(".voyage-prompt .vp-welcome");
+    if (await welcome.isVisible().catch(() => false)) {
+        await welcome.click().catch(() => {});
+    }
+    await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
 };
 
 test("following the Log Pose through Fog of War reveals the target island, clears fog, and persists across reloads", async () => {
@@ -913,6 +941,8 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true);
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
 
+    await frames(10);
+    await page.locator(".vp-decline").waitFor({ state: "visible", timeout: 4000 });
     await page.locator(".vp-decline").click();
     await frames(2);
     assert.equal(await page.locator(".voyage-prompt").isVisible(), false);
