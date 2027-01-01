@@ -30,3 +30,10 @@ CREATE TABLE IF NOT EXISTS laugh_tale_facts (
     body TEXT NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
+
+CREATE TABLE IF NOT EXISTS pint_claims (
+    token_id TEXT PRIMARY KEY,
+    winner_name TEXT NOT NULL,
+    pintwise_id TEXT,
+    created_at INTEGER NOT NULL
+);

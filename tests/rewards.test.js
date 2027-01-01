@@ -1,0 +1,441 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { signRunToken } from "../cloudflare/leaderboard.js";
+import {
+    didWinPintJackpot,
+    handlePintClaimRequest,
+    PINT_JACKPOT_ODDS,
+    PINTWISE_API_URL,
+    PINTWISE_URL,
+} from "../cloudflare/rewards.js";
+import { onRequest as onLeaderboard } from "../functions/api/leaderboard.js";
+import { onRequest as onLaughTale } from "../functions/api/rewards/laugh-tale.js";
+import { onRequest as onPintClaim } from "../functions/api/rewards/pint-claim.js";
+
+const ORIGIN = "https://vsslog.dev";
+const SECRET = "test-hmac-secret-value-for-d1-rewards";
+
+function makeD1() {
+    const scores = new Map();
+    const usedTokens = new Map();
+    const rateLimits = new Map();
+    const pintClaims = new Map();
+    const facts = [];
+
+    const makeStatement = (sql, params = []) => {
+        const s = sql.replace(/\s+/g, " ").trim();
+        return {
+            bind(...values) {
+                return makeStatement(sql, values);
+            },
+            async run() {
+                if (s.startsWith("INSERT INTO rate_limits")) {
+                    const [ip, bucket] = params;
+                    const key = `${ip}\0${bucket}`;
+                    rateLimits.set(key, (rateLimits.get(key) ?? 0) + 1);
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("INSERT INTO used_tokens")) {
+                    const [tokenId, usedAt] = params;
+                    if (usedTokens.has(tokenId)) {
+                        throw new Error("D1_ERROR: UNIQUE constraint failed: used_tokens.token_id: SQLITE_CONSTRAINT");
+                    }
+                    usedTokens.set(tokenId, usedAt);
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("INSERT INTO scores")) {
+                    const [id, name, time_ms, distance_px, distance_km, score, secret, created_at] = params;
+                    scores.set(id, { id, name, time_ms, distance_px, distance_km, score, secret, created_at });
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("INSERT INTO pint_claims")) {
+                    const [token_id, winner_name, created_at] = params;
+                    if (pintClaims.has(token_id)) {
+                        throw new Error("UNIQUE constraint failed: pint_claims.token_id");
+                    }
+                    pintClaims.set(token_id, { token_id, winner_name, pintwise_id: null, created_at });
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("UPDATE pint_claims SET pintwise_id = ? WHERE token_id = ?")) {
+                    const [pintwise_id, token_id] = params;
+                    const row = pintClaims.get(token_id);
+                    if (!row) return { meta: { changes: 0 } };
+                    row.pintwise_id = pintwise_id;
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("DELETE FROM pint_claims WHERE token_id = ?")) {
+                    const [token_id] = params;
+                    return { meta: { changes: pintClaims.delete(token_id) ? 1 : 0 } };
+                }
+                if (s.startsWith("DELETE FROM rate_limits WHERE bucket < ?")) {
+                    const [cutoff] = params;
+                    for (const key of rateLimits.keys()) {
+                        const bucket = Number(key.split("\0")[1]);
+                        if (bucket < cutoff) rateLimits.delete(key);
+                    }
+                    return { meta: { changes: 1 } };
+                }
+                if (s.startsWith("DELETE FROM used_tokens WHERE used_at < ?")) {
+                    const [cutoff] = params;
+                    for (const [id, usedAt] of usedTokens.entries()) {
+                        if (usedAt < cutoff) usedTokens.delete(id);
+                    }
+                    return { meta: { changes: 1 } };
+                }
+                throw new Error(`Unsupported SQL run: ${s}`);
+            },
+            async first() {
+                if (s.startsWith("SELECT count FROM rate_limits")) {
+                    const [ip, bucket] = params;
+                    const key = `${ip}\0${bucket}`;
+                    return rateLimits.has(key) ? { count: rateLimits.get(key) } : null;
+                }
+                if (s.startsWith("SELECT id, title, body FROM laugh_tale_facts")) {
+                    return facts.length ? facts[0] : null;
+                }
+                if (s.startsWith("SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?")) {
+                    const [token_id] = params;
+                    const row = pintClaims.get(token_id);
+                    return row ? { winner_name: row.winner_name, pintwise_id: row.pintwise_id } : null;
+                }
+                throw new Error(`Unsupported SQL first: ${s}`);
+            },
+            async all() {
+                if (s.startsWith("SELECT id, name, time_ms, distance_px, distance_km, score, secret, created_at FROM scores")) {
+                    const [limit] = params;
+                    const rows = [...scores.values()]
+                        .sort(
+                            (a, b) =>
+                                b.score - a.score ||
+                                a.time_ms - b.time_ms ||
+                                a.distance_px - b.distance_px ||
+                                a.created_at - b.created_at,
+                        )
+                        .slice(0, limit);
+                    return { results: rows };
+                }
+                throw new Error(`Unsupported SQL all: ${s}`);
+            },
+        };
+    };
+
+    return {
+        facts,
+        pintClaims,
+        prepare: (sql) => makeStatement(sql),
+        async batch(stmts) {
+            const scoresBackup = new Map(scores);
+            const usedTokensBackup = new Map(usedTokens);
+            const rateLimitsBackup = new Map(rateLimits);
+            try {
+                const results = [];
+                for (const stmt of stmts) results.push(await stmt.run());
+                return results;
+            } catch (err) {
+                scores.clear();
+                for (const [k, v] of scoresBackup) scores.set(k, v);
+                usedTokens.clear();
+                for (const [k, v] of usedTokensBackup) usedTokens.set(k, v);
+                rateLimits.clear();
+                for (const [k, v] of rateLimitsBackup) rateLimits.set(k, v);
+                throw err;
+            }
+        },
+    };
+}
+
+function makeEnv() {
+    return { LEADERBOARD_DB: makeD1(), LEADERBOARD_SECRET: SECRET };
+}
+
+function makeReq(path, method, body, { origin = ORIGIN, headers = {} } = {}) {
+    const h = { ...headers };
+    if (origin !== null) h.origin = origin;
+    if (body !== undefined) h["content-type"] = "application/json";
+    return new Request(`${ORIGIN}${path}`, {
+        method,
+        headers: h,
+        body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+}
+
+async function findJackpotTokens() {
+    let winId = null;
+    let loseId = null;
+    for (let i = 0; i < 20_000 && (!winId || !loseId); i++) {
+        const id = `pint-probe-${i}`;
+        const won = await didWinPintJackpot(id, SECRET);
+        if (won && !winId) winId = id;
+        if (!won && !loseId) loseId = id;
+    }
+    assert.ok(winId && loseId, "expected both a winning and losing token id within 20,000 trials");
+    return { winId, loseId };
+}
+
+test("laugh-tale endpoint is POST-only, requires < 30s verified token, returns D1 fact, and leaves token usable for score submit", async () => {
+    const env = makeEnv();
+    env.LEADERBOARD_DB.facts.push({ id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
+
+    // Facts are never publicly readable via GET.
+    assert.equal((await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "GET"), env })).status, 405);
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", {}, { origin: "https://evil.example" }), env }))
+            .status,
+        403,
+    );
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: "bad.sig", timeMs: 20_000, distancePx: 6_000 }), env }))
+            .status,
+        401,
+    );
+
+    const now = Date.now();
+    const slowTok = await signRunToken({ id: "tok-slow", startedAt: now - 40_000, secret: false }, SECRET);
+    assert.equal(
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: slowTok, timeMs: 35_000, distancePx: 6_000 }), env }))
+            .status,
+        403,
+    );
+
+    const fastTok = await signRunToken({ id: "tok-fast", startedAt: now - 22_000, secret: false }, SECRET);
+    const factRes = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(factRes.status, 200);
+    const factData = await factRes.json();
+    assert.equal(factData.ok, true);
+    assert.deepEqual(factData.fact, { id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
+
+    // Same token must still be accepted by POST /api/leaderboard afterward!
+    const scoreRes = await onLeaderboard({
+        request: makeReq("/api/leaderboard", "POST", { name: "Robin", token: fastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(scoreRes.status, 201);
+});
+
+test("didWinPintJackpot is deterministic per token, honors PINTWISE_FORCE_WIN, and hits roughly 1-in-1,000", async () => {
+    assert.equal(PINT_JACKPOT_ODDS, 1000);
+    const { winId, loseId } = await findJackpotTokens();
+    assert.equal(await didWinPintJackpot(winId, SECRET), true);
+    assert.equal(await didWinPintJackpot(winId, SECRET), true, "deterministic winner");
+    assert.equal(await didWinPintJackpot(loseId, SECRET), false);
+    assert.equal(await didWinPintJackpot(loseId, SECRET), false, "deterministic loser");
+    assert.equal(await didWinPintJackpot(loseId, SECRET, { PINTWISE_FORCE_WIN: "1" }), true, "force-win override");
+    assert.equal(await didWinPintJackpot("", SECRET), false);
+    assert.equal(await didWinPintJackpot(winId, ""), false);
+});
+
+test("handleLaughTaleRequest reports pintJackpot status for losers and winners", async () => {
+    const env = makeEnv();
+    env.LEADERBOARD_DB.facts.push({ id: 1, title: "Ale", body: "Cheers!" });
+    const { winId, loseId } = await findJackpotTokens();
+    const now = Date.now();
+
+    const loseTok = await signRunToken({ id: loseId, startedAt: now - 20_000, secret: false }, SECRET);
+    const loseRes = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: loseTok, timeMs: 18_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(loseRes.status, 200);
+    assert.deepEqual((await loseRes.json()).pintJackpot, { won: false });
+
+    const winTok = await signRunToken({ id: winId, startedAt: now - 20_000, secret: false }, SECRET);
+    const winRes = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: winTok, timeMs: 18_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(winRes.status, 200);
+    assert.deepEqual((await winRes.json()).pintJackpot, {
+        won: true,
+        claimed: false,
+        winnerName: null,
+        pintwiseId: null,
+        pintwiseUrl: PINTWISE_URL,
+    });
+});
+
+test("handlePintClaimRequest validates winner/name, calls Pintwise, blocks duplicates, and rolls back on 502", async () => {
+    const env = makeEnv();
+    const { winId, loseId } = await findJackpotTokens();
+    const now = Date.now();
+    const winTok = await signRunToken({ id: winId, startedAt: now - 25_000, secret: false }, SECRET);
+    const loseTok = await signRunToken({ id: loseId, startedAt: now - 25_000, secret: false }, SECRET);
+
+    assert.equal((await onPintClaim({ request: makeReq("/api/rewards/pint-claim", "GET"), env })).status, 405);
+    assert.equal((await onPintClaim({ request: makeReq("/api/rewards/pint-claim", "OPTIONS"), env })).status, 204);
+    assert.equal(
+        (await onPintClaim({ request: makeReq("/api/rewards/pint-claim", "POST", {}, { origin: "https://evil.example" }), env }))
+            .status,
+        403,
+    );
+
+    // Non-winning token rejected with 403.
+    const loserRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: loseTok, name: "Nami" }),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called for non-winners");
+        },
+    });
+    assert.equal(loserRes.status, 403);
+
+    // Blank / control-only / "Vikas" names rejected with 400.
+    for (const badName of ["", "   ", "\u0007", "Vikas", "  vikas  "]) {
+        const res = await handlePintClaimRequest({
+            request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: badName }),
+            env,
+            fetchImpl: async () => {
+                throw new Error("Pintwise must not be called for invalid names");
+            },
+        });
+        assert.equal(res.status, 400, `expected 400 for name=${JSON.stringify(badName)}`);
+    }
+
+    // Pintwise failure rolls back reservation and returns 502 so winner can retry.
+    const failRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Zoro" }),
+        env,
+        fetchImpl: async () => new Response("boom", { status: 500 }),
+    });
+    assert.equal(failRes.status, 502);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 0, "claim rolled back on 502");
+
+    // Retry succeeds with 201 and forwards expected payload to Pintwise.
+    let sentRequest = null;
+    const okRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "  Zoro  " }),
+        env,
+        fetchImpl: async (url, init) => {
+            sentRequest = { url, method: init.method, headers: init.headers, body: JSON.parse(init.body) };
+            return new Response(JSON.stringify({ id: "pint-123" }), {
+                status: 201,
+                headers: { "content-type": "application/json" },
+            });
+        },
+    });
+    assert.equal(okRes.status, 201);
+    const okData = await okRes.json();
+    assert.deepEqual(okData, {
+        ok: true,
+        winnerName: "Zoro",
+        pintwiseId: "pint-123",
+        pintwiseUrl: PINTWISE_URL,
+    });
+    assert.equal(sentRequest.url, PINTWISE_API_URL);
+    assert.equal(sentRequest.method, "POST");
+    assert.deepEqual(sentRequest.body, {
+        debtor: "Vikas",
+        creditor: "Zoro",
+        description: "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!",
+        amount: 1,
+    });
+
+    // Laugh Tale lookup now reports claimed: true with winner details.
+    const ltAfter = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: winTok, timeMs: 18_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.deepEqual((await ltAfter.json()).pintJackpot, {
+        won: true,
+        claimed: true,
+        winnerName: "Zoro",
+        pintwiseId: "pint-123",
+        pintwiseUrl: PINTWISE_URL,
+    });
+
+    // Duplicate claim rejected with 409.
+    const dupRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Zoro" }),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called for duplicate claims");
+        },
+    });
+    assert.equal(dupRes.status, 409);
+});
+
+function makePintwiseD1({ failInsert = false } = {}) {
+    const entries = [];
+    let nextId = 41;
+    let shouldFail = failInsert;
+    const makeStatement = (sql, params = []) => {
+        const s = sql.replace(/\s+/g, " ").trim();
+        return {
+            bind(...values) {
+                return makeStatement(sql, values);
+            },
+            async run() {
+                if (s.startsWith("INSERT INTO pint_entries")) {
+                    if (shouldFail) throw new Error("D1_ERROR: pint_entries insert failed");
+                    const [debtor, creditor, description, amount, date_created, status] = params;
+                    const id = nextId++;
+                    entries.push({ id, debtor, creditor, description, amount, date_created, status });
+                    return { meta: { changes: 1, last_row_id: id } };
+                }
+                throw new Error(`Unsupported Pintwise SQL run: ${s}`);
+            },
+        };
+    };
+    return {
+        entries,
+        setFailInsert: (v) => (shouldFail = v),
+        prepare: (sql) => makeStatement(sql),
+    };
+}
+
+test("handlePintClaimRequest writes directly to PINTWISE_DB binding when configured", async () => {
+    const env = makeEnv();
+    const pintDb = makePintwiseD1({ failInsert: true });
+    env.PINTWISE_DB = pintDb;
+    const { winId } = await findJackpotTokens();
+    const now = Date.now();
+    const winTok = await signRunToken({ id: winId, startedAt: now - 25_000, secret: false }, SECRET);
+
+    const noFetch = async () => {
+        throw new Error("HTTP fetch must not be used when PINTWISE_DB is bound");
+    };
+
+    // Failed D1 insert rolls back pint_claims and returns 502 so winner can retry.
+    const failRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Usopp" }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(failRes.status, 502);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 0, "claim rolled back on PINTWISE_DB failure");
+    assert.equal(pintDb.entries.length, 0);
+
+    // Retry writes directly to pint_entries with numeric last_row_id mapped to string pintwiseId.
+    pintDb.setFailInsert(false);
+    const okRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "  Usopp  " }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(okRes.status, 201);
+    assert.deepEqual(await okRes.json(), {
+        ok: true,
+        winnerName: "Usopp",
+        pintwiseId: "41",
+        pintwiseUrl: PINTWISE_URL,
+    });
+    assert.equal(pintDb.entries.length, 1);
+    assert.equal(pintDb.entries[0].debtor, "Vikas");
+    assert.equal(pintDb.entries[0].creditor, "Usopp");
+    assert.equal(pintDb.entries[0].description, "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!");
+    assert.equal(pintDb.entries[0].amount, 1);
+    assert.equal(pintDb.entries[0].status, "pending");
+    assert.ok(!Number.isNaN(Date.parse(pintDb.entries[0].date_created)), "valid ISO date_created");
+    assert.equal(env.LEADERBOARD_DB.pintClaims.get(winId).pintwise_id, "41");
+
+    // Duplicate claim still blocked with 409 without inserting a second pint.
+    const dupRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: winTok, name: "Usopp" }),
+        env,
+        fetchImpl: noFetch,
+    });
+    assert.equal(dupRes.status, 409);
+    assert.equal(pintDb.entries.length, 1);
+});

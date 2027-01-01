@@ -1277,3 +1277,94 @@ test("collapsed ship cannot be focused or steered and mobile collapsed rows keep
     assert.deepEqual(errors, []);
     await close();
 });
+
+test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint on Pintwise", async () => {
+    const { page, frames, errors, close } = await open("/");
+    let claimBody = null;
+    await page.route("**/api/leaderboard/start", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: "jackpot-tok.sig" }),
+        }),
+    );
+    await page.route("**/api/rewards/laugh-tale", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 2, title: "Lucky Pour", body: "You caught the golden barrel." },
+                pintJackpot: {
+                    won: true,
+                    claimed: false,
+                    winnerName: null,
+                    pintwiseId: null,
+                    pintwiseUrl: "https://pintwise.pages.dev/",
+                },
+            }),
+        }),
+    );
+    await page.route("**/api/rewards/pint-claim", async (route) => {
+        claimBody = route.request().postDataJSON();
+        return route.fulfill({
+            status: 201,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                winnerName: claimBody.name,
+                pintwiseId: "pw-42",
+                pintwiseUrl: "https://pintwise.pages.dev/",
+            }),
+        });
+    });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-play").click();
+    await frames(4);
+    for (let i = 0; i < 40; i++) {
+        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "jackpot-tok.sig") break;
+        await page.waitForTimeout(25);
+    }
+
+    await page.evaluate((names) => {
+        localStorage.setItem("grandline-sailor", "Sanji");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+
+    for (let i = 0; i < 160; i++) {
+        await frames(5);
+        if (await page.locator("#log-laugh-tale:visible").count()) break;
+    }
+
+    assert.equal(await page.locator(".lt-pint").isVisible(), true, "beer jackpot banner shown");
+    assert.equal(await page.locator(".lt-pint-name").inputValue(), "Sanji", "prefilled from grandline-sailor");
+
+    await page.locator(".lt-pint-submit").click();
+    await page.locator(".lt-pint-status:visible").waitFor();
+    assert.deepEqual(claimBody, { token: "jackpot-tok.sig", name: "Sanji" });
+    assert.equal(await page.locator(".lt-pint-form").isVisible(), false, "form hides after claiming");
+    assert.match(await page.locator(".lt-pint-status").textContent(), /Logged on Pintwise! Vikas owes Sanji 1 pint/);
+    const link = page.locator(".lt-pint-status a");
+    assert.equal(await link.getAttribute("href"), "https://pintwise.pages.dev/");
+    assert.equal(await link.textContent(), "View on Pintwise ↗");
+
+    assert.deepEqual(errors, []);
+    await close();
+});
