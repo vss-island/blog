@@ -238,6 +238,7 @@ pub fn home_page(shell: Shell) -> str {
         </section>
         """
     let about = """
+        <script>(function(){try{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;var k="vss-intro";var n=performance.getEntriesByType("navigation")[0],r=n&&n.type==="reload";if(!r&&sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1")}catch(e){}var d=document.documentElement,c="sea-intro";d.classList.add(c);setTimeout(function(){d.classList.remove(c)},1800)})()</script>
         <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Vss Log","url":"${shell.site.url("/")}","description":"Personal website for Vikas Shetty","logo":"${shell.site.url("/icons/favicon.ico")}","sameAs":["https://twitter.com/vss_96","https://github.com/vss96","https://medium.com/@vikassshetty","https://www.linkedin.com/in/vikas-shetty-456b73114/"]}</script>
 
         """
