@@ -358,8 +358,14 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
 
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".vp-title").textContent(), "All men must die.");
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores button appears next to Log Pose");
-    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "not in Explore mode until user accepts");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "not in Explore mode until answered");
+    await page.locator(".vp-answer").fill("hello");
+    await page.locator(".vp-play").click();
+    assert.equal(await page.locator(".vp-error").textContent(), "Not today.");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "wrong phrase keeps mini-game locked");
+    await page.locator(".vp-answer").fill("VaLaR mOrGhUlIs");
     await page.locator(".vp-play").click();
     await frames(2);
     const info = await page.evaluate(() => {
@@ -472,10 +478,16 @@ test("secret keyboard triggers (onepiece and Konami code) charge the emblem and 
     await konami.close();
 });
 
+const startMiniGame = async (page, phrase = "ValarMorghulis") => {
+    await page.locator(".sea-emblem").click();
+    await page.locator(".vp-answer").waitFor({ state: "visible" });
+    await page.locator(".vp-answer").fill(phrase);
+    await page.locator(".vp-play").click();
+};
+
 test("following the Log Pose through Fog of War reveals the target island, clears fog, and persists across reloads", async () => {
     const { page, frames, errors, close } = await open("/");
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
     const firstTarget = await page.locator(".log-pose").getAttribute("data-target");
     assert.ok(firstTarget && firstTarget !== "Synapse");
@@ -513,8 +525,7 @@ test("following the Log Pose through Fog of War reveals the target island, clear
 
 test("side toggle disables Explore mode back to the classic grid, hides the HUD, and New sea reshuffles", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
     const seedBefore = await page.evaluate(() => localStorage.getItem("voyage-seed"));
 
@@ -540,8 +551,7 @@ test("side toggle disables Explore mode back to the classic grid, hides the HUD,
     assert.equal(await page.evaluate(() => document.querySelector(".voyage-hud").hidden), true);
 
     // Re-enter via inline emblem & click New sea -> seed changes and islands re-scatter.
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await page.locator(".hud-shuffle").click();
     await frames(2);
     const shuffled = await page.evaluate(() => ({
@@ -815,8 +825,7 @@ test("normal completion opens the leaderboard, saves locally, ranks runs, and su
 
 test("every randomized sea keeps the exact same 6000 px Log Pose tour distance with no overlaps", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
 
     const tourDistances = [];
@@ -875,7 +884,7 @@ test("every randomized sea keeps the exact same 6000 px Log Pose tour distance w
     await close();
 });
 
-test("declining the mini-game prompt shows the scoreboard and project list without starting Explore mode", async () => {
+test("declining the mini-game prompt opens the scoreboard without changing the view or starting Explore mode", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false);
     assert.equal(await page.locator(".voyage-prompt").isVisible(), false);
@@ -891,10 +900,9 @@ test("declining the mini-game prompt shows the scoreboard and project list witho
     assert.equal(await page.locator(".voyage-prompt").isVisible(), false);
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false);
-    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false, "Log Pose decline leaves island view unchanged");
     assert.equal(await page.locator(".leaderboard-card").isVisible(), true);
     assert.equal(await page.locator(".lb-submit").isVisible(), false);
-    assert.equal(await page.locator(".sea-map-btn").isVisible(), true);
 
     // Scores button toggles leaderboard closed and open.
     await page.locator(".sea-scores-btn").click();
@@ -902,15 +910,57 @@ test("declining the mini-game prompt shows the scoreboard and project list witho
     await page.locator(".sea-scores-btn").click();
     assert.equal(await page.locator(".leaderboard-card").isVisible(), true);
 
-    // Clicking a row in the declined project list opens its log inline.
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("Islands / List toggle switches between classic map and project list, persists across reloads, and keeps Log Pose for the mini-game", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
+    const islandsBtn = page.locator('.sea-view-btn[data-view="islands"]');
+    const listBtn = page.locator('.sea-view-btn[data-view="list"]');
+
+    assert.equal(await islandsBtn.getAttribute("aria-pressed"), "true");
+    assert.equal(await listBtn.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false);
+
+    // Toggle to List view: calm project list without opening leaderboard or starting the mini-game.
+    await listBtn.click();
+    await frames(2);
+    assert.equal(await listBtn.getAttribute("aria-pressed"), "true");
+    assert.equal(await islandsBtn.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.equal(await page.locator(".leaderboard-card").isVisible(), false);
+    assert.equal(await page.locator(".voyage-hud").isVisible(), false);
+
+    // Inline row log opens in List view.
     await island(page, "Ohara").locator("> a").click();
     assert.equal(await page.locator("#log-ohara").isVisible(), true);
 
-    // Back to island map restores classic 3-column map.
-    await page.locator(".sea-map-btn").click();
+    // Persists List view across reloads.
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.equal(await listBtn.getAttribute("aria-pressed"), "true");
+
+    // Toggle back to Islands view.
+    await islandsBtn.click();
     await frames(2);
+    assert.equal(await islandsBtn.getAttribute("aria-pressed"), "true");
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false);
     assert.equal(await page.locator(".leaderboard-card").isVisible(), false);
+
+    // Starting the mini-game via Log Pose works, and clicking List cleanly exits back to List view.
+    await startMiniGame(page, "valar morghulis");
+    await frames(2);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
+    assert.equal(await page.locator(".voyage-hud").isVisible(), true);
+
+    await listBtn.click();
+    await frames(2);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.equal(await page.locator(".voyage-hud").isVisible(), false);
+    assert.equal(await listBtn.getAttribute("aria-pressed"), "true");
     assert.deepEqual(errors, []);
     await close();
 });
@@ -1046,8 +1096,7 @@ test("finishing all 8 islands under 30s summons the blue whale to the hidden 9th
         });
     });
 
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(4);
 
     await page.evaluate((names) => {
@@ -1108,8 +1157,7 @@ test("fresh normal Explore run resets Classic discoveries", async () => {
     const classicExplored = await page.evaluate(() => JSON.parse(localStorage.getItem("explored-islands") ?? "[]"));
     assert.ok(classicExplored.includes("Ohara") && classicExplored.includes("Punk Records"));
 
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
 
     const state = await page.evaluate(() => ({
@@ -1182,8 +1230,7 @@ test("failed start token request falls back to the local leaderboard on submit",
         });
     });
 
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
     assert.equal(await page.evaluate(() => localStorage.getItem("voyage-token")), null);
 
@@ -1223,8 +1270,7 @@ test("failed start token request falls back to the local leaderboard on submit",
 
 test("reduced-motion Log Pose hops discover nearby islands instantaneously", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(2);
     const target = await page.locator(".log-pose").getAttribute("data-target");
     assert.ok(target && target !== "Synapse");
@@ -1319,8 +1365,7 @@ test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint 
         });
     });
 
-    await page.locator(".sea-emblem").click();
-    await page.locator(".vp-play").click();
+    await startMiniGame(page);
     await frames(4);
     for (let i = 0; i < 40; i++) {
         if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "jackpot-tok.sig") break;
