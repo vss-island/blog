@@ -112,6 +112,16 @@ test "the home page shows every island and the five newest posts" {
     assert out.contains("href=\"/index.xml\"")
 }
 
+test "only the home page includes the water-drop intro guard" {
+    let home = home_page(small_shell([], []))
+    assert home.contains("sea-intro")
+    assert home.contains("vss-intro")
+    let blog = blog_page(small_shell([], []), a_page("Blog", "/blog/"))
+    assert !blog.contains("sea-intro")
+    let post = single_page(small_shell([], []), a_post("One", "one", 2026, 1, 1), .None, .None)
+    assert !post.contains("sea-intro")
+}
+
 test "a card shows what the project is built with, and credits the gopher" {
     let p = a_project("One", "")
     let crab = log_card(p, 1, 1, small_art())

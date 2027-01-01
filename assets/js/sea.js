@@ -11,7 +11,7 @@
 
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     const WORDS = "h1, h2, h3, h4, p, li, pre, table, .social-icons, .post-meta, .island-text, .share-buttons, .paginav, .footer";
-    const SPARE = 240; // Painted beyond the window, so scrolling doesn't outrun the drawing.
+    const SPARE = 160; // Painted beyond the window, so scrolling doesn't outrun the drawing.
     const CELL = [4, 2]; // Pixels to a cell of the simulation. The sea is seen at a low angle, so it is squashed.
     const PATCH = 12; // Pixels to a cell of the map that keeps the water calm around words.
     const STEP = 1000 / 60;
@@ -25,6 +25,7 @@
     // One step of the waves. Red is the height, green the height before, blue the foam.
     const WAVES = `${VERSION}
         uniform sampler2D waves;
+        uniform ivec2 poolSize;
         uniform vec2 cell;
         uniform float top;
         uniform ivec2 shift;
@@ -32,13 +33,14 @@
         uniform vec3 stir[2]; // How wide, how hard, how much foam.
         out vec4 next;
 
-        vec4 at(ivec2 spot) { return texelFetch(waves, clamp(spot, ivec2(0), textureSize(waves, 0) - 1), 0); }
+        vec4 at(ivec2 spot, ivec2 lim) { return texelFetch(waves, clamp(spot, ivec2(0), lim), 0); }
 
         void main() {
+            ivec2 lim = poolSize - 1;
             ivec2 spot = ivec2(gl_FragCoord.xy) + shift;
-            vec4 here = at(spot);
-            if (any(lessThan(spot, ivec2(0))) || any(greaterThanEqual(spot, textureSize(waves, 0)))) here = vec4(0.0);
-            vec4 around = (at(spot + ivec2(1, 0)) + at(spot - ivec2(1, 0)) + at(spot + ivec2(0, 1)) + at(spot - ivec2(0, 1))) / 4.0;
+            vec4 here = at(spot, lim);
+            if (any(lessThan(spot, ivec2(0))) || any(greaterThanEqual(spot, poolSize))) here = vec4(0.0);
+            vec4 around = (at(spot + ivec2(1, 0), lim) + at(spot - ivec2(1, 0), lim) + at(spot + ivec2(0, 1), lim) + at(spot - ivec2(0, 1), lim)) / 4.0;
 
             float height = (2.0 * here.r - here.g + 1.3 * (around.r - here.r)) * 0.991;
             height = mix(height, around.r, 0.015);
@@ -49,13 +51,15 @@
                 vec2 from = path[i].xy * vec2(1.0, 2.0), to = path[i].zw * vec2(1.0, 2.0);
                 vec2 way = to - from;
                 float along = clamp(dot(place - from, way) / max(dot(way, way), 0.001), 0.0, 1.0);
-                float away = pow(length(place - from - way * along) / stir[i].x, 2.0);
+                vec2 diff = place - from - way * along;
+                float invW = 1.0 / stir[i].x;
+                float away = dot(diff, diff) * invW * invW;
                 float near = exp(-away);
                 height -= near * (1.0 - away) * stir[i].y; // As much water rises around it as sinks under it.
                 foam += near * stir[i].z;
             }
             // Waves run out at the edges of the pool instead of bouncing back.
-            vec2 edge = min(gl_FragCoord.xy, vec2(textureSize(waves, 0)) - gl_FragCoord.xy);
+            vec2 edge = min(gl_FragCoord.xy, vec2(poolSize) - gl_FragCoord.xy);
             height *= smoothstep(0.0, 12.0, min(edge.x, edge.y) + 6.0);
             next = vec4(clamp(height, -3.0, 3.0), here.r, min(foam, 1.0), 1.0);
         }`;
@@ -63,11 +67,31 @@
     // The water itself: rolling swell and fine chop that get smaller towards the horizon, lit from above.
     const WATER = `${VERSION}
         uniform sampler2D waves, calm;
-        uniform vec2 view, cell;
+        uniform vec2 view, cell, invPool;
         uniform float top, time, scale, depth;
         uniform vec3 crest, deep;
         uniform float glow;
         out vec4 paint;
+
+        const vec3 SUN = vec3(-0.3695857, -0.6570412, 0.6570412);
+        const vec2 WAY[16] = vec2[16](
+            vec2(0.3894183, 0.9210610),
+            vec2(0.3349882, -0.9422223),
+            vec2(-0.8834547, 0.4685167),
+            vec2(0.9679197, 0.2512598),
+            vec2(-0.5440211, -0.8390715),
+            vec2(-0.1656042, 0.9861923),
+            vec2(0.7882521, -0.6153525),
+            vec2(-0.9969001, -0.0786782),
+            vec2(0.6819636, 0.7313861),
+            vec2(-0.0088513, -0.9999608),
+            vec2(-0.6689098, 0.7433436),
+            vec2(0.9953511, -0.0963129),
+            vec2(-0.7990215, -0.6013025),
+            vec2(0.1830357, 0.9831063),
+            vec2(0.5290827, -0.8485703),
+            vec2(-0.9633202, 0.2683545)
+        );
 
         float hash(vec2 p) {
             p = fract(p * vec2(0.1031, 0.1030));
@@ -85,9 +109,9 @@
         // together at its crest, as real waves do. Returns the slope and the height.
         vec3 swell(vec2 p) {
             vec3 sum = vec3(0.0);
-            float often = 1.0, weight = 1.0, speed = 1.3, turn = 0.4, all = 0.0;
+            float often = 1.0, weight = 1.0, speed = 1.3, all = 0.0;
             for (int i = 0; i < 16; i++) {
-                vec2 way = vec2(sin(turn), cos(turn));
+                vec2 way = WAY[i];
                 float phase = dot(way, p) * often + time * speed;
                 float wave = exp(sin(phase) - 1.0);
                 float steep = wave * cos(phase);
@@ -97,7 +121,6 @@
                 weight *= 0.8;
                 often *= 1.2;
                 speed *= 1.07;
-                turn += 2.4;
             }
             return sum / all;
         }
@@ -114,8 +137,8 @@
             vec2 slope = sea.xy * 1.5;
             float height = (sea.z - 0.42) * 3.0;
 
-            vec2 spot = vec2(place.x, place.y - top) / cell / vec2(textureSize(waves, 0));
-            vec2 one = 1.0 / vec2(textureSize(waves, 0));
+            vec2 spot = (vec2(place.x, place.y - top) / cell) * invPool;
+            vec2 one = invPool;
             vec4 made = texture(waves, spot);
             vec2 lean = vec2(texture(waves, spot + vec2(one.x, 0)).r - texture(waves, spot - vec2(one.x, 0)).r,
                              texture(waves, spot + vec2(0, one.y)).r - texture(waves, spot - vec2(0, one.y)).r);
@@ -123,9 +146,16 @@
             height += made.r;
 
             // Light catches the slopes that face it, and glints where they face it exactly.
-            float facing = dot(normalize(vec3(-slope, 1.0)), normalize(vec3(-0.45, -0.8, 0.8)));
+            float facing = dot(normalize(vec3(-slope, 1.0)), SUN);
             float sheen = smoothstep(0.72, 1.0, facing);
-            float glint = pow(max(0.0, facing), 90.0);
+            float f = max(0.0, facing);
+            float f2 = f * f;
+            float f4 = f2 * f2;
+            float f8 = f4 * f4;
+            float f16 = f8 * f8;
+            float f32 = f16 * f16;
+            float f64 = f32 * f32;
+            float glint = f64 * f16 * f8 * f2;
             float shade = (1.0 - smoothstep(0.0, 0.8, facing)) * 0.8 + (1.0 - smoothstep(-0.8, 0.1, height)) * 0.2;
 
             // Foam breaks into flecks as it fades.
@@ -147,7 +177,7 @@
     const DOT = `${VERSION}
         in vec4 dot_;
         uniform sampler2D waves;
-        uniform vec2 view, cell;
+        uniform vec2 view, cell, invPool;
         uniform float top, time, scale;
         out vec2 middle;
         out float reach, alpha;
@@ -155,7 +185,7 @@
         void main() {
             float x = dot_.x, y = dot_.y;
             float lift = (sin(x * 0.008 + time * 0.7) + sin(y * 0.021 - time * 0.9 + x * 0.004) + sin((x - y) * 0.005 + time * 0.4)) / 3.0;
-            lift += clamp(textureLod(waves, vec2(x, y - top) / cell / vec2(textureSize(waves, 0)), 0.0).r, -1.0, 1.0) * 2.0;
+            lift += clamp(textureLod(waves, (vec2(x, y - top) / cell) * invPool, 0.0).r, -1.0, 1.0) * 2.0;
             float strength = dot_.w * (0.38 + lift * 0.5);
             float side = dot_.z * (1.0 + max(0.0, lift) * 0.9);
             vec2 at = vec2(x, y - top - lift * 7.0) + side / 2.0;
@@ -203,8 +233,11 @@
     let stirred = -CALM;
     let last = 0;
     let frame = 0;
-    let sharpness = Math.min(devicePixelRatio, 2);
+    let sharpness = Math.min(devicePixelRatio, 1.5);
     let slow = { frames: 0, time: 0 };
+    const pathBuf = new Float32Array(8);
+    const stirBuf = new Float32Array(6);
+    const pixelBuf = new Uint8Array(4);
 
     function program(vertex, fragment) {
         const made = gl.createProgram();
@@ -370,6 +403,8 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, pools[0].picture);
         gl.uniform1i(uniform.waves, 0);
+        if (uniform.invPool) gl.uniform2f(uniform.invPool, 1 / size[0], 1 / size[1]);
+        if (uniform.poolSize) gl.uniform2i(uniform.poolSize, size[0], size[1]);
         gl.uniform2f(uniform.cell, ...CELL);
         gl.uniform1f(uniform.top, top);
         gl.uniform2f(uniform.view, width, height);
@@ -380,14 +415,19 @@
     // Moves the waves on by one step, with what stirred them since the last one.
     function step(stirs) {
         use(waves, sheet);
-        const path = new Float32Array(8).fill(-9999);
-        const stir = new Float32Array([1, 0, 0, 1, 0, 0]);
+        pathBuf.fill(-9999);
+        stirBuf[0] = 1;
+        stirBuf[1] = 0;
+        stirBuf[2] = 0;
+        stirBuf[3] = 1;
+        stirBuf[4] = 0;
+        stirBuf[5] = 0;
         stirs.forEach((each, i) => {
-            path.set(each.path, i * 4);
-            stir.set(each.stir, i * 3);
+            pathBuf.set(each.path, i * 4);
+            stirBuf.set(each.stir, i * 3);
         });
-        gl.uniform4fv(waves.uniform.path, path);
-        gl.uniform3fv(waves.uniform.stir, stir);
+        gl.uniform4fv(waves.uniform.path, pathBuf);
+        gl.uniform3fv(waves.uniform.stir, stirBuf);
         gl.uniform2i(waves.uniform.shift, 0, shift);
         shift = 0;
         gl.bindFramebuffer(gl.FRAMEBUFFER, pools[1].target);
@@ -395,6 +435,17 @@
         gl.disable(gl.BLEND);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         pools.reverse();
+    }
+
+    function findRow(y) {
+        let lo = 0;
+        let hi = rows.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (rows[mid].y > y) hi = mid;
+            else lo = mid + 1;
+        }
+        return rows[lo]?.first ?? dots;
     }
 
     function draw() {
@@ -407,17 +458,23 @@
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, calm);
             gl.uniform1i(water.uniform.calm, 1);
+            const cut = Math.max(0, Math.floor((top + height - depth) * sharpness));
+            if (cut > 0) {
+                gl.enable(gl.SCISSOR_TEST);
+                gl.scissor(0, cut, canvas.width, Math.max(0, canvas.height - cut));
+            }
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (cut > 0) gl.disable(gl.SCISSOR_TEST);
         }
         use(dot, points);
         gl.enable(gl.BLEND);
-        const first = rows.find((row) => row.y > top - 20)?.first ?? dots;
-        const end = rows.find((row) => row.y > top + height + 20)?.first ?? dots;
+        const first = findRow(top - 20);
+        const end = findRow(top + height + 20);
         gl.drawArrays(gl.POINTS, first, end - first);
     }
 
     // Beside the text of a long page the water rests until something stirs it.
-    const moving = () => !still.matches && (topInView || clock - stirred < CALM);
+    const moving = () => !still.matches && !document.hidden && (topInView || clock - stirred < CALM);
 
     function run() {
         if (frame || !moving()) return;
@@ -445,7 +502,7 @@
     function cost() {
         const start = performance.now();
         draw();
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixelBuf);
         return performance.now() - start;
     }
 
@@ -500,9 +557,17 @@
                 stirred = clock;
                 run();
             },
+            splash(x, y, size = wide, force = push, foam = 0) {
+                if (still.matches) return;
+                drops = [...drops, { x, y, wide: size, push: force, foam }].slice(-6);
+                stirred = clock;
+                run();
+            },
             next() {
                 const drop = drops.shift();
-                return drop ? { path: [drop.x, drop.y, drop.x, drop.y], stir: [wide, push, 0] } : REST;
+                return drop
+                    ? { path: [drop.x, drop.y, drop.x, drop.y], stir: [drop.wide ?? wide, drop.push ?? push, drop.foam ?? 0] }
+                    : REST;
             },
         };
     }
@@ -511,6 +576,9 @@
     const pointer = dripper(80, 24, 1.5);
     document.addEventListener("wake", ({ detail }) => ship.go(detail.x, detail.y));
     document.addEventListener("pointermove", ({ pageX, pageY }) => pointer.go(pageX, pageY));
+    document.addEventListener("splash", ({ detail }) =>
+        pointer.splash(detail.x, detail.y, detail.wide ?? 42, detail.push ?? 2.6, detail.foam ?? 0.6),
+    );
     addEventListener("scroll", () => follow(false), { passive: true });
 
     canvas.addEventListener("webglcontextlost", (event) => {
@@ -534,6 +602,7 @@
         draw();
     }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
     still.addEventListener("change", run);
+    document.addEventListener("visibilitychange", run);
 
     const sea = document.querySelector(".sea");
     if (sea) {

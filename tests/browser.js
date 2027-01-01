@@ -66,17 +66,18 @@ function takeOverClock() {
     };
 }
 
-export async function open(path = "/", options = {}) {
+export async function open(path = "/", { intro = false, ...options } = {}) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(takeOverClock);
+    if (!intro) await page.addInitScript(() => sessionStorage.setItem("vss-intro", "1"));
     await page.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
     await page.goto(`http://127.0.0.1:${server.address().port}${path}`);
     await page.locator(".ship.ready, body:not(:has(.ship))").first().waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => {}));
     const frames = (count) => page.evaluate((count) => window.frames60(count), count);
-    await frames(2);
+    if (!intro) await frames(2);
     return { page, frames, errors, close: () => context.close() };
 }
