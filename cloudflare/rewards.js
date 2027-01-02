@@ -4,7 +4,6 @@
 import {
     bumpRateLimit,
     encoder,
-    importHmacKey,
     isSameOrigin,
     json,
     LAUGH_TALE_MAX_MS,
@@ -22,21 +21,9 @@ import {
 
 export const PINTWISE_URL = "https://pintwise.pages.dev/";
 export const PINTWISE_API_URL = "https://pintwise.pages.dev/api/pints";
-export const PINT_JACKPOT_ODDS = 1000;
 const PINT_DESCRIPTION = "Reached Laugh Tale on the secret voyage on vsslog.dev!";
 const LAUGH_TALE_LIMIT_PER_MIN = 15;
 const PINT_CLAIM_LIMIT_PER_MIN = 10;
-
-// Pre-change jackpot winners stored their original run token as the claim credential. Keep
-// recognizing those deterministic winning tokens so unclaimed legacy drinks stay redeemable.
-export async function didWinLegacyPintJackpot(tokenId, secret, env) {
-    if (env?.PINTWISE_FORCE_WIN === "1") return true;
-    if (typeof tokenId !== "string" || !tokenId || !secret) return false;
-    const key = await importHmacKey(secret);
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`pint-roll:${tokenId}`)));
-    const view = new DataView(mac.buffer, mac.byteOffset, mac.byteLength);
-    return view.getBigUint64(0, false) % BigInt(PINT_JACKPOT_ODDS) === 0n;
-}
 
 // Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed
 // secret-run token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT
@@ -190,11 +177,7 @@ export async function handlePintClaimRequest({ request, env, fetchImpl }) {
         return json({ ok: false, error: "Voyage token expired" }, 400);
     }
 
-    const modernLaughTaleClaim = tokenPayload.secret && tokenPayload.laughTale;
-    const legacyJackpotClaim =
-        !tokenPayload.laughTale &&
-        (await didWinLegacyPintJackpot(tokenPayload.id, env.LEADERBOARD_SECRET, env));
-    if (!modernLaughTaleClaim && !legacyJackpotClaim) {
+    if (!tokenPayload.secret || !tokenPayload.laughTale) {
         return json({ ok: false, error: "Reach Laugh Tale on a secret voyage to claim a drink" }, 403);
     }
 

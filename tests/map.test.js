@@ -492,6 +492,185 @@ test("New sea during an active secret run keeps requesting a secret token with t
     await close();
 });
 
+test("resumed secret run without sessionStorage code keeps secret status, and New sea downgrades cleanly", async () => {
+    const { page, frames, errors, close } = await open("/");
+    const startBodies = [];
+    let laughTaleBody = null;
+    await page.route("**/api/leaderboard/start", async (route) => {
+        const body = route.request().postDataJSON();
+        startBodies.push(body);
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                token: body?.code === SECRET_KEYS_CODE ? "resumed-secret-tok.sig" : "downgraded-normal-tok.sig",
+            }),
+        });
+    });
+    await page.route("**/api/rewards/laugh-tale", async (route) => {
+        laughTaleBody = route.request().postDataJSON();
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 1, title: "Resumed", body: "Kept secret across browser reopen." },
+                pintJackpot: { won: false },
+            }),
+        });
+    });
+
+    await startSecretGame(page);
+    await frames(4);
+    for (let i = 0; i < 40; i++) {
+        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "resumed-secret-tok.sig") break;
+        await page.waitForTimeout(25);
+    }
+
+    // Simulate reopening the browser (sessionStorage cleared, localStorage voyage-token preserved).
+    await page.evaluate((names) => {
+        sessionStorage.removeItem("voyage-secret-code");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+    assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "true", "saved secret runToken keeps secretRun active");
+
+    // Clicking New sea with no sessionStorage code must drop secret status so UI matches the new non-secret token.
+    const beforeShuffle = startBodies.length;
+    await page.locator(".hud-shuffle").click();
+    for (let i = 0; i < 40; i++) {
+        if (startBodies.length > beforeShuffle) break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(startBodies.at(-1)?.code, undefined, "New sea without secret code requests a normal token");
+    assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "", "UI drops secret status on downgrade");
+
+    // Verify a resumed secret run can actually finish under 30s and call Laugh Tale with its saved token.
+    await page.addInitScript((names) => {
+        if (sessionStorage.getItem("test-resumed-lt") === "1") return;
+        sessionStorage.setItem("test-resumed-lt", "1");
+        sessionStorage.removeItem("voyage-secret-code");
+        localStorage.setItem("voyage-mode", "on");
+        localStorage.setItem("voyage-secret", "1");
+        localStorage.setItem("voyage-token", "resumed-secret-tok.sig");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+    assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "true");
+    await completeLastIslandFast(page);
+    for (let i = 0; i < 60; i++) {
+        await frames(15);
+        if (laughTaleBody) break;
+    }
+    assert.equal(laughTaleBody?.token, "resumed-secret-tok.sig", "resumed secret run finishes at Laugh Tale with saved secret token");
+
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("unclaimed Laugh Tale drink reward survives List view, New sea, and reload in a claim banner", async () => {
+    const { page, frames, errors, close } = await open("/");
+    let claimBody = null;
+    await page.route("**/api/leaderboard/start", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: "banner-secret-tok.sig" }),
+        }),
+    );
+    await page.route("**/api/rewards/laugh-tale", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 3, title: "Saved Pour", body: "Come back for your drink." },
+                pintJackpot: {
+                    won: true,
+                    claimed: false,
+                    winnerName: null,
+                    pintwiseId: null,
+                    pintwiseUrl: "https://pintwise.pages.dev/",
+                    claimToken: "banner-claim-tok.sig",
+                },
+            }),
+        }),
+    );
+    await page.route("**/api/rewards/pint-claim", async (route) => {
+        claimBody = route.request().postDataJSON();
+        return route.fulfill({
+            status: 201,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                winnerName: claimBody.name,
+                pintwiseId: "pw-99",
+                pintwiseUrl: "https://pintwise.pages.dev/",
+            }),
+        });
+    });
+
+    await startSecretGame(page);
+    await frames(4);
+    for (let i = 0; i < 40; i++) {
+        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "banner-secret-tok.sig") break;
+        await page.waitForTimeout(25);
+    }
+    await page.evaluate((names) => {
+        localStorage.setItem("grandline-sailor", "Nami");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+    await completeLastIslandFast(page);
+
+    for (let i = 0; i < 60; i++) {
+        await frames(15);
+        if (await page.locator("#log-laugh-tale:visible").count()) break;
+    }
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), false, "banner stays hidden while Laugh Tale log is open");
+
+    // Close Laugh Tale without claiming, switch to List view, reload, and claim from banner.
+    await page.locator("#log-laugh-tale .lt-continue").click();
+    await frames(4);
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), true, "banner appears when Laugh Tale log closes");
+
+    await page.locator('.sea-view-btn[data-view="list"]').click();
+    await frames(2);
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), true, "banner survives switching to List view");
+
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), true, "banner survives reload");
+    assert.equal(await page.locator(".lt-pint-banner .lt-pint-name").inputValue(), "Nami");
+
+    // Also survives clicking Explore / New sea.
+    await page.locator('.sea-view-btn[data-view="explore"]').click();
+    await frames(2);
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), true, "banner survives starting a new Explore run");
+
+    await page.locator(".lt-pint-banner .lt-pint-submit").click();
+    await page.locator(".lt-pint-banner .lt-pint-status:visible").waitFor();
+    assert.deepEqual(claimBody, { token: "banner-claim-tok.sig", name: "Nami" });
+    assert.match(await page.locator(".lt-pint-banner .lt-pint-status").textContent(), /Logged on Pintwise! Vikas owes Nami 1 pint/);
+    assert.equal(await page.locator(".lt-pint-banner .lt-pint-status a").getAttribute("href"), "https://pintwise.pages.dev/");
+
+    assert.deepEqual(errors, []);
+    await close();
+});
+
 test("normal completion opens the leaderboard, saves locally, ranks runs, and supports sorting", async () => {
     const { page, frames, errors, close } = await open("/");
     await page.evaluate((names) => {
@@ -1234,18 +1413,19 @@ test("reaching Laugh Tale on a 2nd easter run automatically grants a drink to lo
         if (await page.locator("#log-laugh-tale:visible").count()) break;
     }
 
-    assert.equal(await page.locator(".lt-pint").isVisible(), true, "automatic drink reward banner shown");
-    assert.match(await page.locator(".lt-pint-eyebrow").textContent(), /Laugh Tale Reward/);
-    assert.doesNotMatch(await page.locator(".lt-pint").textContent(), /1,000|jackpot/i);
-    assert.match(await page.locator(".lt-pint-heading").textContent(), /Vikas owes you a drink!/);
-    assert.equal(await page.locator(".lt-pint-name").inputValue(), "Sanji", "prefilled from grandline-sailor");
+    const ltPint = page.locator("#log-laugh-tale .lt-pint");
+    assert.equal(await ltPint.isVisible(), true, "automatic drink reward banner shown");
+    assert.match(await ltPint.locator(".lt-pint-eyebrow").textContent(), /Laugh Tale Reward/);
+    assert.doesNotMatch(await ltPint.textContent(), /1,000|jackpot/i);
+    assert.match(await ltPint.locator(".lt-pint-heading").textContent(), /Vikas owes you a drink!/);
+    assert.equal(await ltPint.locator(".lt-pint-name").inputValue(), "Sanji", "prefilled from grandline-sailor");
 
-    await page.locator(".lt-pint-submit").click();
-    await page.locator(".lt-pint-status:visible").waitFor();
+    await ltPint.locator(".lt-pint-submit").click();
+    await ltPint.locator(".lt-pint-status:visible").waitFor();
     assert.deepEqual(claimBody, { token: "laughtale-claim-tok.sig", name: "Sanji" });
-    assert.equal(await page.locator(".lt-pint-form").isVisible(), false, "form hides after claiming");
-    assert.match(await page.locator(".lt-pint-status").textContent(), /Logged on Pintwise! Vikas owes Sanji 1 pint/);
-    const link = page.locator(".lt-pint-status a");
+    assert.equal(await ltPint.locator(".lt-pint-form").isVisible(), false, "form hides after claiming");
+    assert.match(await ltPint.locator(".lt-pint-status").textContent(), /Logged on Pintwise! Vikas owes Sanji 1 pint/);
+    const link = ltPint.locator(".lt-pint-status a");
     assert.equal(await link.getAttribute("href"), "https://pintwise.pages.dev/");
     assert.equal(await link.textContent(), "View on Pintwise ↗");
 
