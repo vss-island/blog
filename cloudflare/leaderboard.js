@@ -2,7 +2,8 @@
 // and same-origin enforcement.
 //
 // Cloudflare Pages setup:
-//   1. Create a D1 database and apply cloudflare/schema.sql.
+//   1. Create a D1 database and apply cloudflare/schema.sql (existing databases: also apply
+//      cloudflare/migrations/001_pint_claim_caps.sql).
 //   2. Pages -> Settings -> Functions -> D1 database bindings:
 //        Variable name: LEADERBOARD_DB
 //   3. Pages -> Settings -> Environment variables (encrypted secret):
