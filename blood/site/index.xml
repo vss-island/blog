@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
-<title>Vss Log</title><link>https://vsslog.dev/</link><description>Recent content on Vss Log</description><language>en-us</language>
-<atom:link href="https://vsslog.dev/index.xml" rel="self" type="application/rss+xml"/>
-<item><title>AI atrophy isn't what you think</title><link>https://vsslog.dev/posts/ai-atrophy/</link><pubDate>Sun, 18 Oct 2026 00:00:00 +0000</pubDate><guid>https://vsslog.dev/posts/ai-atrophy/</guid><description>Why "AI atrophy" gets misnamed, and what I try to do about it.</description></item>
-<item><title>Hello World</title><link>https://vsslog.dev/posts/hello-world/</link><pubDate>Sat, 29 Jan 2022 00:00:00 +0000</pubDate><guid>https://vsslog.dev/posts/hello-world/</guid><description>The site is alive!</description></item>
-</channel></rss>

@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  deployments: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -40,13 +42,12 @@ jobs:
         run: blood/bloodpress.sh build
       - name: Test in a browser
         run: npm ci && npm test
-      # Cloudflare publishes this commit on main. PRs only build and test without committing blood/site.
-      - name: Save the built site
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git add -A blood/site
-          git diff --cached --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Build the site"
-          git push
+      # Deploy the tested build (and root functions/) directly to Cloudflare Pages on main.
+      - name: Deploy to Cloudflare Pages
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy blood/site --project-name=blog --branch=main
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}

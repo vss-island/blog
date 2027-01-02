@@ -18,11 +18,10 @@ The site is built with [Bloodpress](https://vsslog.dev/bloodpress/), and its the
 [Blood](https://blood-lang.org/). The [theme's README](../blood/README.md) explains how to write a post, add a project and run the site on your own computer.
 
 1. Fork the repository and make your change on a new branch.
-2. Leave `blood/site/` alone. GitHub builds it.
+2. Don't commit `blood/site/` — it's gitignored and GitHub Actions builds and deploys it.
 3. Run the tests that fit your change:
    - The theme: `blood/bloodpress.sh test`.
-   - The map or the sea: `blood/bloodpress.sh build`, then `npm ci && npm test`, in the main folder. Then undo the changes to
-     `blood/site/` with `git restore blood/site && git clean -fd blood/site`.
+   - The map or the sea: `blood/bloodpress.sh build`, then `npm ci && npm test`, in the main folder.
 4. Open a pull request. If the change is visible on the site, add screenshots.
 
 Start commit messages and pull request titles with the type of change: `feat:`, `fix:`, `docs:`, `refactor:`, `test:` or
