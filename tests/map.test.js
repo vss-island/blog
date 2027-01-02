@@ -368,7 +368,11 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
         (await page.locator(".voyage-prompt .vp-quote").textContent()).includes("I am a Man of Fortune, and I must seek my Fortune"),
         "Henry Avery quote shown before the clue"
     );
-    await frames(10);
+    assert.equal(await page.locator(".voyage-prompt .vp-quote-line .vp-sr").textContent(), "I am a Man of Fortune, and I must seek my Fortune");
+    assert.equal(await page.locator(".voyage-prompt .vp-quote-line").getAttribute("aria-label"), null);
+    assert.equal(await page.locator(".voyage-prompt .vp-quote cite .vp-sr").textContent(), "— Henry Avery, 1694");
+    assert.equal(await page.locator(".voyage-prompt .vp-quote cite").getAttribute("aria-label"), null);
+    await frames(115);
     await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
     assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), false, "quote fades out before clue appears");
     assert.equal(await page.locator(".vp-title").textContent(), "All men must die.");
@@ -400,8 +404,12 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     const welcomeText = await welcome.textContent();
     assert.ok(welcomeText.includes("You may now play this Easter game!"), "welcome message shown");
     assert.ok(welcomeText.includes("And always remember, you may find more things hidden within things."), "hidden-within-things hint shown");
+    assert.equal(await welcome.locator(".vp-welcome-main .vp-sr").textContent(), "You may now play this Easter game!");
+    assert.equal(await welcome.locator(".vp-welcome-main").getAttribute("aria-label"), null);
+    assert.equal(await welcome.locator(".vp-welcome-hint .vp-sr").textContent(), "And always remember, you may find more things hidden within things.");
+    assert.equal(await welcome.locator(".vp-welcome-hint").getAttribute("aria-label"), null);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "Explore mode waits until popup fades");
-    await frames(12);
+    await frames(140);
     await page.locator(".voyage-prompt").waitFor({ state: "hidden", timeout: 6000 });
     await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button remains hidden during the first Easter game");
@@ -944,7 +952,7 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores stays hidden before first Easter game is cleared");
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
-    await frames(10);
+    await frames(115);
     await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
     assert.equal(await page.locator(".vp-decline").isVisible(), false, "View scores stays hidden before first Easter game is cleared");
 
@@ -958,7 +966,7 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
 
-    await frames(10);
+    await frames(115);
     await page.locator(".vp-decline").waitFor({ state: "visible", timeout: 4000 });
     await page.locator(".vp-decline").click();
     await frames(2);
@@ -1474,6 +1482,56 @@ test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint 
     const link = page.locator(".lt-pint-status a");
     assert.equal(await link.getAttribute("href"), "https://pintwise.pages.dev/");
     assert.equal(await link.textContent(), "View on Pintwise ↗");
+
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("completed-run fallback persists voyage-first-cleared and prompt focus returns on close", async () => {
+    const { page, errors, close } = await open("/", { reducedMotion: "reduce" });
+
+    // Seed a completed run without voyage-first-cleared, reload so the fallback runs,
+    // then clear voyage-completed-run (simulating new run / exit Explore) and reload again.
+    await page.evaluate(() => {
+        localStorage.setItem("voyage-mode", "on");
+        localStorage.setItem(
+            "voyage-completed-run",
+            JSON.stringify({ timeMs: 60000, distancePx: 1200, score: 5000, secret: false, submitted: false })
+        );
+        localStorage.removeItem("voyage-first-cleared");
+    });
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    assert.equal(await page.evaluate(() => localStorage.getItem("voyage-first-cleared")), "1");
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), true);
+
+    await page.evaluate(() => {
+        localStorage.setItem("voyage-mode", "off");
+        localStorage.removeItem("voyage-completed-run");
+    });
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores remains unlocked after exiting Explore");
+
+    // Focused .vp-close + Enter during the quote stage closes the prompt and restores focus to .sea-emblem.
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("vp-card")), true, "opening prompt focuses card");
+    await page.locator(".vp-close").focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".voyage-prompt").waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("sea-emblem")), true, "closing prompt restores focus to emblem");
+
+    // Escape also closes and restores focus to .sea-emblem; Tab traps focus inside the dialog during quote stage.
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("vp-close")), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("vp-close")), true, "Tab wraps inside modal");
+    await page.keyboard.press("Escape");
+    await page.locator(".voyage-prompt").waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("sea-emblem")), true);
 
     assert.deepEqual(errors, []);
     await close();
