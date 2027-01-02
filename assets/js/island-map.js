@@ -2179,72 +2179,96 @@
             // Preferred path: run the entire Thanos-snap particle sim inside Blood WebAssembly at Retina DPR.
             if (wasmEngine) {
                 let handle = 0;
-                const srcPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
-                if (srcPtr) {
-                    try {
-                        new Uint8Array(wasmEngine.memory.buffer).set(imgData.data, srcPtr);
-                        const seed = (Math.floor(performance.now() * 1000) ^ (pw * 73856093) ^ (ph * 19349663)) >>> 0;
-                        handle = wasmEngine.voyage_snap_open(srcPtr, byteLen, pw, ph, dpr, seed);
-                    } finally {
-                        wasmEngine.blood_free(srcPtr, byteLen);
-                    }
-                }
-                if (handle) {
-                    const outPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
-                    if (outPtr) {
-                        const canvas = document.createElement("canvas");
-                        canvas.className = "vp-dust";
-                        canvas.dataset.engine = "blood-wasm";
-                        canvas.width = pw;
-                        canvas.height = ph;
-                        const ctx = canvas.getContext("2d");
-                        if (!ctx) {
-                            wasmEngine.voyage_snap_close(handle);
-                            wasmEngine.blood_free(outPtr, byteLen);
-                            return onDone();
+                let outPtr = 0;
+                try {
+                    const srcPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
+                    if (srcPtr) {
+                        try {
+                            new Uint8Array(wasmEngine.memory.buffer).set(imgData.data, srcPtr);
+                            const seed = (Math.floor(performance.now() * 1000) ^ (pw * 73856093) ^ (ph * 19349663)) >>> 0;
+                            handle = wasmEngine.voyage_snap_open(srcPtr, byteLen, pw, ph, dpr, seed);
+                        } finally {
+                            wasmEngine.blood_free(srcPtr, byteLen);
                         }
-                        const frameImg = ctx.createImageData(pw, ph);
-                        vpDustCanvas = canvas;
-                        vpCard.append(canvas);
-                        let closed = false;
-                        const release = () => {
-                            if (closed) return;
-                            closed = true;
-                            wasmEngine.voyage_snap_close(handle);
-                            wasmEngine.blood_free(outPtr, byteLen);
-                        };
-                        vpSnapCleanup = release;
-                        const drawWasm = (prog) => {
-                            wasmEngine.voyage_snap_step(handle, prog, outPtr, byteLen, pw, ph);
-                            frameImg.data.set(new Uint8Array(wasmEngine.memory.buffer, outPtr, byteLen));
-                            ctx.putImageData(frameImg, 0, 0);
-                        };
-                        drawWasm(0);
-                        panelEl.style.opacity = "0";
-                        const duration = 1200;
-                        const t0 = performance.now();
-                        const tick = (now) => {
-                            const prog = Math.min(1, (now - t0) / duration);
-                            if (fadeCard && prog >= 0.55 && !promptEl.classList.contains("fading")) {
-                                promptEl.classList.add("fading");
-                            }
-                            drawWasm(prog);
-                            if (prog >= 1) {
-                                vpDustRaf = 0;
-                                vpSnapCleanup = null;
-                                release();
-                                vpDustCanvas?.remove();
-                                vpDustCanvas = null;
-                                panelEl.style.opacity = "";
-                                onDone();
-                                return;
-                            }
-                            vpDustRaf = requestAnimationFrame(tick);
-                        };
-                        vpDustRaf = requestAnimationFrame(tick);
-                        return;
                     }
-                    wasmEngine.voyage_snap_close(handle);
+                    if (handle) {
+                        outPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
+                        if (outPtr) {
+                            const canvas = document.createElement("canvas");
+                            canvas.className = "vp-dust";
+                            canvas.dataset.engine = "blood-wasm";
+                            canvas.width = pw;
+                            canvas.height = ph;
+                            const ctx = canvas.getContext("2d");
+                            if (!ctx) {
+                                wasmEngine.voyage_snap_close(handle);
+                                wasmEngine.blood_free(outPtr, byteLen);
+                                handle = 0;
+                                outPtr = 0;
+                                return onDone();
+                            }
+                            const frameImg = ctx.createImageData(pw, ph);
+                            let closed = false;
+                            const release = () => {
+                                if (closed) return;
+                                closed = true;
+                                try { wasmEngine.voyage_snap_close(handle); } catch {}
+                                try { wasmEngine.blood_free(outPtr, byteLen); } catch {}
+                            };
+                            const drawWasm = (prog) => {
+                                wasmEngine.voyage_snap_step(handle, prog, outPtr, byteLen, pw, ph);
+                                frameImg.data.set(new Uint8Array(wasmEngine.memory.buffer, outPtr, byteLen));
+                                ctx.putImageData(frameImg, 0, 0);
+                            };
+                            drawWasm(0);
+                            vpDustCanvas = canvas;
+                            vpCard.append(canvas);
+                            vpSnapCleanup = release;
+                            panelEl.style.opacity = "0";
+                            const duration = 1200;
+                            const t0 = performance.now();
+                            const tick = (now) => {
+                                const prog = Math.min(1, (now - t0) / duration);
+                                if (fadeCard && prog >= 0.55 && !promptEl.classList.contains("fading")) {
+                                    promptEl.classList.add("fading");
+                                }
+                                try {
+                                    drawWasm(prog);
+                                } catch {
+                                    vpDustRaf = 0;
+                                    vpSnapCleanup = null;
+                                    release();
+                                    vpDustCanvas?.remove();
+                                    vpDustCanvas = null;
+                                    panelEl.style.opacity = "";
+                                    onDone();
+                                    return;
+                                }
+                                if (prog >= 1) {
+                                    vpDustRaf = 0;
+                                    vpSnapCleanup = null;
+                                    release();
+                                    vpDustCanvas?.remove();
+                                    vpDustCanvas = null;
+                                    panelEl.style.opacity = "";
+                                    onDone();
+                                    return;
+                                }
+                                vpDustRaf = requestAnimationFrame(tick);
+                            };
+                            vpDustRaf = requestAnimationFrame(tick);
+                            return;
+                        }
+                        wasmEngine.voyage_snap_close(handle);
+                        handle = 0;
+                    }
+                } catch {
+                    if (handle) { try { wasmEngine.voyage_snap_close(handle); } catch {} }
+                    if (outPtr) { try { wasmEngine.blood_free(outPtr, byteLen); } catch {} }
+                    vpDustCanvas?.remove();
+                    vpDustCanvas = null;
+                    vpSnapCleanup = null;
+                    panelEl.style.opacity = "";
                 }
             }
 

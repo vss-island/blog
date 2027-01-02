@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { open, start, stop } from "./browser.js";
 
 const ISLANDS = ["Synapse", "Ohara", "Punk Records", "Harald", "Poneglyph", "Tortoise", "Kozuki", "Bloodpress"];
@@ -1604,7 +1605,14 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
 
 test("Blood WebAssembly engine loads and drives the Thanos-snap dust disintegration", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "no-preference", colorScheme: "dark", deviceScaleFactor: 2 });
-    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.wasm === "blood", { timeout: 10000 });
+    const deadline = Date.now() + 10_000;
+    let wasmState = "";
+    while (Date.now() < deadline) {
+        wasmState = await page.evaluate(() => document.querySelector(".sea")?.dataset.wasm || "");
+        if (wasmState === "blood") break;
+        await delay(50);
+    }
+    assert.equal(wasmState, "blood", "Blood WebAssembly engine loaded");
 
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt .vp-quote").waitFor({ state: "visible" });
@@ -1639,8 +1647,31 @@ test("Blood WebAssembly engine loads and drives the Thanos-snap dust disintegrat
     await page.locator(".voyage-prompt .vp-welcome").waitFor({ state: "visible" });
     await frames(440);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
-    await frames(20);
-    assert.notEqual(await page.locator(".log-pose").getAttribute("data-angle"), "", "Log Pose needle updated via Blood WASM");
+    await frames(80);
+    const pose = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const poseEl = document.querySelector(".log-pose");
+        const targetName = poseEl.dataset.target;
+        const shipEl = document.querySelector(".ship").getBoundingClientRect();
+        const targetEl = document.querySelector(`.island[data-name="${targetName}"] a`).getBoundingClientRect();
+        const shipX = shipEl.left + shipEl.width / 2 - sea.left;
+        const shipY = shipEl.top + shipEl.height / 2 - sea.top;
+        const targetX = targetEl.left + targetEl.width / 2 - sea.left;
+        const targetY = targetEl.top + targetEl.height / 2 - sea.top;
+        const expected = (((Math.atan2(targetY - shipY, targetX - shipX) * 180) / Math.PI + 90) % 360 + 360) % 360;
+        const rawAngle = poseEl.getAttribute("data-angle");
+        const angle = Number(rawAngle);
+        const transform = document.querySelector(".pose-needle")?.getAttribute("transform") || "";
+        const angularDiff = Math.abs(((angle - expected + 540) % 360) - 180);
+        return { rawAngle, angle, expected, angularDiff, transform, targetName };
+    });
+    assert.ok(pose.targetName && pose.targetName !== "Synapse", "Log Pose targets an uncharted island");
+    assert.ok(pose.rawAngle !== null && pose.rawAngle !== "" && Number.isFinite(pose.angle), "Log Pose angle is finite");
+    assert.ok(pose.transform.startsWith("rotate("), "Log Pose needle transform updated via Blood WASM");
+    assert.ok(
+        pose.angularDiff < 15,
+        `Log Pose needle converged toward ${pose.targetName} (got ${pose.angle}°, expected ${pose.expected.toFixed(1)}°)`
+    );
     assert.deepEqual(errors, []);
     await close();
 });
