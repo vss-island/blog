@@ -50,7 +50,26 @@ build_wasm() {
         return 1
     fi
     mkdir -p static/wasm
-    (cd blood/web && BLOOD_WASM_LD="$wasm_ld" "$blood_bin" build voyage_web.root --target wasm32-unknown-unknown --emit cdylib --opt z -o ../../static/wasm/voyage.wasm)
+    (cd blood/web && BLOOD_WASM_LD="$wasm_ld" "$blood_bin" build voyage_web.root --target wasm32-unknown-unknown --emit cdylib --opt 2 -o ../../static/wasm/voyage.wasm)
+}
+
+build_minify() {
+    if [ ! -f blood/minify/package.blood ]; then return 0; fi
+    if [ ! -x "$home/minify" ] || [ blood/minify/minify.blood -nt "$home/minify" ] || [ blood/minify/main.blood -nt "$home/minify" ]; then
+        (cd blood/minify && "$blood_bin" build -o "$home/minify")
+    fi
+}
+
+minify_site() {
+    out_dir="$1"
+    if [ ! -f blood/minify/package.blood ] || [ ! -d "$out_dir" ]; then return 0; fi
+    build_minify
+    if [ -d "$out_dir/assets/css" ]; then
+        find "$out_dir/assets/css" -maxdepth 1 -type f -name '*.css' -exec "$home/minify" --css {} +
+    fi
+    if [ -d "$out_dir/js" ]; then
+        find "$out_dir/js" -maxdepth 1 -type f -name '*.js' -exec "$home/minify" --js {} +
+    fi
 }
 
 if [ ! -x "$home/bloodpress" ]; then
@@ -79,6 +98,9 @@ test)
     if [ -f blood/web/package.blood ]; then
         (cd blood/web && "$blood_bin" check && "$blood_bin" test --engine native)
     fi
+    if [ -f blood/minify/package.blood ]; then
+        (cd blood/minify && "$blood_bin" check && "$blood_bin" test --engine native)
+    fi
     # The theme needs Bloodpress's `press` files beside it, so test a copy.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
@@ -95,13 +117,22 @@ test)
 build)
     build_wasm
     has_out=0
+    out_dir="blood/site"
+    prev_out=0
     for arg in "$@"; do
-        if [ "$arg" = "--out" ]; then has_out=1; fi
+        if [ "$prev_out" -eq 1 ]; then
+            out_dir="$arg"
+            prev_out=0
+        elif [ "$arg" = "--out" ]; then
+            has_out=1
+            prev_out=1
+        fi
     done
     if [ "$has_out" -eq 0 ] && [ ! -f blood/site/.bloodpress-files ]; then
         rm -rf blood/site
     fi
     "$home/bloodpress" build . "$@"
+    minify_site "$out_dir"
     ;;
 *)
     "$home/bloodpress" "$command" . "$@"

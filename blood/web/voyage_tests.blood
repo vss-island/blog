@@ -1,4 +1,4 @@
-/// Native Blood unit tests for the vsslog.dev browser WASM engine.
+/// Native Blood unit tests for the vsslog.dev browser WASM engine (ABI v2).
 namespace voyage_web
 
 test "hash_code_bytes matches JS GATE_HASH for valarmorghulis" {
@@ -31,10 +31,10 @@ test "step_needle_f32 converges toward goal" {
 }
 
 test "abi_version matches JS loader expectation" {
-    assert(voyage_abi_version() == 1u32)
+    assert(voyage_abi_version() == 2u32)
 }
 
-test "snap lifecycle renders dust and fades to zero" {
+test "snap lifecycle renders dust, clears dirty rects, and fades to zero" {
     let src: [u8; 64] = [0u8; 64]
     let i: u64 = 0u64
     while i < 64u64 {
@@ -57,6 +57,12 @@ test "snap lifecycle renders dust and fades to zero" {
 
     let drawn_end: u32 = snap_step(h, 1.0f32, mut out, 4u32, 4u32)
     assert(drawn_end == 0u32)
+    // After fading to zero, dirty-rect clearing must leave zero ghost pixels.
+    let k: u64 = 3u64
+    while k < 64u64 {
+        assert(out[k] == 0u8)
+        k = k + 4u64
+    }
 
     assert(snap_close(h) == 1u32)
     assert(snap_close(h) == 0u32)
@@ -64,7 +70,6 @@ test "snap lifecycle renders dust and fades to zero" {
 
 test "snap scales moving particle size at 2x DPR" {
     let src: [u8; 5120] = [0u8; 5120]
-    // Single opaque pixel at (8, 20) on a 40x32 canvas (even coords hit stride-2 sampling).
     let idx: u64 = (20u64 * 40u64 + 8u64) * 4u64
     src[idx] = 240u8
     src[idx + 1u64] = 230u8
@@ -84,7 +89,158 @@ test "snap scales moving particle size at 2x DPR" {
         if out[k] > 0u8 { lit = lit + 1u32 }
         k = k + 4u64
     }
-    // At DPR 2 and prog 0.30, szf >= 2.59 -> sz >= 3 -> at least 3x3 = 9 lit backing pixels.
     assert(lit >= 9u32)
+
+    // Subsequent end frame leaves no ghost pixels anywhere.
+    let drawn_end: u32 = snap_step(h, 1.0f32, mut out, 40u32, 32u32)
+    assert(drawn_end == 0u32)
+    let rem: u32 = 0u32
+    let m: u64 = 3u64
+    while m < 5120u64 {
+        if out[m] > 0u8 { rem = rem + 1u32 }
+        m = m + 4u64
+    }
+    assert(rem == 0u32)
     assert(snap_close(h) == 1u32)
+}
+
+test "sea_measure, sea_build_dots, and sea_build_calm produce valid calmed fields" {
+    let counts: [u32; 2] = [0u32; 2]
+    assert(sea_measure(320.0f32, 400.0f32, mut counts) == 1u32)
+    let dot_n: u32 = counts[0]
+    let row_n: u32 = counts[1]
+    assert(dot_n > 100u32)
+    assert(row_n > 20u32)
+
+    let spots: Vec<f32> = Vec.new()
+    let si: u64 = 0u64
+    while si < std.u32.to_u64(dot_n) * 4u64 {
+        spots.push(0.0f32)
+        si = si + 1u64
+    }
+    let row_y: Vec<f32> = Vec.new()
+    let row_first: Vec<u32> = Vec.new()
+    let ri: u64 = 0u64
+    while ri < std.u32.to_u64(row_n) {
+        row_y.push(0.0f32)
+        row_first.push(0u32)
+        ri = ri + 1u64
+    }
+    // Single word box covering x:[100,200], y:[150,250].
+    let words: [f32; 4] = [100.0f32, 200.0f32, 150.0f32, 250.0f32]
+    let out_counts: [u32; 2] = [0u32; 2]
+    assert(sea_build_dots(320.0f32, 400.0f32, 600.0f32, words, mut spots, mut row_y, mut row_first, mut out_counts) == 1u32)
+    assert(out_counts[0] == dot_n)
+    assert(out_counts[1] == row_n)
+    assert(row_first[0] == 0u32)
+    assert(row_y[0] == 40.0f32)
+
+    let levels_box: [u8; 400] = [0u8; 400]
+    let empty_words: [f32; 0] = []
+    let levels_open: [u8; 400] = [0u8; 400]
+    assert(sea_build_calm(320.0f32, 600.0f32, 20u32, 20u32, words, mut levels_box) == 1u32)
+    assert(sea_build_calm(320.0f32, 600.0f32, 20u32, 20u32, empty_words, mut levels_open) == 1u32)
+    // Inside word box (row=6 -> y=195, col=9 -> x=152), calmed level must be strictly lower than open sea.
+    assert(levels_box[6u64 * 20u64 + 9u64] < levels_open[6u64 * 20u64 + 9u64])
+}
+
+test "fog_build_noise produces tileable varied RG8 noise and fog_stamp_trail tracks dirty rect" {
+    let rg: [u8; 512] = [0u8; 512] // 16x16x2
+    assert(fog_build_noise(16u32, mut rg) == 1u32)
+    let lo: u8 = 255u8
+    let hi: u8 = 0u8
+    let i: u64 = 0u64
+    while i < 512u64 {
+        if rg[i] < lo { lo = rg[i] }
+        if rg[i] > hi { hi = rg[i] }
+        i = i + 1u64
+    }
+    assert(hi > lo + 40u8)
+    assert(rg[0] != rg[1])
+
+    let trail: [u8; 4096] = [0u8; 4096] // 64x64
+    let dirty: [u32; 4] = [0u32; 4]
+    assert(fog_stamp_trail(mut trail, 64u32, 64u32, 32.0f32, 32.0f32, 8.0f32, 8.0f32, mut dirty) == 1u32)
+    assert(trail[32u64 * 64u64 + 32u64] == 255u8)
+    assert(dirty[2] > 0u32 && dirty[2] <= 17u32)
+    assert(dirty[3] > 0u32 && dirty[3] <= 17u32)
+    // Repeating identical stamp changes nothing.
+    assert(fog_stamp_trail(mut trail, 64u32, 64u32, 32.0f32, 32.0f32, 8.0f32, 8.0f32, mut dirty) == 0u32)
+}
+
+test "build_hunt_order and scatter_islands satisfy non-overlap and 6000px tour" {
+    let order: [u32; 7] = [0u32; 7]
+    assert(build_hunt_order(12345u32, 8u32, mut order) == 7u32)
+    // Must contain indices 1..=7 exactly once.
+    let seen: [u8; 8] = [0u8; 8]
+    let k: u64 = 0u64
+    while k < 7u64 {
+        let v: u32 = order[k]
+        assert(v >= 1u32 && v <= 7u32)
+        assert(seen[std.u32.to_u64(v)] == 0u8)
+        seen[std.u32.to_u64(v)] = 1u8
+        k = k + 1u64
+    }
+
+    let heights: [f64; 8] = [280.0, 280.0, 280.0, 280.0, 280.0, 280.0, 280.0, 280.0]
+    let xy: [f64; 16] = [0.0; 16]
+    let meta: [f64; 2] = [0.0; 2]
+    assert(scatter_islands(12345u32, 1120.0, 192.0, 0u32, 1u32, heights, order, mut xy, mut meta) == 8u32)
+    assert(std.f64.abs(meta[0] - 6000.0) < 2.0)
+    assert(meta[1] >= 1600.0)
+
+    let i: u64 = 0u64
+    while i < 8u64 {
+        let ax: f64 = xy[i * 2u64]
+        let ay: f64 = xy[i * 2u64 + 1u64]
+        let j: u64 = i + 1u64
+        while j < 8u64 {
+            let bx: f64 = xy[j * 2u64]
+            let by: f64 = xy[j * 2u64 + 1u64]
+            let overlaps: bool = ax < bx + 192.0 && ax + 192.0 > bx && ay < by + 280.0 && ay + 280.0 > by
+            assert(!overlaps)
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+}
+
+test "route_sample and route_plot produce smooth even samples and monotonic marks" {
+    let way: [f32; 8] = [100.0f32, 100.0f32, 300.0f32, 120.0f32, 500.0f32, 300.0f32, 200.0f32, 420.0f32]
+    let empty: [f32; 0] = []
+    let needed: u32 = route_sample(way, 6.0f32, mut empty)
+    assert(needed > 50u32)
+
+    let course: Vec<f32> = Vec.new()
+    let ci: u64 = 0u64
+    while ci < std.u32.to_u64(needed) * 2u64 {
+        course.push(0.0f32)
+        ci = ci + 1u64
+    }
+    let written: u32 = route_sample(way, 6.0f32, mut course)
+    assert(written == needed)
+    assert(std.f32.abs(course[0] - 100.0f32) < 0.01f32)
+    assert(std.f32.abs(course[std.u32.to_u64(written - 1u32) * 2u64] - 200.0f32) < 0.5f32)
+
+    let empty_m: [f32; 0] = []
+    let p_need: u32 = route_plot(course, written, 100.0f32, 100.0f32, 200.0f32, 420.0f32, 0u32, 6.0f32, mut empty, mut empty_m)
+    assert(p_need > 20u32)
+    let p_way: Vec<f32> = Vec.new()
+    let p_marks: Vec<f32> = Vec.new()
+    let pi: u64 = 0u64
+    while pi < std.u32.to_u64(p_need) {
+        p_way.push(0.0f32)
+        p_way.push(0.0f32)
+        p_marks.push(0.0f32)
+        pi = pi + 1u64
+    }
+    let pw: u32 = route_plot(course, written, 100.0f32, 100.0f32, 200.0f32, 420.0f32, 0u32, 6.0f32, mut p_way, mut p_marks)
+    assert(pw == p_need)
+    assert(p_marks[0] == 0.0f32)
+    assert(p_marks[std.u32.to_u64(pw - 1u32)] > 100.0f32)
+    let mi: u64 = 1u64
+    while mi < std.u32.to_u64(pw) {
+        assert(p_marks[mi] >= p_marks[mi - 1u64])
+        mi = mi + 1u64
+    }
 }

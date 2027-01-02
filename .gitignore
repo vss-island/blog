@@ -13,6 +13,7 @@
 # Compiled Blood browser WASM (rebuilt by blood/bloodpress.sh build)
 /static/wasm/*.wasm
 /blood/web/target/
+/blood/minify/target/
 
 # macOS and Windows
 .DS_Store

@@ -1,5 +1,5 @@
 /// Thanos-snap dust disintegration simulation compiled to Blood WebAssembly.
-/// Zero external libm imports, zero per-frame allocation.
+/// Zero external libm imports, dirty-rect clearing, integer fast-path blending.
 namespace voyage_web
 
 pub const TAU_F: f32 = 6.2831853f32
@@ -25,6 +25,7 @@ fn sin_rad_f32(r: f32) -> f32 {
 }
 
 @inline
+@overflow(wrap)
 fn rng_next(state: u32) -> (u32, f32) {
     let x: u32 = if state == 0u32 { 0x9e3779b9u32 } else { state }
     x = x ^ (x << 13u32)
@@ -37,9 +38,10 @@ fn rng_next(state: u32) -> (u32, f32) {
 pub struct DustParticle {
     x: f32
     y: f32
-    r: f32
-    g: f32
-    b: f32
+    r: u8
+    g: u8
+    b: u8
+    a_u8: u8
     a: f32
     size: f32
     vx: f32
@@ -53,6 +55,11 @@ pub struct SnapState {
     particles: Vec<DustParticle>
     w: u32
     h: u32
+    initialized: bool
+    dirty_x0: u32
+    dirty_y0: u32
+    dirty_x1: u32
+    dirty_y1: u32
 }
 
 /// Samples an RGBA canvas buffer at stride 2 and builds a stateful dust particle cloud.
@@ -65,7 +72,9 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, scale: f32, seed: u32) -> u64 {
 
     let dpr: f32 = if scale >= 0.5f32 && scale <= 3.0f32 { scale } else { 1.0f32 }
     let rng: u32 = if seed == 0u32 { 0x51a7f00du32 } else { seed }
-    let particles: Vec<DustParticle> = Vec.new()
+    let est_raw: u64 = (std.u32.to_u64(w) * std.u32.to_u64(h)) / 16u64
+    let est_cap: u64 = if est_raw > 8192u64 { 8192u64 } else if est_raw < 64u64 { 64u64 } else { est_raw }
+    let particles: Vec<DustParticle> = Vec.with_capacity<DustParticle>(est_cap)
     let min_x: u32 = w
     let max_x: u32 = 0u32
 
@@ -91,9 +100,10 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, scale: f32, seed: u32) -> u64 {
                 particles.push(DustParticle {
                     x: std.u32.to_f32(x),
                     y: std.u32.to_f32(y),
-                    r: std.u32.to_f32(std.u8.to_u32(rgba[idx])),
-                    g: std.u32.to_f32(std.u8.to_u32(rgba[idx + 1u64])),
-                    b: std.u32.to_f32(std.u8.to_u32(rgba[idx + 2u64])),
+                    r: rgba[idx],
+                    g: rgba[idx + 1u64],
+                    b: rgba[idx + 2u64],
+                    a_u8: a_byte,
                     a: std.u32.to_f32(std.u8.to_u32(a_byte)) / 255.0f32,
                     size: (1.5f32 + r1 * 1.3f32) * dpr,
                     vx: (38.0f32 + r2 * 92.0f32) * dpr,
@@ -122,83 +132,120 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, scale: f32, seed: u32) -> u64 {
         k = k + 1u64
     }
 
-    return std.hot.box_new<SnapState>(SnapState { particles, w, h })
+    return std.hot.box_new<SnapState>(SnapState {
+        particles,
+        w,
+        h,
+        initialized: false,
+        dirty_x0: 0u32,
+        dirty_y0: 0u32,
+        dirty_x1: 0u32,
+        dirty_y1: 0u32,
+    })
 }
 
 @inline
-fn blend_pixel(mut out: [u8], w: u32, h: u32, px: i32, py: i32, rr: u8, gg: u8, bb: u8, sa: f32) {
-    if px < 0i32 || py < 0i32 { return }
-    let ux: u32 = std.i32.to_u32(px)
-    let uy: u32 = std.i32.to_u32(py)
-    if ux >= w || uy >= h { return }
-    let idx: u64 = (std.u32.to_u64(uy) * std.u32.to_u64(w) + std.u32.to_u64(ux)) * 4u64
-    let da_byte: u8 = out[idx + 3u64]
-    if da_byte == 0u8 {
-        if sa <= 0.001f32 { return }
-        let na: f32 = sa * 255.0f32
+@overflow(wrap)
+fn blend_pixel_u8(mut out: [u8], idx: u64, rr: u8, gg: u8, bb: u8, sa_u8: u8) {
+    let da: u32 = std.u8.to_u32(out[idx + 3u64])
+    if da == 0u32 {
         out[idx] = rr
         out[idx + 1u64] = gg
         out[idx + 2u64] = bb
-        out[idx + 3u64] = (if na > 255.0f32 { 255.0f32 } else { na }).to_u8()
+        out[idx + 3u64] = sa_u8
         return
     }
-    let da: f32 = std.u32.to_f32(std.u8.to_u32(da_byte)) / 255.0f32
-    let inv: f32 = 1.0f32 - sa
-    let oa: f32 = sa + da * inv
-    if oa <= 0.001f32 { return }
-    let dr: f32 = std.u32.to_f32(std.u8.to_u32(out[idx]))
-    let dg: f32 = std.u32.to_f32(std.u8.to_u32(out[idx + 1u64]))
-    let db: f32 = std.u32.to_f32(std.u8.to_u32(out[idx + 2u64]))
-    let sr: f32 = std.u32.to_f32(std.u8.to_u32(rr))
-    let sg: f32 = std.u32.to_f32(std.u8.to_u32(gg))
-    let sb: f32 = std.u32.to_f32(std.u8.to_u32(bb))
-    let nr: f32 = (sr * sa + dr * da * inv) / oa
-    let ng: f32 = (sg * sa + dg * da * inv) / oa
-    let nb: f32 = (sb * sa + db * da * inv) / oa
-    let na: f32 = oa * 255.0f32
-    out[idx] = (if nr > 255.0f32 { 255.0f32 } else { nr }).to_u8()
-    out[idx + 1u64] = (if ng > 255.0f32 { 255.0f32 } else { ng }).to_u8()
-    out[idx + 2u64] = (if nb > 255.0f32 { 255.0f32 } else { nb }).to_u8()
-    out[idx + 3u64] = (if na > 255.0f32 { 255.0f32 } else { na }).to_u8()
+    let sa: u32 = std.u8.to_u32(sa_u8)
+    let inv: u32 = 255u32 - sa
+    let da_inv: u32 = (da * inv + 127u32) / 255u32
+    let oa: u32 = sa + da_inv
+    if oa == 0u32 { return }
+    let half: u32 = oa >> 1u32
+    let nr: u32 = (std.u8.to_u32(rr) * sa + std.u8.to_u32(out[idx]) * da_inv + half) / oa
+    let ng: u32 = (std.u8.to_u32(gg) * sa + std.u8.to_u32(out[idx + 1u64]) * da_inv + half) / oa
+    let nb: u32 = (std.u8.to_u32(bb) * sa + std.u8.to_u32(out[idx + 2u64]) * da_inv + half) / oa
+    out[idx] = (if nr > 255u32 { 255u32 } else { nr }).to_u8()
+    out[idx + 1u64] = (if ng > 255u32 { 255u32 } else { ng }).to_u8()
+    out[idx + 2u64] = (if nb > 255u32 { 255u32 } else { nb }).to_u8()
+    out[idx + 3u64] = (if oa > 255u32 { 255u32 } else { oa }).to_u8()
 }
 
 /// Renders one animation frame of the Thanos-snap dust cloud into `out_rgba`.
+/// Uses dirty-rect clearing on subsequent frames and integer Porter-Duff over blending.
 /// Returns the number of visible particles drawn.
 pub fn snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> u32 {
     let expected: u64 = std.u32.to_u64(w) * std.u32.to_u64(h) * 4u64
     if out_rgba.len() < expected { return 0u32 }
-
-    let z: u64 = 0u64
-    while z < expected {
-        out_rgba[z] = 0u8
-        z = z + 1u64
-    }
 
     let .Some(state) = std.hot.try_box_take<SnapState>(handle) else { return 0u32 }
     if w != state.w || h != state.h {
         let _ = std.hot.try_box_put<SnapState>(handle, move state)
         return 0u32
     }
+
+    let w64: u64 = std.u32.to_u64(w)
+    if !state.initialized {
+        let z: u64 = 0u64
+        while z < expected {
+            out_rgba[z] = 0u8
+            z = z + 1u64
+        }
+        state.initialized = true
+    } else if state.dirty_x0 < state.dirty_x1 && state.dirty_y0 < state.dirty_y1 {
+        let cy: u32 = state.dirty_y0
+        let dy1: u32 = if state.dirty_y1 > h { h } else { state.dirty_y1 }
+        let dx0: u32 = state.dirty_x0
+        let dx1: u32 = if state.dirty_x1 > w { w } else { state.dirty_x1 }
+        while cy < dy1 {
+            let start: u64 = (std.u32.to_u64(cy) * w64 + std.u32.to_u64(dx0)) * 4u64
+            let stop: u64 = (std.u32.to_u64(cy) * w64 + std.u32.to_u64(dx1)) * 4u64
+            let z: u64 = start
+            while z < stop {
+                out_rgba[z] = 0u8
+                z = z + 1u64
+            }
+            cy = cy + 1u32
+        }
+    }
+
+    let new_x0: u32 = w
+    let new_y0: u32 = h
+    let new_x1: u32 = 0u32
+    let new_y1: u32 = 0u32
     let drawn: u32 = 0u32
     let n: u64 = state.particles.len()
+    let wi: i32 = std.u32.to_i32(w)
+    let hi: i32 = std.u32.to_i32(h)
+
     let i: u64 = 0u64
     while i < n {
         let p: DustParticle = state.particles[i]
         if prog <= p.delay {
-            let rr: u8 = (if p.r > 255.0f32 { 255.0f32 } else { p.r }).to_u8()
-            let gg: u8 = (if p.g > 255.0f32 { 255.0f32 } else { p.g }).to_u8()
-            let bb: u8 = (if p.b > 255.0f32 { 255.0f32 } else { p.b }).to_u8()
             let bx: i32 = std.f32.floor(p.x).to_i32()
             let by: i32 = std.f32.floor(p.y).to_i32()
-            // Solid 2x2 at rest matches the stride-2 sampling grid so prog=0 has no 1px gaps.
-            let dy: i32 = 0i32
-            while dy < 2i32 {
-                let dx: i32 = 0i32
-                while dx < 2i32 {
-                    blend_pixel(mut out_rgba, w, h, bx + dx, by + dy, rr, gg, bb, p.a)
-                    dx = dx + 1i32
+            let rx0: i32 = if bx < 0i32 { 0i32 } else { bx }
+            let ry0: i32 = if by < 0i32 { 0i32 } else { by }
+            let rx1: i32 = if bx + 2i32 > wi { wi } else { bx + 2i32 }
+            let ry1: i32 = if by + 2i32 > hi { hi } else { by + 2i32 }
+            if rx0 < rx1 && ry0 < ry1 {
+                let ux0: u32 = std.i32.to_u32(rx0)
+                let uy0: u32 = std.i32.to_u32(ry0)
+                let ux1: u32 = std.i32.to_u32(rx1)
+                let uy1: u32 = std.i32.to_u32(ry1)
+                if ux0 < new_x0 { new_x0 = ux0 }
+                if uy0 < new_y0 { new_y0 = uy0 }
+                if ux1 > new_x1 { new_x1 = ux1 }
+                if uy1 > new_y1 { new_y1 = uy1 }
+                let py: u32 = uy0
+                while py < uy1 {
+                    let row_base: u64 = std.u32.to_u64(py) * w64
+                    let px: u32 = ux0
+                    while px < ux1 {
+                        blend_pixel_u8(mut out_rgba, (row_base + std.u32.to_u64(px)) * 4u64, p.r, p.g, p.b, p.a_u8)
+                        px = px + 1u32
+                    }
+                    py = py + 1u32
                 }
-                dy = dy + 1i32
             }
             drawn = drawn + 1u32
         } else {
@@ -207,35 +254,62 @@ pub fn snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> 
             let u: f32 = if raw_u > 1.0f32 { 1.0f32 } else { raw_u }
             let alpha: f32 = p.a * (1.0f32 - u) * (1.0f32 - u * 0.35f32)
             if alpha > 0.015f32 {
-                let ease: f32 = u * u
-                let px: f32 = p.x + p.vx * ease + sin_rad_f32(u * 5.0f32 + p.phase) * p.curl * u
-                let py: f32 = p.y + p.vy * ease
-                let szf: f32 = p.size * (1.0f32 - u * 0.45f32)
-                let sz_raw: i32 = std.f32.floor(szf + 0.5f32).to_i32()
-                let sz: i32 = if sz_raw < 1i32 { 1i32 } else { sz_raw }
-                let warm: f32 = u * 0.55f32
-                let rf: f32 = p.r + (214.0f32 - p.r) * warm
-                let gf: f32 = p.g + (168.0f32 - p.g) * warm
-                let bf: f32 = p.b + (92.0f32 - p.b) * warm
-                let rr: u8 = (if rf > 255.0f32 { 255.0f32 } else if rf < 0.0f32 { 0.0f32 } else { rf }).to_u8()
-                let gg: u8 = (if gf > 255.0f32 { 255.0f32 } else if gf < 0.0f32 { 0.0f32 } else { gf }).to_u8()
-                let bb: u8 = (if bf > 255.0f32 { 255.0f32 } else if bf < 0.0f32 { 0.0f32 } else { bf }).to_u8()
-                let bx: i32 = std.f32.floor(px).to_i32()
-                let by: i32 = std.f32.floor(py).to_i32()
-                let dy: i32 = 0i32
-                while dy < sz {
-                    let dx: i32 = 0i32
-                    while dx < sz {
-                        blend_pixel(mut out_rgba, w, h, bx + dx, by + dy, rr, gg, bb, alpha)
-                        dx = dx + 1i32
+                let sa_f: f32 = alpha * 255.0f32
+                let sa_u8: u8 = (if sa_f > 255.0f32 { 255.0f32 } else { sa_f }).to_u8()
+                if sa_u8 > 0u8 {
+                    let ease: f32 = u * u
+                    let px_f: f32 = p.x + p.vx * ease + sin_rad_f32(u * 5.0f32 + p.phase) * p.curl * u
+                    let py_f: f32 = p.y + p.vy * ease
+                    let szf: f32 = p.size * (1.0f32 - u * 0.45f32)
+                    let sz_raw: i32 = std.f32.floor(szf + 0.5f32).to_i32()
+                    let sz: i32 = if sz_raw < 1i32 { 1i32 } else { sz_raw }
+                    let warm: f32 = u * 0.55f32
+                    let pr: f32 = std.u32.to_f32(std.u8.to_u32(p.r))
+                    let pg: f32 = std.u32.to_f32(std.u8.to_u32(p.g))
+                    let pb: f32 = std.u32.to_f32(std.u8.to_u32(p.b))
+                    let rf: f32 = pr + (214.0f32 - pr) * warm
+                    let gf: f32 = pg + (168.0f32 - pg) * warm
+                    let bf: f32 = pb + (92.0f32 - pb) * warm
+                    let rr: u8 = (if rf > 255.0f32 { 255.0f32 } else if rf < 0.0f32 { 0.0f32 } else { rf }).to_u8()
+                    let gg: u8 = (if gf > 255.0f32 { 255.0f32 } else if gf < 0.0f32 { 0.0f32 } else { gf }).to_u8()
+                    let bb: u8 = (if bf > 255.0f32 { 255.0f32 } else if bf < 0.0f32 { 0.0f32 } else { bf }).to_u8()
+                    let bx: i32 = std.f32.floor(px_f).to_i32()
+                    let by: i32 = std.f32.floor(py_f).to_i32()
+                    let rx0: i32 = if bx < 0i32 { 0i32 } else { bx }
+                    let ry0: i32 = if by < 0i32 { 0i32 } else { by }
+                    let rx1: i32 = if bx + sz > wi { wi } else { bx + sz }
+                    let ry1: i32 = if by + sz > hi { hi } else { by + sz }
+                    if rx0 < rx1 && ry0 < ry1 {
+                        let ux0: u32 = std.i32.to_u32(rx0)
+                        let uy0: u32 = std.i32.to_u32(ry0)
+                        let ux1: u32 = std.i32.to_u32(rx1)
+                        let uy1: u32 = std.i32.to_u32(ry1)
+                        if ux0 < new_x0 { new_x0 = ux0 }
+                        if uy0 < new_y0 { new_y0 = uy0 }
+                        if ux1 > new_x1 { new_x1 = ux1 }
+                        if uy1 > new_y1 { new_y1 = uy1 }
+                        let py: u32 = uy0
+                        while py < uy1 {
+                            let row_base: u64 = std.u32.to_u64(py) * w64
+                            let px: u32 = ux0
+                            while px < ux1 {
+                                blend_pixel_u8(mut out_rgba, (row_base + std.u32.to_u64(px)) * 4u64, rr, gg, bb, sa_u8)
+                                px = px + 1u32
+                            }
+                            py = py + 1u32
+                        }
                     }
-                    dy = dy + 1i32
                 }
                 drawn = drawn + 1u32
             }
         }
         i = i + 1u64
     }
+
+    state.dirty_x0 = new_x0
+    state.dirty_y0 = new_y0
+    state.dirty_x1 = new_x1
+    state.dirty_y1 = new_y1
     let _ = std.hot.try_box_put<SnapState>(handle, move state)
     return drawn
 }

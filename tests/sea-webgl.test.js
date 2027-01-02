@@ -507,4 +507,46 @@ test("fog clears and all islands collapse into the scrollable project list once 
     assert.deepEqual(errors, []);
     await close();
 });
+
+test("Blood WASM v2 accelerates sea layout, fog noise/trail, scatter, and route sampling", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce", webgl: true });
+    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.wasm === "blood", null, { polling: 100, timeout: 10000 });
+
+    // Trigger resize so sea layout() and Classic chart() run with WASM loaded.
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await frames(2);
+    await page.waitForFunction(() => {
+        window.frames60(1);
+        return document.querySelector(".sea-water")?.dataset.wasm === "blood" &&
+            document.querySelector(".sea")?.dataset.routeEngine === "blood-wasm";
+    }, null, { polling: 100, timeout: 10000 });
+    const classicState = await page.evaluate(() => ({
+        seaWasm: document.querySelector(".sea-water")?.dataset.wasm || "",
+        routeEngine: document.querySelector(".sea")?.dataset.routeEngine || "",
+        seaGlError: document.querySelector(".sea-water").getContext("webgl2").getError(),
+    }));
+    assert.equal(classicState.seaWasm, "blood");
+    assert.equal(classicState.routeEngine, "blood-wasm");
+    assert.equal(classicState.seaGlError, 0);
+
+    // Enter Explore mode and sail so scatter(), fog noise, and fog trail stamping run with WASM.
+    await startMiniGame(page);
+    await frames(2);
+    await page.locator(".log-pose").click();
+    await frames(10);
+    const exploreState = await page.evaluate(() => ({
+        scatterEngine: document.querySelector(".islands")?.dataset.scatterEngine || "",
+        fogWasm: document.querySelector("canvas.sea-fog")?.dataset.wasm || "",
+        fogStampWasm: document.querySelector("canvas.sea-fog")?.dataset.fogStampWasm || "",
+        fogGlError: document.querySelector("canvas.sea-fog").getContext("webgl2").getError(),
+        tourDistance: Number(document.querySelector(".islands")?.dataset.tourDistance || "0"),
+    }));
+    assert.equal(exploreState.scatterEngine, "blood-wasm");
+    assert.equal(exploreState.fogWasm, "blood");
+    assert.equal(exploreState.fogStampWasm, "blood");
+    assert.equal(exploreState.fogGlError, 0);
+    assert.ok(Math.abs(exploreState.tourDistance - 6000) <= 5, `expected ~6000px tour, got ${exploreState.tourDistance}`);
+    assert.deepEqual(errors, []);
+    await close();
+});
 });

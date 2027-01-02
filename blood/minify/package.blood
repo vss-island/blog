@@ -1,0 +1,8 @@
+/// Build-time CSS and safe JS minifier for vsslog.dev.
+Package {
+    name: "minify"
+    src: "."
+    entry: "minify.main"
+    caps: [.Fs, .Env]
+    test_caps: []
+}

@@ -1,0 +1,193 @@
+/// Sea background dot-grid and calm-map generation compiled to Blood WebAssembly.
+/// Matches `layout()` and `quiet()` in `assets/js/sea.js` with squared-distance early-outs.
+namespace voyage_web
+
+@inline
+fn fmax(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+@inline
+fn fmin(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+@inline
+fn quiet_f32(x: f32, y: f32, words: [f32], nearby: Vec<u32>, reach: f32) -> f32 {
+    let level: f32 = 1.0f32
+    let inv_reach: f32 = 1.0f32 / reach
+    let max_d: f32 = 0.9f32 * reach
+    let max_d2: f32 = max_d * max_d
+    let n: u64 = nearby.len()
+    let i: u64 = 0u64
+    while i < n {
+        let base: u64 = std.u32.to_u64(nearby[i]) * 4u64
+        let left: f32 = words[base]
+        let right: f32 = words[base + 1u64]
+        let top: f32 = words[base + 2u64]
+        let bottom: f32 = words[base + 3u64]
+        let dx: f32 = fmax(fmax(left - x, 0.0f32), x - right)
+        let dy: f32 = fmax(fmax(top - y, 0.0f32), y - bottom)
+        let d2: f32 = dx * dx + dy * dy
+        if d2 == 0.0f32 { return 0.1f32 }
+        if d2 < max_d2 {
+            let cand: f32 = 0.1f32 + std.f32.sqrt(d2) * inv_reach
+            if cand < level {
+                level = cand
+                let rem: f32 = (level - 0.1f32) * reach
+                max_d2 = rem * rem
+            }
+        }
+        i = i + 1u64
+    }
+    return level
+}
+
+/// Counts exact dot and row counts produced by `sea_build_dots`.
+/// Writes `[dot_count, row_count]` into `out_counts` and returns 1 on success.
+pub fn sea_measure(width: f32, page_height: f32, mut out_counts: [u32]) -> u32 {
+    if out_counts.len() < 2u64 || width <= 0.0f32 || page_height <= 0.0f32 {
+        return 0u32
+    }
+    let half_w: f32 = width * 0.5f32
+    let dots: u32 = 0u32
+    let rows: u32 = 0u32
+    let y: f32 = 40.0f32
+    while y < page_height {
+        let near: f32 = fmin(1.0f32, y / 1300.0f32)
+        let gap: f32 = 15.0f32 + near * 11.0f32
+        let start_x: f32 = half_w - std.f32.floor(half_w / gap) * gap
+        let x: f32 = start_x
+        while x < width {
+            dots = dots + 1u32
+            x = x + gap
+        }
+        rows = rows + 1u32
+        y = y + 9.0f32 + near * 9.0f32
+    }
+    out_counts[0] = dots
+    out_counts[1] = rows
+    return 1u32
+}
+
+/// Builds the packed dot vertex buffer (`[x, y, size, strength] * dot_count`) and row index tables.
+/// `words` holds packed `[left, right, top, bottom]` rects (4 floats per box).
+/// Writes `[dot_count, row_count]` into `out_counts` and returns 1 on success.
+pub fn sea_build_dots(
+    width: f32,
+    page_height: f32,
+    depth: f32,
+    words: [f32],
+    mut out_spots: [f32],
+    mut out_row_y: [f32],
+    mut out_row_first: [u32],
+    mut out_counts: [u32],
+) -> u32 {
+    if out_counts.len() < 2u64 || width <= 0.0f32 || page_height <= 0.0f32 {
+        return 0u32
+    }
+    let num_words: u64 = words.len() / 4u64
+    let half_w: f32 = width * 0.5f32
+    let max_dots: u64 = out_spots.len() / 4u64
+    let max_rows: u64 = if out_row_y.len() < out_row_first.len() { out_row_y.len() } else { out_row_first.len() }
+
+    let nearby: Vec<u32> = Vec.with_capacity<u32>(32u64)
+    let dots: u64 = 0u64
+    let rows: u64 = 0u64
+    let y: f32 = 40.0f32
+    while y < page_height {
+        if rows >= max_rows { return 0u32 }
+        let near: f32 = fmin(1.0f32, y / 1300.0f32)
+        let gap: f32 = 15.0f32 + near * 11.0f32
+        let size: f32 = 1.0f32 + near * 0.9f32
+        let strength: f32 = fmin(1.0f32, y / 260.0f32) * fmax(0.5f32, fmin(1.0f32, 1.0f32 - (y - depth + 160.0f32) / 320.0f32))
+
+        nearby.clear()
+        let y_hi: f32 = y + 40.0f32
+        let y_lo: f32 = y - 40.0f32
+        let wi: u64 = 0u64
+        while wi < num_words {
+            let wb: u64 = wi * 4u64
+            if words[wb + 2u64] < y_hi && words[wb + 3u64] > y_lo {
+                nearby.push(wi.to_u32())
+            }
+            wi = wi + 1u64
+        }
+
+        out_row_y[rows] = y
+        out_row_first[rows] = dots.to_u32()
+
+        let start_x: f32 = half_w - std.f32.floor(half_w / gap) * gap
+        let x: f32 = start_x
+        while x < width {
+            if dots >= max_dots { return 0u32 }
+            let sb: u64 = dots * 4u64
+            out_spots[sb] = x
+            out_spots[sb + 1u64] = y
+            out_spots[sb + 2u64] = size
+            out_spots[sb + 3u64] = strength * quiet_f32(x, y, words, nearby, 40.0f32)
+            dots = dots + 1u64
+            x = x + gap
+        }
+        rows = rows + 1u64
+        y = y + 9.0f32 + near * 9.0f32
+    }
+    out_counts[0] = dots.to_u32()
+    out_counts[1] = rows.to_u32()
+    return 1u32
+}
+
+/// Builds the `R8` calm-water map (`across * down` bytes).
+/// `words` holds packed `[left, right, top, bottom]` rects (4 floats per box).
+pub fn sea_build_calm(
+    width: f32,
+    depth: f32,
+    across: u32,
+    down: u32,
+    words: [f32],
+    mut out_levels: [u8],
+) -> u32 {
+    if across == 0u32 || down == 0u32 || width <= 0.0f32 {
+        return 0u32
+    }
+    let total: u64 = std.u32.to_u64(across) * std.u32.to_u64(down)
+    if out_levels.len() < total { return 0u32 }
+
+    let num_words: u64 = words.len() / 4u64
+    let across_f: f32 = std.u32.to_f32(across)
+    let down_f: f32 = std.u32.to_f32(down)
+    let col_step: f32 = width / across_f
+    let nearby: Vec<u32> = Vec.with_capacity<u32>(32u64)
+
+    let row: u32 = 0u32
+    while row < down {
+        let y: f32 = ((std.u32.to_f32(row) + 0.5f32) * depth) / down_f
+        let s_raw: f32 = fmin(1.0f32, y / 320.0f32) * fmin(1.0f32, (depth - y) / 260.0f32)
+        let strength: f32 = if s_raw < 0.0f32 { 0.0f32 } else { s_raw }
+
+        nearby.clear()
+        let y_hi: f32 = y + 90.0f32
+        let y_lo: f32 = y - 90.0f32
+        let wi: u64 = 0u64
+        while wi < num_words {
+            let wb: u64 = wi * 4u64
+            if words[wb + 2u64] < y_hi && words[wb + 3u64] > y_lo {
+                nearby.push(wi.to_u32())
+            }
+            wi = wi + 1u64
+        }
+
+        let base_row: u64 = std.u32.to_u64(row) * std.u32.to_u64(across)
+        let s255: f32 = 255.0f32 * strength
+        let col: u32 = 0u32
+        while col < across {
+            let x: f32 = (std.u32.to_f32(col) + 0.5f32) * col_step
+            let val: f32 = s255 * quiet_f32(x, y, words, nearby, 90.0f32)
+            let clamped: f32 = if val < 0.0f32 { 0.0f32 } else if val > 255.0f32 { 255.0f32 } else { val }
+            out_levels[base_row + std.u32.to_u64(col)] = clamped.to_u8()
+            col = col + 1u32
+        }
+        row = row + 1u32
+    }
+    return 1u32
+}

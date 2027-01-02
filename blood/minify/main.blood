@@ -1,0 +1,32 @@
+/// CLI entry point: `minify --css FILE... | --js FILE...`.
+namespace minify
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let args = std.os.args()
+        let mode: str = ""
+        for arg in args {
+            if arg == "--css" {
+                mode = "css"
+                continue
+            }
+            if arg == "--js" {
+                mode = "js"
+                continue
+            }
+            if mode == "css" {
+                let src = std.sys.Fs.read_text(arg)?
+                let out = minify_css(src)
+                if out.len() < src.len() {
+                    std.sys.write_text(arg, out)?
+                }
+            } else if mode == "js" {
+                let src = std.sys.Fs.read_text(arg)?
+                let out = minify_js_safe(src)
+                if out.len() < src.len() {
+                    std.sys.write_text(arg, out)?
+                }
+            }
+        }
+    }
+}

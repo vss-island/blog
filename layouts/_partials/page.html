@@ -36,6 +36,7 @@
     }
 </script><link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/wasm/voyage.wasm?v=2" as="fetch" crossorigin>
 <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
 <script defer src="{{sea_js}}"></script>
 <meta property="og:url" content="{{permalink}}">
@@ -128,14 +129,16 @@
 </script>
 <script>
     var toplink = document.getElementById("top-link");
-    window.onscroll = function () {
-        const scrollThreshold = window.innerHeight;
-        if (document.body.scrollTop > scrollThreshold || document.documentElement.scrollTop > scrollThreshold) {
-            toplink.classList.remove("hidden");
-        } else {
-            toplink.classList.add("hidden");
-        }
-    };
+    if (toplink) {
+        var topShown = false;
+        addEventListener("scroll", function () {
+            var show = scrollY > innerHeight;
+            if (show !== topShown) {
+                topShown = show;
+                toplink.classList.toggle("hidden", !show);
+            }
+        }, { passive: true });
+    }
 </script>
 <script>
     document.getElementById("theme-toggle").addEventListener("click", () => {
