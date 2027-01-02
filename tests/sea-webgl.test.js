@@ -314,12 +314,20 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     await close();
 });
 
-test("secret keyboard triggers (onepiece and Konami code) charge the emblem and launch a secret run", async () => {
+test("secret keyboard triggers (onepiece and Konami code) charge the emblem/Explore tab, show the secret popup, and launch a secret run", async () => {
     const { page, frames, errors, close } = await open("/", { webgl: true });
     for (const key of ["o", "n", "e"]) await page.keyboard.press(key);
     assert.equal(await page.locator(".sea-emblem").getAttribute("data-charge"), "3", "emblem charges up mid-code");
 
     for (const key of ["p", "i", "e", "c", "e"]) await page.keyboard.press(key);
+    await frames(4);
+    const secretPrompt = page.locator(".voyage-prompt.secret");
+    await secretPrompt.waitFor({ state: "visible" });
+    assert.equal(await secretPrompt.getAttribute("data-stage"), "secret");
+    assert.match(await secretPrompt.locator(".vp-welcome").textContent(), /good for you.*more seriously/is);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false);
+    await secretPrompt.locator(".vp-welcome").click();
+    await page.locator(".sea.scattered").waitFor({ state: "attached" });
     await frames(4);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
     assert.equal(await page.evaluate(() => document.querySelector(".voyage-hud").hidden), false);
@@ -331,12 +339,23 @@ test("secret keyboard triggers (onepiece and Konami code) charge the emblem and 
     await close();
 
     const konami = await open("/", { webgl: false });
-    for (const key of ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"]) {
+    await konami.page.evaluate(() => localStorage.setItem("voyage-unlocked", "1"));
+    await konami.page.reload();
+    await konami.page.locator(".ship.ready").waitFor({ state: "attached" });
+    for (const key of ["ArrowUp", "ArrowUp"]) await konami.page.keyboard.press(key);
+    assert.equal(await konami.page.locator('.sea-view-btn[data-view="explore"]').getAttribute("data-charge"), "2", "Explore tab charges when emblem is hidden");
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"]) {
         await konami.page.keyboard.press(key);
     }
     await konami.frames(4);
+    const konamiPrompt = konami.page.locator(".voyage-prompt.secret");
+    await konamiPrompt.waitFor({ state: "visible" });
+    await konamiPrompt.locator(".vp-welcome").click();
+    await konami.page.locator(".sea.scattered").waitFor({ state: "attached" });
+    await konami.frames(4);
     assert.equal(await konami.page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
     assert.equal(await konami.page.locator(".voyage-hud").getAttribute("data-secret"), "true");
+    assert.equal(await konami.page.locator('.sea-view-btn[data-view="explore"]').getAttribute("data-charge"), null);
     assert.deepEqual(konami.errors, []);
     await konami.close();
 });

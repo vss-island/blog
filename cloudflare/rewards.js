@@ -1,10 +1,9 @@
-// Voyage rewards API: Laugh Tale private D1 facts and the 1-in-1,000 Pintwise beer jackpot.
+// Voyage rewards API: Laugh Tale private D1 facts and guaranteed Pintwise drink reward.
 // Reuses signed run-token verification, rate limiting, and origin checks from leaderboard.js.
 
 import {
     bumpRateLimit,
     encoder,
-    importHmacKey,
     isSameOrigin,
     json,
     LAUGH_TALE_MAX_MS,
@@ -16,28 +15,19 @@ import {
     MIN_DISTANCE_PX,
     MIN_RUN_MS,
     sanitizeName,
+    signRunToken,
     verifyRunToken,
 } from "./leaderboard.js";
 
-export const PINT_JACKPOT_ODDS = 1000;
 export const PINTWISE_URL = "https://pintwise.pages.dev/";
 export const PINTWISE_API_URL = "https://pintwise.pages.dev/api/pints";
-const PINT_DESCRIPTION = "Hit the 1-in-1,000 Laugh Tale beer jackpot on vsslog.dev!";
+const PINT_DESCRIPTION = "Reached Laugh Tale on the secret voyage on vsslog.dev!";
 const LAUGH_TALE_LIMIT_PER_MIN = 15;
 const PINT_CLAIM_LIMIT_PER_MIN = 10;
 
-export async function didWinPintJackpot(tokenId, secret, env) {
-    if (env?.PINTWISE_FORCE_WIN === "1") return true;
-    if (typeof tokenId !== "string" || !tokenId || !secret) return false;
-    const key = await importHmacKey(secret);
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`pint-roll:${tokenId}`)));
-    const view = new DataView(mac.buffer, mac.byteOffset, mac.byteLength);
-    return view.getBigUint64(0, false) % BigInt(PINT_JACKPOT_ODDS) === 0n;
-}
-
-// Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed run
-// token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT consume the
-// token so the player can still submit their score to POST /api/leaderboard afterward.
+// Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed
+// secret-run token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT
+// consume the token so the player can still submit their score to POST /api/leaderboard afterward.
 export async function handleLaughTaleRequest({ request, env }) {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
@@ -77,6 +67,9 @@ export async function handleLaughTaleRequest({ request, env }) {
     if (!tokenPayload) {
         return json({ ok: false, error: "Invalid or missing voyage token" }, 401);
     }
+    if (!tokenPayload.secret) {
+        return json({ ok: false, error: "Laugh Tale is only accessible on a secret voyage" }, 403);
+    }
 
     const now = Date.now();
     const wallMs = now - tokenPayload.startedAt;
@@ -107,25 +100,28 @@ export async function handleLaughTaleRequest({ request, env }) {
         "SELECT id, title, body FROM laugh_tale_facts ORDER BY RANDOM() LIMIT 1",
     ).first();
 
-    const wonPint = await didWinPintJackpot(tokenPayload.id, env.LEADERBOARD_SECRET, env);
-    let pintJackpot = { won: false };
-    if (wonPint) {
-        let claim = null;
-        try {
-            claim = await env.LEADERBOARD_DB.prepare(
-                "SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?",
-            )
-                .bind(tokenPayload.id)
-                .first();
-        } catch {}
-        pintJackpot = {
-            won: true,
-            claimed: Boolean(claim),
-            winnerName: claim?.winner_name ?? null,
-            pintwiseId: claim?.pintwise_id ?? null,
-            pintwiseUrl: PINTWISE_URL,
-        };
-    }
+    let claim = null;
+    try {
+        claim = await env.LEADERBOARD_DB.prepare(
+            "SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?",
+        )
+            .bind(tokenPayload.id)
+            .first();
+    } catch {}
+    const claimToken = claim
+        ? null
+        : await signRunToken(
+              { id: tokenPayload.id, startedAt: tokenPayload.startedAt, secret: true, laughTale: true },
+              env.LEADERBOARD_SECRET,
+          );
+    const pintJackpot = {
+        won: true,
+        claimed: Boolean(claim),
+        winnerName: claim?.winner_name ?? null,
+        pintwiseId: claim?.pintwise_id ?? null,
+        pintwiseUrl: PINTWISE_URL,
+        ...(claim ? {} : { claimToken }),
+    };
 
     return json({
         ok: true,
@@ -134,7 +130,7 @@ export async function handleLaughTaleRequest({ request, env }) {
     });
 }
 
-// Claims the deterministic 1-in-1,000 Laugh Tale beer jackpot and logs it to Pintwise.
+// Claims the guaranteed Laugh Tale drink reward and logs it to Pintwise.
 export async function handlePintClaimRequest({ request, env, fetchImpl }) {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
@@ -170,7 +166,7 @@ export async function handlePintClaimRequest({ request, env, fetchImpl }) {
         return json({ ok: false, error: "Invalid request body" }, 400);
     }
 
-    const tokenPayload = await verifyRunToken(body.token, env.LEADERBOARD_SECRET);
+    const tokenPayload = await verifyRunToken(body.claimToken ?? body.token, env.LEADERBOARD_SECRET);
     if (!tokenPayload) {
         return json({ ok: false, error: "Invalid or missing voyage token" }, 401);
     }
@@ -181,8 +177,8 @@ export async function handlePintClaimRequest({ request, env, fetchImpl }) {
         return json({ ok: false, error: "Voyage token expired" }, 400);
     }
 
-    if (!(await didWinPintJackpot(tokenPayload.id, env.LEADERBOARD_SECRET, env))) {
-        return json({ ok: false, error: "This voyage did not win the beer jackpot" }, 403);
+    if (!tokenPayload.secret || !tokenPayload.laughTale) {
+        return json({ ok: false, error: "Reach Laugh Tale on a secret voyage to claim a drink" }, 403);
     }
 
     const rawTrimmed =

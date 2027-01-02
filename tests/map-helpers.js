@@ -2,6 +2,12 @@ export const ISLANDS = ["Synapse", "Ohara", "Punk Records", "Harald", "Poneglyph
 export const island = (page, name) => page.locator(`.island[data-name="${name}"]`);
 
 export const startMiniGame = async (page, phrase = "ValarMorghulis") => {
+    const exploreBtn = page.locator('.sea-view-btn[data-view="explore"]');
+    if (await exploreBtn.isVisible().catch(() => false)) {
+        await exploreBtn.click();
+        await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
+        return;
+    }
     await page.locator(".sea-emblem").click();
     const quote = page.locator(".voyage-prompt .vp-quote");
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
@@ -15,5 +21,13 @@ export const startMiniGame = async (page, phrase = "ValarMorghulis") => {
     if (await welcome.isVisible().catch(() => false)) {
         await welcome.click().catch(() => {});
     }
+    await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
+};
+
+export const startSecretGame = async (page, keys = ["o", "n", "e", "p", "i", "e", "c", "e"]) => {
+    for (const key of keys) await page.keyboard.press(key);
+    const welcome = page.locator(".voyage-prompt.secret .vp-welcome");
+    await welcome.waitFor({ state: "visible", timeout: 5000 });
+    await welcome.click();
     await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
 };
