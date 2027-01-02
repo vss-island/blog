@@ -4,6 +4,7 @@
 import {
     bumpRateLimit,
     encoder,
+    importHmacKey,
     isSameOrigin,
     json,
     LAUGH_TALE_MAX_MS,
@@ -21,10 +22,28 @@ import {
 
 export const PINTWISE_URL = "https://pintwise.pages.dev/";
 export const PINTWISE_API_URL = "https://pintwise.pages.dev/api/pints";
+export const PINT_GLOBAL_DAILY_CAP = 3;
+const DAY_MS = 86_400_000;
 const PINT_DESCRIPTION = "Reached Laugh Tale on the secret voyage on vsslog.dev!";
 const LAUGH_TALE_LIMIT_PER_MIN = 15;
 const PINT_CLAIM_LIMIT_PER_MIN = 10;
 
+function readCap(raw, fallback) {
+    if (raw === undefined || raw === null || raw === "") return fallback;
+    const text = String(raw).trim();
+    if (!/^\d+$/.test(text)) return fallback;
+    return Number(text);
+}
+
+function pintNameKey(name) {
+    return name.normalize("NFKC").toLowerCase();
+}
+
+async function hashClaimIp(ip, secret) {
+    const key = await importHmacKey(secret);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`pint-claim-ip:${ip}`)));
+    return [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 // Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed
 // secret-run token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT
 // consume the token so the player can still submit their score to POST /api/leaderboard afterward.
@@ -193,18 +212,80 @@ export async function handlePintClaimRequest({ request, env, fetchImpl }) {
         return json({ ok: false, error: "Please enter your own name (Vikas is the one buying!)" }, 400);
     }
 
+    // One guaranteed drink per normalized name (forever), one per network/IP (forever), and a
+    // small rolling daily cap overall. The single INSERT ... SELECT checks all limits atomically
+    // so concurrent scripted requests cannot slip past the global cap.
+    const winnerKey = pintNameKey(winnerName);
+    const ipKey = await hashClaimIp(ip, env.LEADERBOARD_SECRET);
+    const globalDailyCap = readCap(env.PINT_GLOBAL_DAILY_CAP, PINT_GLOBAL_DAILY_CAP);
+    const windowStart = now - DAY_MS;
+
+    let reserved = false;
     try {
-        await env.LEADERBOARD_DB.prepare(
-            "INSERT INTO pint_claims (token_id, winner_name, created_at) VALUES (?, ?, ?)",
+        const result = await env.LEADERBOARD_DB.prepare(
+            `INSERT INTO pint_claims (token_id, winner_name, winner_key, ip_key, created_at)
+             SELECT ?, ?, ?, ?, ?
+             WHERE NOT EXISTS (SELECT 1 FROM pint_claims WHERE token_id = ?)
+               AND NOT EXISTS (SELECT 1 FROM pint_claims WHERE winner_key = ?)
+               AND NOT EXISTS (SELECT 1 FROM pint_claims WHERE ip_key = ?)
+               AND (SELECT COUNT(*) FROM pint_claims WHERE created_at > ?) < ?`,
         )
-            .bind(tokenPayload.id, winnerName, now)
+            .bind(
+                tokenPayload.id,
+                winnerName,
+                winnerKey,
+                ipKey,
+                now,
+                tokenPayload.id,
+                winnerKey,
+                ipKey,
+                windowStart,
+                globalDailyCap,
+            )
             .run();
+        reserved = (result?.meta?.changes ?? 0) === 1;
     } catch (err) {
         const msg = String(err?.message ?? err);
         if (/unique|constraint|primary/i.test(msg)) {
             return json({ ok: false, error: "This beer jackpot has already been claimed" }, 409);
         }
         throw err;
+    }
+
+    if (!reserved) {
+        const existingToken = await env.LEADERBOARD_DB.prepare(
+            "SELECT token_id FROM pint_claims WHERE token_id = ?",
+        )
+            .bind(tokenPayload.id)
+            .first();
+        if (existingToken) {
+            return json({ ok: false, error: "This beer jackpot has already been claimed" }, 409);
+        }
+        const existingName = await env.LEADERBOARD_DB.prepare(
+            "SELECT token_id FROM pint_claims WHERE winner_key = ?",
+        )
+            .bind(winnerKey)
+            .first();
+        if (existingName) {
+            return json({ ok: false, error: "A drink for that name has already been claimed" }, 409);
+        }
+        const existingIp = await env.LEADERBOARD_DB.prepare(
+            "SELECT token_id FROM pint_claims WHERE ip_key = ?",
+        )
+            .bind(ipKey)
+            .first();
+        if (existingIp) {
+            return json({ ok: false, error: "A drink for this network has already been claimed" }, 409);
+        }
+        const globalCount = await env.LEADERBOARD_DB.prepare(
+            "SELECT COUNT(*) AS count FROM pint_claims WHERE created_at > ?",
+        )
+            .bind(windowStart)
+            .first();
+        if ((globalCount?.count ?? 0) >= globalDailyCap) {
+            return json({ ok: false, error: "All drink rewards have been claimed for now. Try again later." }, 429);
+        }
+        return json({ ok: false, error: "This drink reward has already been claimed" }, 409);
     }
 
     let pintwiseId = null;

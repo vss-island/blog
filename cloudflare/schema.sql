@@ -34,6 +34,17 @@ CREATE TABLE IF NOT EXISTS laugh_tale_facts (
 CREATE TABLE IF NOT EXISTS pint_claims (
     token_id TEXT PRIMARY KEY,
     winner_name TEXT NOT NULL,
+    winner_key TEXT NOT NULL,
+    ip_key TEXT NOT NULL,
     pintwise_id TEXT,
     created_at INTEGER NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pint_claims_winner_key
+    ON pint_claims(winner_key);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pint_claims_ip_key
+    ON pint_claims(ip_key);
+
+CREATE INDEX IF NOT EXISTS idx_pint_claims_created_at
+    ON pint_claims(created_at);

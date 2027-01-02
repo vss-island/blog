@@ -5,6 +5,7 @@ import {
     handlePintClaimRequest,
     PINTWISE_API_URL,
     PINTWISE_URL,
+    PINT_GLOBAL_DAILY_CAP,
 } from "../cloudflare/rewards.js";
 import { onRequest as onLeaderboard } from "../functions/api/leaderboard.js";
 import { onRequest as onLaughTale } from "../functions/api/rewards/laugh-tale.js";
@@ -47,11 +48,36 @@ function makeD1() {
                     return { meta: { changes: 1 } };
                 }
                 if (s.startsWith("INSERT INTO pint_claims")) {
-                    const [token_id, winner_name, created_at] = params;
+                    const [
+                        token_id,
+                        winner_name,
+                        winner_key,
+                        ip_key,
+                        created_at,
+                        checkToken,
+                        checkName,
+                        checkIp,
+                        windowStart,
+                        cap,
+                    ] = params;
+                    const rows = [...pintClaims.values()];
+                    const blocked =
+                        pintClaims.has(checkToken) ||
+                        rows.some((row) => row.winner_key === checkName) ||
+                        rows.some((row) => row.ip_key === checkIp) ||
+                        rows.filter((row) => row.created_at > windowStart).length >= cap;
+                    if (blocked) return { meta: { changes: 0 } };
                     if (pintClaims.has(token_id)) {
                         throw new Error("UNIQUE constraint failed: pint_claims.token_id");
                     }
-                    pintClaims.set(token_id, { token_id, winner_name, pintwise_id: null, created_at });
+                    pintClaims.set(token_id, {
+                        token_id,
+                        winner_name,
+                        winner_key,
+                        ip_key,
+                        pintwise_id: null,
+                        created_at,
+                    });
                     return { meta: { changes: 1 } };
                 }
                 if (s.startsWith("UPDATE pint_claims SET pintwise_id = ? WHERE token_id = ?")) {
@@ -95,6 +121,26 @@ function makeD1() {
                     const [token_id] = params;
                     const row = pintClaims.get(token_id);
                     return row ? { winner_name: row.winner_name, pintwise_id: row.pintwise_id } : null;
+                }
+                if (s.startsWith("SELECT token_id FROM pint_claims WHERE token_id = ?")) {
+                    const [token_id] = params;
+                    return pintClaims.has(token_id) ? { token_id } : null;
+                }
+                if (s.startsWith("SELECT token_id FROM pint_claims WHERE winner_key = ?")) {
+                    const [winner_key] = params;
+                    const row = [...pintClaims.values()].find((r) => r.winner_key === winner_key);
+                    return row ? { token_id: row.token_id } : null;
+                }
+                if (s.startsWith("SELECT token_id FROM pint_claims WHERE ip_key = ?")) {
+                    const [ip_key] = params;
+                    const row = [...pintClaims.values()].find((r) => r.ip_key === ip_key);
+                    return row ? { token_id: row.token_id } : null;
+                }
+                if (s.startsWith("SELECT COUNT(*) AS count FROM pint_claims WHERE created_at > ?")) {
+                    const [windowStart] = params;
+                    return {
+                        count: [...pintClaims.values()].filter((row) => row.created_at > windowStart).length,
+                    };
                 }
                 throw new Error(`Unsupported SQL first: ${s}`);
             },
@@ -363,6 +409,177 @@ function makePintwiseD1({ failInsert = false } = {}) {
         prepare: (sql) => makeStatement(sql),
     };
 }
+
+function pintwiseOk() {
+    return async () =>
+        new Response(JSON.stringify({ id: "pint-test" }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+        });
+}
+
+function makeClaimRequest(claimToken, name, ip) {
+    return makeReq(
+        "/api/rewards/pint-claim",
+        "POST",
+        { claimToken, name },
+        { headers: { "cf-connecting-ip": ip } },
+    );
+}
+
+test("pint claims allow only one drink per normalized name", async () => {
+    const env = makeEnv();
+    const now = Date.now();
+    const firstTok = await signRunToken(
+        { id: "name-1", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+    const secondTok = await signRunToken(
+        { id: "name-2", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+
+    const okRes = await handlePintClaimRequest({
+        request: makeClaimRequest(firstTok, "Zoro", "203.0.113.1"),
+        env,
+        fetchImpl: pintwiseOk(),
+    });
+    assert.equal(okRes.status, 201);
+
+    const dupRes = await handlePintClaimRequest({
+        request: makeClaimRequest(secondTok, "  zoro  ", "203.0.113.2"),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called for a duplicate name");
+        },
+    });
+    assert.equal(dupRes.status, 409);
+    assert.match((await dupRes.json()).error, /name has already been claimed/i);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 1);
+});
+
+test("pint claims allow only one drink per IP forever", async () => {
+    const env = makeEnv();
+    const now = Date.now();
+    const firstTok = await signRunToken(
+        { id: "ip-1", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+    const secondTok = await signRunToken(
+        { id: "ip-2", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+
+    const okRes = await handlePintClaimRequest({
+        request: makeClaimRequest(firstTok, "Nami", "198.51.100.7"),
+        env,
+        fetchImpl: pintwiseOk(),
+    });
+    assert.equal(okRes.status, 201);
+
+    // Even after the daily global window has passed, the same IP stays blocked forever.
+    env.LEADERBOARD_DB.pintClaims.get("ip-1").created_at = now - 10 * 86_400_000;
+
+    const dupIpRes = await handlePintClaimRequest({
+        request: makeClaimRequest(secondTok, "Robin", "198.51.100.7"),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called for a duplicate IP");
+        },
+    });
+    assert.equal(dupIpRes.status, 409);
+    assert.match((await dupIpRes.json()).error, /network has already been claimed/i);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 1);
+});
+
+test("pint claims enforce the rolling global daily cap", async () => {
+    assert.equal(PINT_GLOBAL_DAILY_CAP, 3);
+    const env = makeEnv();
+    const now = Date.now();
+    let pintwiseCalls = 0;
+    const countingFetch = async () => {
+        pintwiseCalls++;
+        return new Response(JSON.stringify({ id: `pint-${pintwiseCalls}` }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+        });
+    };
+
+    for (const [i, name] of ["A", "B", "C"].entries()) {
+        const tok = await signRunToken(
+            { id: `global-${i + 1}`, startedAt: now - 1_000, secret: true, laughTale: true },
+            SECRET,
+        );
+        const res = await handlePintClaimRequest({
+            request: makeClaimRequest(tok, name, `192.0.2.${i + 1}`),
+            env,
+            fetchImpl: countingFetch,
+        });
+        assert.equal(res.status, 201, `claim ${name} should succeed`);
+    }
+
+    const blockedTok = await signRunToken(
+        { id: "global-4", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+    const blockedRes = await handlePintClaimRequest({
+        request: makeClaimRequest(blockedTok, "D", "192.0.2.4"),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called once the daily cap is reached");
+        },
+    });
+    assert.equal(blockedRes.status, 429);
+    assert.match((await blockedRes.json()).error, /claimed for now/i);
+    assert.equal(pintwiseCalls, 3);
+    assert.equal(env.LEADERBOARD_DB.pintClaims.size, 3);
+
+    // Once the claims fall outside the rolling 24h window, a new name+IP can claim again.
+    for (const row of env.LEADERBOARD_DB.pintClaims.values()) {
+        row.created_at = Date.now() - 2 * 86_400_000;
+    }
+    const laterTok = await signRunToken(
+        { id: "global-5", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+    const laterRes = await handlePintClaimRequest({
+        request: makeClaimRequest(laterTok, "E", "192.0.2.5"),
+        env,
+        fetchImpl: countingFetch,
+    });
+    assert.equal(laterRes.status, 201);
+    assert.equal(pintwiseCalls, 4);
+});
+
+test("PINT_GLOBAL_DAILY_CAP overrides the default global claim cap", async () => {
+    const env = makeEnv();
+    env.PINT_GLOBAL_DAILY_CAP = "1";
+    const now = Date.now();
+    const firstTok = await signRunToken(
+        { id: "cap-env-1", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+    const secondTok = await signRunToken(
+        { id: "cap-env-2", startedAt: now - 1_000, secret: true, laughTale: true },
+        SECRET,
+    );
+
+    const firstRes = await handlePintClaimRequest({
+        request: makeClaimRequest(firstTok, "Franky", "203.0.113.10"),
+        env,
+        fetchImpl: pintwiseOk(),
+    });
+    assert.equal(firstRes.status, 201);
+
+    const secondRes = await handlePintClaimRequest({
+        request: makeClaimRequest(secondTok, "Brook", "203.0.113.11"),
+        env,
+        fetchImpl: async () => {
+            throw new Error("Pintwise must not be called when the env cap is 1");
+        },
+    });
+    assert.equal(secondRes.status, 429);
+});
 
 test("handlePintClaimRequest writes directly to PINTWISE_DB binding when configured", async () => {
     const env = makeEnv();
