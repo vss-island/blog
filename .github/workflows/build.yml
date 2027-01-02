@@ -2,14 +2,15 @@ name: Build the site
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: write
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -39,8 +40,9 @@ jobs:
         run: blood/bloodpress.sh build
       - name: Test in a browser
         run: npm ci && npm test
-      # Cloudflare publishes this commit. It doesn't start this workflow again.
+      # Cloudflare publishes this commit on main. PRs only build and test without committing blood/site.
       - name: Save the built site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           git add -A blood/site
           git diff --cached --quiet && exit 0

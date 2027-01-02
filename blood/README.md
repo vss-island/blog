@@ -4,8 +4,8 @@
 repository into the site. `theme.blood` decides how every page looks, and `bloodpress.toml` in the main folder holds the
 name, address and menu.
 
-- **To publish:** push a post or any other change. GitHub builds the site and saves it in `site/`, and Cloudflare
-  publishes that. Every branch gets its own test address.
+- **To publish:** merge a post or any other change into `main`. GitHub builds and tests pull requests without committing
+  `site/`, then saves `site/` on `main` for Cloudflare Pages to publish.
 - **To write a post:** add a file to `content/posts/`, starting like the ones there. `scene` picks its picture, `draft: true` hides it, and a post
   with a date in the future waits for the first build after that date.
 - **To put a picture above a post:** `cover:` with `image`, and if you like `alt` and `caption`, under it.
@@ -29,7 +29,7 @@ blood/bloodpress.sh test     # tests blood/web/ and the theme
 ```
 
 The first run downloads and builds Bloodpress, which takes a minute or less. `theme_tests.blood` holds the theme's
-tests. GitHub runs them on every push, and a failure stops the build. Bloodpress has its own tests for reading posts.
+tests. GitHub runs them on pull requests and pushes to `main`, and a failure stops the build. Bloodpress has its own tests for reading posts.
 
 The scripts on the map are tested in Chrome, against the built site: `blood/bloodpress.sh build`, then
 `npm install && npm test`, in the main folder, with Node and Chrome installed. These tests are in `tests/`. GitHub runs

@@ -16,11 +16,13 @@ const server = createServer((request, response) => {
 });
 
 let browser;
+let defaultWebgl = false;
 
-export async function start() {
+export async function start({ webgl = false } = {}) {
+    defaultWebgl = webgl;
     await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
     // The sea is drawn without a graphics card here, which is slow but looks the same.
-    const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+    const args = webgl ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
     const executablePath = process.env.CHROME;
     browser = await chromium.launch({ args, ...(executablePath ? { executablePath } : { channel: "chrome" }) });
 }
@@ -31,9 +33,10 @@ export async function stop() {
 }
 
 // Runs in the page before its own scripts.
-function takeOverClock() {
+function takeOverClock(webgl) {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, options) {
+        if (type === "webgl2" && !webgl) return null;
         const context = getContext.call(this, type, { ...options, failIfMajorPerformanceCaveat: false });
         if (type !== "webgl2" || !context) return context;
         // Only the last frame of a run is painted, since painting is the slow part.
@@ -55,9 +58,9 @@ function takeOverClock() {
     window.cancelAnimationFrame = forget;
     window.setTimeout = (run, delay = 0) => later(run, delay);
     window.clearTimeout = forget;
-    window.frames60 = (count) => {
+    window.frames60 = (count, { paint = true } = {}) => {
         for (let i = 0; i < count; i++) {
-            window.skipPainting = i < count - 1;
+            window.skipPainting = !paint || i < count - 1;
             now += 1000 / 60;
             const due = waiting.filter((each) => each.at <= now);
             waiting = waiting.filter((each) => each.at > now);
@@ -66,18 +69,19 @@ function takeOverClock() {
     };
 }
 
-export async function open(path = "/", { intro = false, ...options } = {}) {
+export async function open(path = "/", { intro = false, webgl = defaultWebgl, ...options } = {}) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.addInitScript(takeOverClock);
+    await page.addInitScript(takeOverClock, webgl);
     if (!intro) await page.addInitScript(() => sessionStorage.setItem("vss-intro", "1"));
     await page.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
     await page.goto(`http://127.0.0.1:${server.address().port}${path}`);
     await page.locator(".ship.ready, body:not(:has(.ship))").first().waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => {}));
-    const frames = (count) => page.evaluate((count) => window.frames60(count), count);
+    const frames = (count, frameOptions) =>
+        page.evaluate(([count, frameOptions]) => window.frames60(count, frameOptions), [count, frameOptions]);
     if (!intro) await frames(2);
     return { page, frames, errors, close: () => context.close() };
 }
