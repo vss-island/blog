@@ -172,6 +172,7 @@
     let preferredView = "islands";
     let secretRun = false;
     let kingUnlocked = false;
+    let gameUnlocked = false;
     let scoresUnlocked = false;
     let runStart = 0;
     let runElapsedMs = 0;
@@ -219,16 +220,23 @@
                     };
                 }
             } catch {}
-            laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
-            const savedFact = localStorage.getItem("laughtale-fact");
-            if (savedFact) laughTaleFact = JSON.parse(savedFact);
-            const savedPint = localStorage.getItem("laughtale-pint");
-            if (savedPint) laughTalePint = JSON.parse(savedPint);
+            if (secretRun || Boolean(completedRun?.secret)) {
+                laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
+                const savedFact = localStorage.getItem("laughtale-fact");
+                if (savedFact) laughTaleFact = JSON.parse(savedFact);
+                const savedPint = localStorage.getItem("laughtale-pint");
+                if (savedPint) laughTalePint = JSON.parse(savedPint);
+            }
         }
         const firstCleared = localStorage.getItem("voyage-first-cleared") === "1";
         scoresUnlocked = firstCleared || kingUnlocked || Boolean(completedRun);
         if (completedRun && !firstCleared) {
             localStorage.setItem("voyage-first-cleared", "1");
+        }
+        const unlockedSaved = localStorage.getItem("voyage-unlocked") === "1";
+        gameUnlocked = unlockedSaved || scoresUnlocked;
+        if (gameUnlocked && !unlockedSaved) {
+            localStorage.setItem("voyage-unlocked", "1");
         }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
@@ -238,6 +246,14 @@
         try {
             if (completedRun) localStorage.setItem("voyage-completed-run", JSON.stringify(completedRun));
             else localStorage.removeItem("voyage-completed-run");
+        } catch {}
+    };
+
+    const unlockGame = () => {
+        if (gameUnlocked) return;
+        gameUnlocked = true;
+        try {
+            localStorage.setItem("voyage-unlocked", "1");
         } catch {}
     };
 
@@ -366,8 +382,8 @@
                 <p class="lt-fact-body"></p>
             </div>
             <div class="lt-pint" hidden>
-                <p class="lt-pint-eyebrow">🍺 1 in 1,000 Jackpot</p>
-                <h4 class="lt-pint-heading">Vikas owes you a beer!</h4>
+                <p class="lt-pint-eyebrow">🍺 Laugh Tale Reward</p>
+                <h4 class="lt-pint-heading">Vikas owes you a drink!</h4>
                 <form class="lt-pint-form">
                     <input type="text" class="lt-pint-name" maxlength="24" autocomplete="name" placeholder="Your name for Pintwise" aria-label="Your name for Pintwise" required>
                     <button type="submit" class="lt-pint-submit">Log pint on Pintwise</button>
@@ -564,7 +580,7 @@
                             winnerName: data.pintJackpot.winnerName ?? null,
                             pintwiseId: data.pintJackpot.pintwiseId ?? null,
                             pintwiseUrl: data.pintJackpot.pintwiseUrl || PINTWISE_FALLBACK_URL,
-                            token: claimed ? "" : runToken,
+                            token: claimed ? "" : (data.pintJackpot.claimToken || runToken),
                         };
                         try {
                             localStorage.setItem("laughtale-pint", JSON.stringify(laughTalePint));
@@ -795,7 +811,7 @@
     function scheduleCollapse() {
         if (!exploreMode || collapsed || whaleEscorting || !allFound() || open >= 0) return;
         const stats = currentRunStats();
-        if (!laughTaleUnlocked && stats.timeMs <= LAUGH_TALE_MS) {
+        if (secretRun && !laughTaleUnlocked && stats.timeMs <= LAUGH_TALE_MS) {
             clearTimeout(collapseTimer);
             collapseTimer = 0;
             pendingStats = stats;
@@ -1931,12 +1947,15 @@
         viewToggle.setAttribute("aria-label", "Project view");
         viewToggle.innerHTML = `
             <button type="button" class="sea-view-btn" data-view="islands" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 14.5c2.2-1.8 4.4-1.8 6.6 0s4.4 1.8 6.6 0 2.2-.8 2.8-.4"/><path d="M5.5 12c.6-3.2 2.4-5 4.5-5s3.9 1.8 4.5 5"/><path d="M10 7V4.2"/><path d="M10 4.5c1.6-1 3.1-.7 4 .4"/></svg><span>Islands</span></button>
-            <button type="button" class="sea-view-btn" data-view="list" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5.5h12M4 10h12M4 14.5h12"/></svg><span>List</span></button>`;
+            <button type="button" class="sea-view-btn" data-view="list" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5.5h12M4 10h12M4 14.5h12"/></svg><span>List</span></button>
+            <button type="button" class="sea-view-btn" data-view="explore" aria-pressed="false"${gameUnlocked || exploreMode ? "" : " hidden"}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,5 14.5,12 12,11 9.5,12" fill="currentColor" stroke="none"/><polygon points="12,19 14,12 12,13 10,12" opacity="0.55" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="var(--theme)"/></svg><span>Explore</span></button>`;
         const islandsViewBtn = viewToggle.querySelector('[data-view="islands"]');
         const listViewBtn = viewToggle.querySelector('[data-view="list"]');
+        const exploreViewBtn = viewToggle.querySelector('[data-view="explore"]');
         const emblemBtn = document.createElement("button");
         emblemBtn.type = "button";
         emblemBtn.className = "sea-emblem";
+        emblemBtn.hidden = gameUnlocked || exploreMode;
         emblemBtn.setAttribute("aria-label", "Try your luck");
         emblemBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,5 14.5,12 12,11 9.5,12" fill="currentColor" stroke="none"/><polygon points="12,19 14,12 12,13 10,12" opacity="0.55" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="var(--theme)"/></svg>`;
         const seaScoresBtn = document.createElement("button");
@@ -2073,6 +2092,8 @@
         const QUOTE_CITE = "— Henry Avery, 1694";
         const WELCOME_MAIN = "You may now play this Easter game!";
         const WELCOME_HINT = "And always remember, you may find more things hidden within things.";
+        const SECRET_MAIN = "Oh, good for you — you actually figured this out.";
+        const SECRET_HINT = "Fair warning: you might want to take this run a little more seriously.";
         const inkReveal = (el, text, { startMs = 0, stepMs = 32 } = {}) => {
             el.removeAttribute("aria-label");
             const sr = document.createElement("span");
@@ -2094,6 +2115,7 @@
             return startMs + chars.length * stepMs;
         };
         let vpStage = "closed";
+        let pendingSecretCode = "";
         let vpHoldTimer = 0;
         let vpFadeTimer = 0;
         let vpDustRaf = 0;
@@ -2368,9 +2390,10 @@
             vpDustRaf = requestAnimationFrame(tick);
         };
         const showClue = () => {
-            if (vpStage === "closed" || vpStage === "welcome") return;
+            if (vpStage === "closed" || vpStage === "welcome" || vpStage === "secret") return;
             clearPromptTimers();
             vpStage = "clue";
+            promptEl.dataset.stage = "clue";
             vpQuote.hidden = true;
             vpClue.hidden = false;
             vpAnswer.focus({ preventScroll: true });
@@ -2382,7 +2405,9 @@
         const openPrompt = () => {
             clearPromptTimers();
             vpStage = "quote";
-            promptEl.classList.remove("unlocked", "fading");
+            promptEl.dataset.stage = "quote";
+            pendingSecretCode = "";
+            promptEl.classList.remove("unlocked", "fading", "secret");
             vpQuote.hidden = false;
             vpClue.hidden = true;
             vpWelcome.hidden = true;
@@ -2408,14 +2433,16 @@
         const closePrompt = ({ restoreFocus = false } = {}) => {
             clearPromptTimers();
             vpStage = "closed";
+            pendingSecretCode = "";
+            delete promptEl.dataset.stage;
             promptEl.hidden = true;
-            promptEl.classList.remove("unlocked", "fading");
+            promptEl.classList.remove("unlocked", "fading", "secret");
             vpQuote.hidden = false;
             vpClue.hidden = true;
             vpClose.hidden = false;
             vpWelcome.hidden = true;
             vpError.hidden = true;
-            if (restoreFocus && emblemBtn.isConnected) {
+            if (restoreFocus && emblemBtn.isConnected && !emblemBtn.hidden) {
                 emblemBtn.focus({ preventScroll: true });
             }
         };
@@ -2424,6 +2451,39 @@
             clearPromptTimers();
             closePrompt();
             enterExplore(false);
+        };
+        const finishSecretUnlock = () => {
+            if (vpStage !== "secret") return;
+            const code = pendingSecretCode;
+            pendingSecretCode = "";
+            clearPromptTimers();
+            closePrompt();
+            enterExplore(true, code);
+        };
+        const openSecretPrompt = (code) => {
+            if (vpStage === "secret") return;
+            pendingSecretCode = code;
+            clearPromptTimers();
+            vpStage = "secret";
+            promptEl.dataset.stage = "secret";
+            promptEl.classList.remove("fading");
+            promptEl.classList.add("unlocked", "secret");
+            vpQuote.hidden = true;
+            vpClue.hidden = true;
+            vpClose.hidden = true;
+            vpError.hidden = true;
+            const mainEnd = inkReveal(vpWelcomeMain, SECRET_MAIN, { startMs: 120, stepMs: 28 });
+            const secretEnd = inkReveal(vpWelcomeHint, SECRET_HINT, { startMs: mainEnd + 260, stepMs: 26 });
+            vpWelcome.hidden = false;
+            promptEl.hidden = false;
+            vpCard.focus({ preventScroll: true });
+            if (still.matches) {
+                vpHoldTimer = setTimeout(finishSecretUnlock, Math.max(5500, secretEnd + 2200));
+            } else {
+                vpHoldTimer = setTimeout(() => {
+                    snapDissolve(vpWelcome, [vpWelcomeMain, vpWelcomeHint], { fadeCard: true, onDone: finishSecretUnlock });
+                }, secretEnd + 2200);
+            }
         };
         islandsEl.before(promptEl);
 
@@ -2462,6 +2522,7 @@
 
         const bountyEl = rewardCard.querySelector(".reward-bounty");
         const rewardBody = rewardCard.querySelector(".reward-body");
+        const rewardEyebrow = rewardCard.querySelector(".reward-eyebrow");
 
         function hideReward() {
             rewardCard.hidden = true;
@@ -2479,11 +2540,16 @@
                 localStorage.setItem("grandline-bounty", String(bestBounty));
                 localStorage.removeItem("voyage-secret");
             } catch {}
+            rewardEyebrow.textContent = laughTaleUnlocked ? "Laugh Tale Reached · Secret Voyage" : "Secret Voyage Complete";
             bountyEl.textContent = formatBounty(bounty);
             rewardBody.textContent = `Charted all ${islands.length} islands in ${formatTime(stats.timeMs)} over ${formatDistance(stats.distancePx)}. Your ship now sails with the Pirate King's golden crest.`;
             rewardCard.hidden = false;
             burstSplash();
-            showToast("Laugh Tale reached — Pirate King crest unlocked!");
+            showToast(
+                laughTaleUnlocked
+                    ? "Laugh Tale reached — Pirate King crest unlocked!"
+                    : "Pirate King crest unlocked — finish under 30s to reach Laugh Tale!",
+            );
         }
 
         rewardCard.querySelector(".reward-close").addEventListener("click", hideReward);
@@ -2824,11 +2890,13 @@
             showClue();
         });
         vpWelcome.addEventListener("click", () => {
-            finishUnlock();
+            if (vpStage === "secret") finishSecretUnlock();
+            else finishUnlock();
         });
         promptEl.addEventListener("click", (event) => {
             if (event.target !== promptEl) return;
-            if (vpStage === "welcome") finishUnlock();
+            if (vpStage === "secret") finishSecretUnlock();
+            else if (vpStage === "welcome") finishUnlock();
             else closePrompt({ restoreFocus: true });
         });
         document.addEventListener("keydown", (event) => {
@@ -2854,7 +2922,12 @@
                 }
                 return;
             }
-            if (vpStage === "welcome") {
+            if (vpStage === "secret") {
+                if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    finishSecretUnlock();
+                }
+            } else if (vpStage === "welcome") {
                 if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     finishUnlock();
@@ -2876,11 +2949,13 @@
         });
         vpForm.addEventListener("submit", (event) => {
             event.preventDefault();
-            if (vpStage === "welcome") return;
+            if (vpStage === "welcome" || vpStage === "secret") return;
             const normalized = vpAnswer.value.toLowerCase().replace(/[^a-z]/g, "");
             if (hashCode(normalized) === GATE_HASH) {
+                unlockGame();
                 clearPromptTimers();
                 vpStage = "welcome";
+                promptEl.dataset.stage = "welcome";
                 vpAnswer.value = "";
                 vpError.hidden = true;
                 vpQuote.hidden = true;
@@ -2967,6 +3042,12 @@
             sync();
         });
 
+        exploreViewBtn.addEventListener("click", () => {
+            closePrompt();
+            if (exploreMode && !collapsed) return;
+            enterExplore(false);
+        });
+
         vpDecline.addEventListener("click", () => {
             closePrompt();
             openLeaderboard(completedRun);
@@ -2985,8 +3066,12 @@
             vpDecline.hidden = !scoresUnlocked;
             toggleBtn.setAttribute("aria-checked", String(exploreMode));
             shuffleBtn.hidden = !exploreMode;
+            const showExploreTab = gameUnlocked || exploreMode;
+            emblemBtn.hidden = showExploreTab;
+            exploreViewBtn.hidden = !showExploreTab;
             islandsViewBtn.setAttribute("aria-pressed", String(!exploreMode && !collapsed));
             listViewBtn.setAttribute("aria-pressed", String(collapsed));
+            exploreViewBtn.setAttribute("aria-pressed", String(exploreMode && !collapsed));
             const idx = nextTarget();
             const found = islands.filter((el) => (exploreMode ? revealed : explored).has(el.dataset.name)).length;
             if (idx < 0) {
@@ -3203,6 +3288,10 @@
         }
 
         emblemBtn.addEventListener("click", () => {
+            if (gameUnlocked) {
+                enterExplore(false);
+                return;
+            }
             if (!promptEl.hidden) {
                 closePrompt({ restoreFocus: true });
             } else {
@@ -3338,12 +3427,16 @@
                 buffer = [];
                 delete hud.dataset.charge;
                 delete emblemBtn.dataset.charge;
+                delete exploreViewBtn.dataset.charge;
                 emblemBtn.style.removeProperty("transform");
-                enterExplore(true, matchedCode);
+                exploreViewBtn.style.removeProperty("transform");
+                openSecretPrompt(matchedCode);
             } else if (bestPrefix >= 2) {
                 if (exploreMode) {
                     hud.dataset.charge = String(bestPrefix);
                     nudgeNeedle((bestPrefix % 2 ? 1 : -1) * 460);
+                } else if (emblemBtn.hidden) {
+                    exploreViewBtn.dataset.charge = String(bestPrefix);
                 } else {
                     emblemBtn.dataset.charge = String(bestPrefix);
                     emblemBtn.style.transform = `rotate(${(bestPrefix % 2 ? 1 : -1) * 20}deg) scale(1.16)`;
@@ -3351,12 +3444,16 @@
                 chargeTimer = setTimeout(() => {
                     delete hud.dataset.charge;
                     delete emblemBtn.dataset.charge;
+                    delete exploreViewBtn.dataset.charge;
                     emblemBtn.style.removeProperty("transform");
+                    exploreViewBtn.style.removeProperty("transform");
                 }, 1600);
             } else {
                 delete hud.dataset.charge;
                 delete emblemBtn.dataset.charge;
+                delete exploreViewBtn.dataset.charge;
                 emblemBtn.style.removeProperty("transform");
+                exploreViewBtn.style.removeProperty("transform");
             }
         });
 

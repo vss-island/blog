@@ -237,6 +237,18 @@ html.sea-intro .footer {
     color: var(--primary);
 }
 
+.sea-view-btn[hidden],
+.sea-emblem[hidden] {
+    display: none;
+}
+
+.sea-view-btn[data-charge] {
+    color: var(--brass);
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--brass) 45%, transparent),
+        0 0 14px color-mix(in srgb, var(--beam) 55%, transparent);
+}
+
 .sea-view-btn[aria-pressed="true"] {
     color: var(--primary);
     background: color-mix(in srgb, var(--beam) 18%, var(--theme));
@@ -397,6 +409,14 @@ html.sea-intro .footer {
 
 .voyage-prompt.fading .vp-card {
     transform: translateY(-6px) scale(0.97);
+}
+
+.voyage-prompt.secret .vp-card {
+    border-color: rgb(235 190 95 / 0.58);
+    box-shadow:
+        0 28px 70px rgb(0 0 0 / 0.68),
+        0 0 36px rgb(223 183 101 / 0.16),
+        inset 0 1px 0 rgb(255 235 180 / 0.12);
 }
 
 @keyframes vp-backdrop-in {
@@ -1170,7 +1190,8 @@ html.sea-intro .footer {
 }
 
 /* Permanent Pirate King cosmetic unlock after completing a secret Easter Egg run. */
-.sea.king .sea-emblem {
+.sea.king .sea-emblem,
+.sea.king .sea-view-btn[data-view="explore"] svg {
     color: var(--brass);
     opacity: 0.92;
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brass) 55%, transparent));

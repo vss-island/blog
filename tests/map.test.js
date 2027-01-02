@@ -3,7 +3,7 @@ import { availableParallelism } from "node:os";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { open, start, stop } from "./browser.js";
-import { ISLANDS, island, startMiniGame } from "./map-helpers.js";
+import { ISLANDS, island, startMiniGame, startSecretGame } from "./map-helpers.js";
 
 describe("map", { concurrency: Math.min(4, availableParallelism()) }, () => {
 before(start);
@@ -262,15 +262,28 @@ test("finding the final island in a normal run collapses the list with a Laugh T
     await close();
 });
 
-test("completing a secret Easter Egg run awards the Laugh Tale bounty reward and permanent Pirate King crest", async () => {
+test("completing a secret Easter Egg run awards the Pirate King crest and shows the secret popup before starting", async () => {
     const { page, frames, errors, close } = await open("/");
     for (const key of ["o", "n", "e", "p", "i", "e", "c", "e"]) await page.keyboard.press(key);
     await frames(2);
+    const secretPrompt = page.locator(".voyage-prompt.secret");
+    await secretPrompt.waitFor({ state: "visible" });
+    assert.equal(await secretPrompt.getAttribute("data-stage"), "secret");
+    const popupText = await secretPrompt.locator(".vp-welcome").textContent();
+    assert.match(popupText, /good for you/i);
+    assert.match(popupText, /more seriously/i);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "run waits for popup dismissal");
+    await secretPrompt.locator(".vp-welcome").click();
+    await page.locator(".sea.scattered").waitFor({ state: "attached" });
+    await frames(2);
     assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "true");
 
-    // Pre-reveal 7 of 8 islands while keeping the active secret run across reload.
-    await page.evaluate((names) => {
+    // Pre-reveal 7 of 8 islands with elapsed time > 30s (applied via init script so pagehide doesn't overwrite it).
+    await page.addInitScript((names) => {
+        if (sessionStorage.getItem("test-slow-secret") === "1") return;
+        sessionStorage.setItem("test-slow-secret", "1");
         localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "35000");
     }, ISLANDS.slice(0, -1));
     await page.reload();
     await page.locator(".ship.ready").waitFor();
@@ -299,12 +312,16 @@ test("completing a secret Easter Egg run awards the Laugh Tale bounty reward and
 
     const reward = await page.evaluate(() => ({
         visible: !document.querySelector(".reward-card").hidden,
+        eyebrow: document.querySelector(".reward-eyebrow").textContent,
         bounty: document.querySelector(".reward-bounty").textContent,
         king: document.querySelector(".sea").classList.contains("king"),
         saved: localStorage.getItem("grandline-reward"),
         secretCleared: localStorage.getItem("voyage-secret"),
+        laughTaleCount: document.querySelectorAll(".island.laugh-tale").length,
     }));
-    assert.equal(reward.visible, true, "Laugh Tale reward card shown");
+    assert.equal(reward.visible, true, "Secret voyage reward card shown");
+    assert.equal(reward.eyebrow, "Secret Voyage Complete", "slow secret run does not claim Laugh Tale");
+    assert.equal(reward.laughTaleCount, 0, "slow secret run does not mount Laugh Tale");
     assert.match(reward.bounty, /฿\s[\d,]+/, `bounty formatted (${reward.bounty})`);
     assert.equal(reward.king, true, "Pirate King crest unlocked");
     assert.equal(reward.saved, "1");
@@ -464,7 +481,7 @@ test("every randomized sea keeps the exact same 6000 px Log Pose tour distance w
     await close();
 });
 
-test("declining the mini-game prompt opens the scoreboard without changing the view or starting Explore mode", async () => {
+test("mini-game prompt hides View scores before clearing, and clearing unlocks both Scores and direct Explore", async () => {
     const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false);
     assert.equal(await page.locator(".voyage-prompt").isVisible(), false);
@@ -478,28 +495,23 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
     assert.equal(await page.locator(".vp-decline").isVisible(), false, "View scores stays hidden before first Easter game is cleared");
 
-    // Once the player has finished their first Easter game, Scores and View scores become available.
+    // Once the player has finished their first Easter game, Scores and direct Explore become available (no riddle emblem).
     await page.evaluate(() => localStorage.setItem("voyage-first-cleared", "1"));
     await page.reload();
     await page.locator(".ship.ready").waitFor({ state: "attached" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true);
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false, "Log Pose emblem hidden after unlock");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true, "direct Explore tab visible");
 
-    await page.locator(".sea-emblem").click();
-    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
-    assert.equal(await page.locator(".voyage-hud").isVisible(), false);
-
-    await frames(280);
-    await page.locator(".vp-decline").waitFor({ state: "visible", timeout: 4000 });
-    await page.locator(".vp-decline").click();
+    // Scores button toggles leaderboard open and closed without starting Explore mode.
+    await page.locator(".sea-scores-btn").click();
     await frames(2);
-    assert.equal(await page.locator(".voyage-prompt").isVisible(), false);
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false);
-    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false, "Log Pose decline leaves island view unchanged");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false, "Scores leaves island view unchanged");
     assert.equal(await page.locator(".leaderboard-card").isVisible(), true);
     assert.equal(await page.locator(".lb-submit").isVisible(), false);
 
-    // Scores button toggles leaderboard closed and open.
     await page.locator(".sea-scores-btn").click();
     assert.equal(await page.locator(".leaderboard-card").isVisible(), false);
     await page.locator(".sea-scores-btn").click();
@@ -544,11 +556,15 @@ test("Islands / List toggle switches between classic map and project list, persi
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), false);
     assert.equal(await page.locator(".leaderboard-card").isVisible(), false);
 
-    // Starting the mini-game via Log Pose works, and clicking List cleanly exits back to List view.
+    // Starting the mini-game via Log Pose unlocks Explore directly (hiding the emblem).
     await startMiniGame(page, "valar morghulis");
     await frames(2);
+    assert.equal(await page.evaluate(() => localStorage.getItem("voyage-unlocked")), "1");
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
     assert.equal(await page.locator(".voyage-hud").isVisible(), true);
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false, "emblem hidden after unlocking once");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true, "Explore tab revealed");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').getAttribute("aria-pressed"), "true");
 
     await listBtn.click();
     await frames(2);
@@ -556,6 +572,19 @@ test("Islands / List toggle switches between classic map and project list, persi
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
     assert.equal(await listBtn.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false, "emblem stays hidden in List view");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true, "Explore tab stays visible in List view");
+
+    // Reloading keeps Explore unlocked and clicking it enters Explore directly without any riddle popup.
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false);
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true);
+    await page.locator('.sea-view-btn[data-view="explore"]').click();
+    await frames(2);
+    assert.equal(await page.locator(".voyage-prompt").isVisible(), false, "no riddle popup on re-entry");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
+    assert.equal(await page.locator(".voyage-hud").isVisible(), true);
     assert.deepEqual(errors, []);
     await close();
 });
@@ -604,6 +633,11 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     });
 
     for (const key of ["o", "n", "e", "p", "i", "e", "c", "e"]) await page.keyboard.press(key);
+    const secretWelcome = page.locator(".voyage-prompt.secret .vp-welcome");
+    await secretWelcome.waitFor({ state: "visible" });
+    assert.equal(issuedToken, "", "token request waits until secret popup is dismissed");
+    await secretWelcome.click();
+    await page.locator(".sea.scattered").waitFor({ state: "attached" });
     await frames(4);
     assert.equal(issuedToken, "signed-secret-tok.abc", "secret voyage requests a signed token on start");
     for (let i = 0; i < 40; i++) {
@@ -612,7 +646,7 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     }
     await page.evaluate((names) => {
         localStorage.setItem("revealed-islands", JSON.stringify(names));
-        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-elapsed-ms", "35000");
         localStorage.setItem("voyage-distance-px", "6000");
     }, ISLANDS.slice(0, -1));
     await page.reload();
@@ -672,14 +706,63 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     await close();
 });
 
-test("finishing all 8 islands under 30s summons the blue whale to the hidden 9th island Laugh Tale and reveals the D1 fact", async () => {
+test("finishing all 8 islands under 30s on a normal (1st easter) run does NOT unlock Laugh Tale", async () => {
+    const { page, frames, errors, close } = await open("/");
+    let factRequested = false;
+    await page.route("**/api/rewards/laugh-tale", async (route) => {
+        factRequested = true;
+        return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ ok: false }) });
+    });
+
+    await startMiniGame(page);
+    await frames(4);
+
+    await page.evaluate((names) => {
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+
+    await page.evaluate(() => {
+        for (let i = 0; i < 160; i++) {
+            window.frames60(5);
+            if (document.querySelector(".sea").classList.contains("collapsed")) break;
+            const closeBtn = [...document.querySelectorAll(".log-close")].find((el) => el.offsetParent !== null);
+            if (closeBtn) closeBtn.click();
+        }
+    });
+
+    assert.equal(factRequested, false, "normal run must not call /api/rewards/laugh-tale");
+    assert.equal(await page.locator(".sea-whale:visible").count(), 0, "whale must not surface on normal run");
+    assert.equal(await page.locator(".island.laugh-tale").count(), 0, "Laugh Tale must not appear on normal run");
+    assert.equal(await page.locator(".island").count(), 8);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("finishing all 8 islands under 30s on a 2nd easter run summons the blue whale to Laugh Tale and reveals the D1 fact", async () => {
     const { page, frames, errors, close } = await open("/");
     let factRequested = false;
     await page.route("**/api/leaderboard/start", async (route) =>
         route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ ok: true, token: "fast-run-tok.sig" }),
+            body: JSON.stringify({ ok: true, token: "fast-secret-tok.sig" }),
         }),
     );
     await page.route("**/api/rewards/laugh-tale", async (route) => {
@@ -694,7 +777,7 @@ test("finishing all 8 islands under 30s summons the blue whale to the hidden 9th
         });
     });
 
-    await startMiniGame(page);
+    await startSecretGame(page);
     await frames(4);
 
     await page.evaluate((names) => {
@@ -922,14 +1005,14 @@ test("collapsed ship cannot be focused or steered and mobile collapsed rows keep
     await close();
 });
 
-test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint on Pintwise", async () => {
+test("reaching Laugh Tale on a 2nd easter run automatically grants a drink to log on Pintwise", async () => {
     const { page, frames, errors, close } = await open("/");
     let claimBody = null;
     await page.route("**/api/leaderboard/start", async (route) =>
         route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ ok: true, token: "jackpot-tok.sig" }),
+            body: JSON.stringify({ ok: true, token: "secret-run-tok.sig" }),
         }),
     );
     await page.route("**/api/rewards/laugh-tale", async (route) =>
@@ -945,6 +1028,7 @@ test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint 
                     winnerName: null,
                     pintwiseId: null,
                     pintwiseUrl: "https://pintwise.pages.dev/",
+                    claimToken: "laughtale-claim-tok.sig",
                 },
             }),
         }),
@@ -963,10 +1047,10 @@ test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint 
         });
     });
 
-    await startMiniGame(page);
+    await startSecretGame(page);
     await frames(4);
     for (let i = 0; i < 40; i++) {
-        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "jackpot-tok.sig") break;
+        if ((await page.evaluate(() => localStorage.getItem("voyage-token"))) === "secret-run-tok.sig") break;
         await page.waitForTimeout(25);
     }
 
@@ -996,12 +1080,15 @@ test("winning the 1-in-1,000 Laugh Tale beer jackpot lets the player log a pint 
         if (await page.locator("#log-laugh-tale:visible").count()) break;
     }
 
-    assert.equal(await page.locator(".lt-pint").isVisible(), true, "beer jackpot banner shown");
+    assert.equal(await page.locator(".lt-pint").isVisible(), true, "automatic drink reward banner shown");
+    assert.match(await page.locator(".lt-pint-eyebrow").textContent(), /Laugh Tale Reward/);
+    assert.doesNotMatch(await page.locator(".lt-pint").textContent(), /1,000|jackpot/i);
+    assert.match(await page.locator(".lt-pint-heading").textContent(), /Vikas owes you a drink!/);
     assert.equal(await page.locator(".lt-pint-name").inputValue(), "Sanji", "prefilled from grandline-sailor");
 
     await page.locator(".lt-pint-submit").click();
     await page.locator(".lt-pint-status:visible").waitFor();
-    assert.deepEqual(claimBody, { token: "jackpot-tok.sig", name: "Sanji" });
+    assert.deepEqual(claimBody, { token: "laughtale-claim-tok.sig", name: "Sanji" });
     assert.equal(await page.locator(".lt-pint-form").isVisible(), false, "form hides after claiming");
     assert.match(await page.locator(".lt-pint-status").textContent(), /Logged on Pintwise! Vikas owes Sanji 1 pint/);
     const link = page.locator(".lt-pint-status a");
@@ -1037,8 +1124,17 @@ test("completed-run fallback persists voyage-first-cleared and prompt focus retu
     await page.reload();
     await page.locator(".ship.ready").waitFor({ state: "attached" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores remains unlocked after exiting Explore");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true, "Explore remains unlocked after exiting Explore");
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false, "Log Pose emblem hidden once unlocked");
 
-    // Focused .vp-close + Enter during the quote stage closes the prompt and restores focus to .sea-emblem.
+    // In the locked state, focused .vp-close + Enter during the quote stage closes the prompt and restores focus to .sea-emblem.
+    await page.evaluate(() => {
+        localStorage.removeItem("voyage-first-cleared");
+        localStorage.removeItem("voyage-unlocked");
+        localStorage.removeItem("grandline-reward");
+    });
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("vp-card")), true, "opening prompt focuses card");
@@ -1071,6 +1167,14 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
     await page.reload();
     await page.locator(".ship.ready").waitFor({ state: "attached" });
 
+    // Lock the game again while keeping viewport tiny so the riddle popup itself is exercised.
+    await page.evaluate(() => {
+        localStorage.removeItem("voyage-first-cleared");
+        localStorage.removeItem("voyage-unlocked");
+    });
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     await page.locator(".voyage-prompt .vp-quote").click();
@@ -1089,7 +1193,6 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
         const scrolledTop = overlay.scrollTop;
         const answerRect = document.querySelector(".vp-answer").getBoundingClientRect();
         const playRect = document.querySelector(".vp-play").getBoundingClientRect();
-        const declineRect = document.querySelector(".vp-decline").getBoundingClientRect();
         return {
             overflowY: cs.overflowY,
             canScroll,
@@ -1098,7 +1201,6 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
             topCloseVisible: topCloseRect.top >= 0,
             answerVisible: answerRect.top >= 0 && answerRect.bottom <= innerHeight,
             playVisible: playRect.top >= 0 && playRect.bottom <= innerHeight,
-            declineVisible: declineRect.top >= 0 && declineRect.bottom <= innerHeight,
         };
     });
 
@@ -1109,7 +1211,6 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
     assert.ok(scrollCheck.scrolledTop > 0, "overlay actually scrolls down");
     assert.equal(scrollCheck.answerVisible, true, "answer input reachable after scrolling");
     assert.equal(scrollCheck.playVisible, true, "Answer button reachable after scrolling");
-    assert.equal(scrollCheck.declineVisible, true, "View scores button reachable after scrolling");
 
     await page.locator(".vp-answer").scrollIntoViewIfNeeded();
     await page.locator(".vp-answer").fill("valarmorghulis");

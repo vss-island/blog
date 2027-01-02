@@ -127,7 +127,12 @@ export async function verifyRunToken(token, secret) {
         ) {
             return null;
         }
-        return { id: payload.id, startedAt: payload.startedAt, secret: Boolean(payload.secret) };
+        return {
+            id: payload.id,
+            startedAt: payload.startedAt,
+            secret: Boolean(payload.secret),
+            laughTale: Boolean(payload.laughTale),
+        };
     } catch {
         return null;
     }
