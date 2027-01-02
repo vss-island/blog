@@ -9,6 +9,10 @@
 .history/
 *.code-workspace
 
+# Compiled Blood browser WASM (rebuilt by blood/bloodpress.sh build)
+/static/wasm/*.wasm
+/blood/web/target/
+
 # macOS and Windows
 .DS_Store
 Thumbs.db

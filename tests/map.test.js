@@ -1601,3 +1601,46 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
     assert.deepEqual(errors, []);
     await close();
 });
+
+test("Blood WebAssembly engine loads and drives the Thanos-snap dust disintegration", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "no-preference", colorScheme: "dark", deviceScaleFactor: 2 });
+    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.wasm === "blood", { timeout: 10000 });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt .vp-quote").waitFor({ state: "visible" });
+    await frames(295);
+    const snap = await page.evaluate(() => {
+        const card = document.querySelector(".vp-card").getBoundingClientRect();
+        const canvas = document.querySelector(".vp-dust");
+        if (!canvas) return null;
+        const ctx = canvas.getContext("2d");
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let lit = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 20) lit++;
+        return { engine: canvas.dataset.engine, lit, width: canvas.width, expectedWidth: Math.round(Math.ceil(card.width) * 2) };
+    });
+    assert.ok(snap, "dust canvas mounted during snap");
+    assert.equal(snap.engine, "blood-wasm", "Thanos-snap uses compiled Blood WASM");
+    assert.equal(snap.width, snap.expectedWidth, "Blood WASM dust canvas renders at 2x Retina DPR");
+    assert.ok(snap.lit > 50, `Blood WASM rendered non-zero dust pixels (${snap.lit})`);
+
+    // Interrupting a snap mid-animation tears down cleanly with no leaked dust canvas or errors.
+    await page.keyboard.press("Escape");
+    await page.locator(".voyage-prompt").waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".vp-dust").count(), 0, "interrupting snap removes dust canvas");
+
+    // Re-open, run full snap into clue, answer, run welcome snap, and verify needle advances via WASM.
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt .vp-quote").waitFor({ state: "visible" });
+    await page.locator(".vp-quote").click();
+    await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible" });
+    await page.locator(".vp-answer").fill("valarmorghulis");
+    await page.locator(".vp-play").click();
+    await page.locator(".voyage-prompt .vp-welcome").waitFor({ state: "visible" });
+    await frames(440);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
+    await frames(20);
+    assert.notEqual(await page.locator(".log-pose").getAttribute("data-angle"), "", "Log Pose needle updated via Blood WASM");
+    assert.deepEqual(errors, []);
+    await close();
+});

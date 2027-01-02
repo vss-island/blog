@@ -1,0 +1,9 @@
+/// Browser WebAssembly engine for vsslog.dev.
+Package {
+    name: "voyage_web"
+    src: "."
+    entry: "voyage_web.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["voyage_*"] }
+}

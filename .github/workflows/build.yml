@@ -31,6 +31,8 @@ jobs:
         with:
           path: ~/.cache/vsslog
           key: bloodpress-${{ runner.os }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('blood/bloodpress.sh') }}
+      - name: Install wasm-ld
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lld
       - name: Test
         run: blood/bloodpress.sh test
       - name: Build

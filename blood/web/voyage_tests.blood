@@ -1,0 +1,63 @@
+/// Native Blood unit tests for the vsslog.dev browser WASM engine.
+namespace voyage_web
+
+test "hash_code_bytes matches JS GATE_HASH for valarmorghulis" {
+    let phrase: [u8; 14] = [118u8, 97u8, 108u8, 97u8, 114u8, 109u8, 111u8, 114u8, 103u8, 104u8, 117u8, 108u8, 105u8, 115u8]
+    assert(hash_code_bytes(phrase) == 0xa05b182479234101u64)
+}
+
+test "compute_score_u64 rewards faster and shorter runs" {
+    let fast: u64 = compute_score_u64(15000u32, 5400u32)
+    let slow: u64 = compute_score_u64(95000u32, 6000u32)
+    assert(fast > slow)
+    assert(slow >= 100000000u64)
+    assert(fast % 1000000u64 == 0u64)
+}
+
+test "step_needle_f32 converges toward goal" {
+    let out: [f32; 2] = [0.0f32, 0.0f32]
+    let angle: f32 = 0.0f32
+    let vel: f32 = 0.0f32
+    let moving: u32 = 1u32
+    let steps: u32 = 0u32
+    while moving == 1u32 && steps < 240u32 {
+        moving = step_needle_f32(angle, vel, 90.0f32, 0.016f32, mut out)
+        angle = out[0]
+        vel = out[1]
+        steps = steps + 1u32
+    }
+    assert(std.f32.abs(angle - 90.0f32) < 0.2f32)
+    assert(moving == 0u32)
+}
+
+test "abi_version matches JS loader expectation" {
+    assert(voyage_abi_version() == 1u32)
+}
+
+test "snap lifecycle renders dust and fades to zero" {
+    let src: [u8; 64] = [0u8; 64]
+    let i: u64 = 0u64
+    while i < 64u64 {
+        src[i] = 240u8
+        i = i + 1u64
+    }
+    let h: u64 = snap_open(src, 4u32, 4u32, 1.0f32, 42u32)
+    assert(h != 0u64)
+
+    let out: [u8; 64] = [0u8; 64]
+    let bad: u32 = snap_step(h, 0.0f32, mut out, 2u32, 2u32)
+    assert(bad == 0u32)
+
+    let drawn0: u32 = snap_step(h, 0.0f32, mut out, 4u32, 4u32)
+    assert(drawn0 > 0u32)
+    assert(out[3] > 0u8)
+
+    let drawn_mid: u32 = snap_step(h, 0.5f32, mut out, 4u32, 4u32)
+    assert(drawn_mid > 0u32)
+
+    let drawn_end: u32 = snap_step(h, 1.0f32, mut out, 4u32, 4u32)
+    assert(drawn_end == 0u32)
+
+    assert(snap_close(h) == 1u32)
+    assert(snap_close(h) == 0u32)
+}

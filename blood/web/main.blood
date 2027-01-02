@@ -1,0 +1,55 @@
+/// Exported C/WebAssembly entry points for the vsslog.dev browser engine.
+namespace voyage_web
+
+@export("voyage_abi_version")
+pub fn voyage_abi_version() -> u32 {
+    return 1u32
+}
+
+@export("voyage_hash_code")
+pub fn voyage_hash_code(bytes: [u8]) -> u64 {
+    return hash_code_bytes(bytes)
+}
+
+@export("voyage_compute_score")
+pub fn voyage_compute_score(time_ms: u32, dist_px: u32) -> u64 {
+    return compute_score_u64(time_ms, dist_px)
+}
+
+@export("voyage_step_needle")
+pub fn voyage_step_needle(angle: f32, vel: f32, goal: f32, dt: f32, mut out: [f32]) -> u32 {
+    return step_needle_f32(angle, vel, goal, dt, mut out)
+}
+
+@export("voyage_snap_open")
+pub fn voyage_snap_open(rgba: [u8], w: u32, h: u32, scale: f32, seed: u32) -> u64 {
+    return snap_open(rgba, w, h, scale, seed)
+}
+
+@export("voyage_snap_step")
+pub fn voyage_snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> u32 {
+    return snap_step(handle, prog, mut out_rgba, w, h)
+}
+
+@export("voyage_snap_close")
+pub fn voyage_snap_close(handle: u64) -> u32 {
+    return snap_close(handle)
+}
+
+/// Reachability anchor referencing every `@export` so Blood's `cdylib` emitter retains and lowers them.
+@export("voyage_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x5653534cu32 {
+        let _ = voyage_abi_version()
+        let sample: [u8; 4] = [255u8, 255u8, 255u8, 255u8]
+        let out_rgba: [u8; 4] = [0u8; 4]
+        let spring_out: [f32; 2] = [0.0f32; 2]
+        let _ = voyage_hash_code(sample)
+        let _ = voyage_compute_score(15000u32, 6000u32)
+        let _ = voyage_step_needle(0.0f32, 0.0f32, 90.0f32, 0.016f32, mut spring_out)
+        let h: u64 = voyage_snap_open(sample, 1u32, 1u32, 1.0f32, 1u32)
+        let _ = voyage_snap_step(h, 0.5f32, mut out_rgba, 1u32, 1u32)
+        let _ = voyage_snap_close(h)
+    }
+    return 0x5653534cu32
+}
