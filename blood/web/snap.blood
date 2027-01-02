@@ -211,7 +211,8 @@ pub fn snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> 
                 let px: f32 = p.x + p.vx * ease + sin_rad_f32(u * 5.0f32 + p.phase) * p.curl * u
                 let py: f32 = p.y + p.vy * ease
                 let szf: f32 = p.size * (1.0f32 - u * 0.45f32)
-                let sz: i32 = if szf >= 1.7f32 { 2i32 } else { 1i32 }
+                let sz_raw: i32 = std.f32.floor(szf + 0.5f32).to_i32()
+                let sz: i32 = if sz_raw < 1i32 { 1i32 } else { sz_raw }
                 let warm: f32 = u * 0.55f32
                 let rf: f32 = p.r + (214.0f32 - p.r) * warm
                 let gf: f32 = p.g + (168.0f32 - p.g) * warm
