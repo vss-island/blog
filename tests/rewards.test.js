@@ -203,7 +203,7 @@ function makeReq(path, method, body, { origin = ORIGIN, headers = {} } = {}) {
     });
 }
 
-test("laugh-tale endpoint is POST-only, requires secret < 30s token, returns D1 fact + automatic drink claimToken, and leaves token usable for score submit", async () => {
+test("laugh-tale endpoint returns fact only for normal < 30s runs, fact + drink claimToken for secret < 30s runs, and leaves token usable for score submit", async () => {
     const env = makeEnv();
     env.LEADERBOARD_DB.facts.push({ id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
 
@@ -221,15 +221,32 @@ test("laugh-tale endpoint is POST-only, requires secret < 30s token, returns D1 
     );
 
     const now = Date.now();
-    // Non-secret < 30s run must be rejected with 403.
+    // Normal < 30s run unlocks Laugh Tale with the fact only (no drink reward, no claimToken).
     const normalFastTok = await signRunToken({ id: "tok-normal-fast", startedAt: now - 22_000, secret: false }, SECRET);
+    const normalFactRes = await onLaughTale({
+        request: makeReq("/api/rewards/laugh-tale", "POST", { token: normalFastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(normalFactRes.status, 200);
+    const normalFactData = await normalFactRes.json();
+    assert.equal(normalFactData.ok, true);
+    assert.deepEqual(normalFactData.fact, { id: 1, title: "Origin Story", body: "Built a custom Bloodpress theme for this site." });
+    assert.deepEqual(normalFactData.pintJackpot, { won: false });
+
+    // Normal run token must still be accepted by POST /api/leaderboard afterward.
+    const normalScoreRes = await onLeaderboard({
+        request: makeReq("/api/leaderboard", "POST", { name: "Nami", token: normalFastTok, timeMs: 20_000, distancePx: 6_000 }),
+        env,
+    });
+    assert.equal(normalScoreRes.status, 201);
+
+    // Slow > 30s normal and secret runs must be rejected with 403.
+    const slowNormalTok = await signRunToken({ id: "tok-slow-normal", startedAt: now - 40_000, secret: false }, SECRET);
     assert.equal(
-        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: normalFastTok, timeMs: 20_000, distancePx: 6_000 }), env }))
+        (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: slowNormalTok, timeMs: 35_000, distancePx: 6_000 }), env }))
             .status,
         403,
     );
-
-    // Secret > 30s run must be rejected with 403.
     const slowTok = await signRunToken({ id: "tok-slow", startedAt: now - 40_000, secret: true }, SECRET);
     assert.equal(
         (await onLaughTale({ request: makeReq("/api/rewards/laugh-tale", "POST", { token: slowTok, timeMs: 35_000, distancePx: 6_000 }), env }))

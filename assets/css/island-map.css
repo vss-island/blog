@@ -2659,6 +2659,22 @@ html.sea-intro-run .voyage-hud {
     line-height: 1.5;
 }
 
+.island .log .lt-hint {
+    margin: 0 0 16px;
+    padding: 10px 13px;
+    color: var(--secondary);
+    font-size: 13.5px;
+    font-style: italic;
+    line-height: 1.45;
+    background: color-mix(in srgb, var(--beam) 10%, var(--theme));
+    border-left: 2.5px solid color-mix(in srgb, var(--brass) 75%, transparent);
+    border-radius: 0 10px 10px 0;
+}
+
+.lt-hint[hidden] {
+    display: none;
+}
+
 .lt-pint {
     margin: 0 0 16px;
     padding: 13px 14px;
