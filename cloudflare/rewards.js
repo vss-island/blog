@@ -45,8 +45,10 @@ async function hashClaimIp(ip, secret) {
     return [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 // Private Laugh Tale fact lookup: strictly POST-only, same-origin, and requires a valid signed
-// secret-run token whose verified speedrun finishes all 8 islands in under 30 seconds. Does NOT
-// consume the token so the player can still submit their score to POST /api/leaderboard afterward.
+// run token whose verified speedrun finishes all 8 islands in under 30 seconds. Normal runs receive
+// the Laugh Tale fact only; secret-phrase runs also receive the automatic Pintwise drink reward
+// and signed claimToken. Does NOT consume the token so the player can still submit their score to
+// POST /api/leaderboard afterward.
 export async function handleLaughTaleRequest({ request, env }) {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
@@ -86,9 +88,6 @@ export async function handleLaughTaleRequest({ request, env }) {
     if (!tokenPayload) {
         return json({ ok: false, error: "Invalid or missing voyage token" }, 401);
     }
-    if (!tokenPayload.secret) {
-        return json({ ok: false, error: "Laugh Tale is only accessible on a secret voyage" }, 403);
-    }
 
     const now = Date.now();
     const wallMs = now - tokenPayload.startedAt;
@@ -119,28 +118,31 @@ export async function handleLaughTaleRequest({ request, env }) {
         "SELECT id, title, body FROM laugh_tale_facts ORDER BY RANDOM() LIMIT 1",
     ).first();
 
-    let claim = null;
-    try {
-        claim = await env.LEADERBOARD_DB.prepare(
-            "SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?",
-        )
-            .bind(tokenPayload.id)
-            .first();
-    } catch {}
-    const claimToken = claim
-        ? null
-        : await signRunToken(
-              { id: tokenPayload.id, startedAt: tokenPayload.startedAt, secret: true, laughTale: true },
-              env.LEADERBOARD_SECRET,
-          );
-    const pintJackpot = {
-        won: true,
-        claimed: Boolean(claim),
-        winnerName: claim?.winner_name ?? null,
-        pintwiseId: claim?.pintwise_id ?? null,
-        pintwiseUrl: PINTWISE_URL,
-        ...(claim ? {} : { claimToken }),
-    };
+    let pintJackpot = { won: false };
+    if (tokenPayload.secret) {
+        let claim = null;
+        try {
+            claim = await env.LEADERBOARD_DB.prepare(
+                "SELECT winner_name, pintwise_id FROM pint_claims WHERE token_id = ?",
+            )
+                .bind(tokenPayload.id)
+                .first();
+        } catch {}
+        const claimToken = claim
+            ? null
+            : await signRunToken(
+                  { id: tokenPayload.id, startedAt: tokenPayload.startedAt, secret: true, laughTale: true },
+                  env.LEADERBOARD_SECRET,
+              );
+        pintJackpot = {
+            won: true,
+            claimed: Boolean(claim),
+            winnerName: claim?.winner_name ?? null,
+            pintwiseId: claim?.pintwise_id ?? null,
+            pintwiseUrl: PINTWISE_URL,
+            ...(claim ? {} : { claimToken }),
+        };
+    }
 
     return json({
         ok: true,

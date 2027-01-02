@@ -1041,12 +1041,27 @@ test("secret run submits to the global leaderboard API with a silent Straw Hat s
     await close();
 });
 
-test("finishing all 8 islands under 30s on a normal (1st easter) run does NOT unlock Laugh Tale", async () => {
+test("finishing all 8 islands under 30s on a normal (1st easter) run unlocks Laugh Tale with the fact only (no drink)", async () => {
     const { page, frames, errors, close } = await open("/");
     let factRequested = false;
+    await page.route("**/api/leaderboard/start", async (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: "fast-normal-tok.sig" }),
+        }),
+    );
     await page.route("**/api/rewards/laugh-tale", async (route) => {
         factRequested = true;
-        return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ ok: false }) });
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 1, title: "Normal Fact", body: "You found Laugh Tale without the secret phrase." },
+                pintJackpot: { won: false },
+            }),
+        });
     });
 
     await startMiniGame(page);
@@ -1072,20 +1087,26 @@ test("finishing all 8 islands under 30s on a normal (1st easter) run does NOT un
         sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
     }, spot);
 
-    await page.evaluate(() => {
-        for (let i = 0; i < 160; i++) {
-            window.frames60(5);
-            if (document.querySelector(".sea").classList.contains("collapsed")) break;
-            const closeBtn = [...document.querySelectorAll(".log-close")].find((el) => el.offsetParent !== null);
-            if (closeBtn) closeBtn.click();
-        }
-    });
+    let sawWhale = false;
+    for (let i = 0; i < 60; i++) {
+        await frames(15);
+        if (await page.locator(".sea-whale:visible").count()) sawWhale = true;
+        if (await page.locator("#log-laugh-tale:visible").count()) break;
+    }
 
-    assert.equal(factRequested, false, "normal run must not call /api/rewards/laugh-tale");
-    assert.equal(await page.locator(".sea-whale:visible").count(), 0, "whale must not surface on normal run");
-    assert.equal(await page.locator(".island.laugh-tale").count(), 0, "Laugh Tale must not appear on normal run");
-    assert.equal(await page.locator(".island").count(), 8);
+    assert.equal(sawWhale, true, "blue whale surfaced on normal < 30s run");
+    assert.equal(factRequested, true, "normal < 30s run requests the Laugh Tale fact");
+    assert.equal(await page.locator("#log-laugh-tale").isVisible(), true);
+    assert.equal(await page.locator(".lt-fact-title").textContent(), "Normal Fact");
+    assert.equal(await page.locator(".lt-fact-body").textContent(), "You found Laugh Tale without the secret phrase.");
+    assert.equal(await page.locator("#log-laugh-tale .lt-pint").isVisible(), false, "no drink reward on normal run");
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), false, "no drink banner on normal run");
+
+    await page.locator("#log-laugh-tale .lt-continue").click();
+    await frames(4);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("collapsed")), true);
+    assert.equal(await page.locator(".island").count(), 9, "Laugh Tale stays as the 9th island");
+    assert.equal(await page.locator(".lt-pint-banner").isVisible(), false, "no drink banner after closing normal Laugh Tale");
     assert.deepEqual(errors, []);
     await close();
 });

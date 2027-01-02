@@ -231,11 +231,11 @@
                     };
                 }
             } catch {}
-            if (secretRun || Boolean(completedRun?.secret)) {
-                laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
-                const savedFact = localStorage.getItem("laughtale-fact");
-                if (savedFact) laughTaleFact = JSON.parse(savedFact);
-                if (savedPint?.won) laughTalePint = savedPint;
+            laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
+            const savedFact = localStorage.getItem("laughtale-fact");
+            if (savedFact) laughTaleFact = JSON.parse(savedFact);
+            if ((secretRun || Boolean(completedRun?.secret)) && savedPint?.won) {
+                laughTalePint = savedPint;
             }
         }
         if (secretRun && !secretCode && !runToken) {
@@ -898,7 +898,7 @@
     function scheduleCollapse() {
         if (!exploreMode || collapsed || whaleEscorting || !allFound() || open >= 0) return;
         const stats = currentRunStats();
-        if (secretRun && !laughTaleUnlocked && stats.timeMs <= LAUGH_TALE_MS) {
+        if (!laughTaleUnlocked && stats.timeMs <= LAUGH_TALE_MS) {
             clearTimeout(collapseTimer);
             collapseTimer = 0;
             pendingStats = stats;
