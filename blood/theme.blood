@@ -40,7 +40,8 @@ priv fn is_ws(c: u8) -> bool {
 }
 
 /// Lossless single-pass SVG compactor: strips XML comments, collapses inter-tag and repeated
-/// whitespace outside `<text>`, omits spaces before `>`/`/>`, and drops spaces before `-` in `d`.
+/// whitespace outside `<text>`/`<style>` and non-`d` attribute values, omits spaces before `>`/`/>`,
+/// and drops redundant spaces before `-` inside `d="..."`.
 pub fn compact_svg(source: str) -> str {
     let n: u64 = source.len()
     if n == 0 { return "" }
@@ -52,31 +53,29 @@ pub fn compact_svg(source: str) -> str {
     let in_quote: u8 = 0
     let in_d: bool = false
     let text_depth: u64 = 0
+    let style_depth: u64 = 0
     let last_out: u8 = 0
 
     while i < n {
         let c: u8 = bytes[i]
         if in_quote != 0 {
-            if in_d && c == ' ' && i + 1 < n && bytes[i + 1] == '-' {
-                i += 1
-                continue
-            }
-            if is_ws(c) {
-                if text_depth > 0 {
-                    out.push_byte(c)
-                    last_out = c
-                } else {
+            if in_d {
+                if c == ' ' && i + 1 < n && bytes[i + 1] == '-' {
+                    i += 1
+                    continue
+                }
+                if is_ws(c) {
                     pending_ws = true
+                    i += 1
+                    continue
                 }
-                i += 1
-                continue
-            }
-            if pending_ws {
-                if !(in_d && c == '-') && last_out != 0 && last_out != ' ' {
-                    out.push_byte(' ')
-                    last_out = ' '
+                if pending_ws {
+                    if c != '-' && last_out != 0 && last_out != ' ' {
+                        out.push_byte(' ')
+                        last_out = ' '
+                    }
+                    pending_ws = false
                 }
-                pending_ws = false
             }
             if c == in_quote {
                 in_quote = 0
@@ -95,7 +94,7 @@ pub fn compact_svg(source: str) -> str {
         }
 
         if is_ws(c) {
-            if text_depth > 0 && !in_tag {
+            if (text_depth > 0 || style_depth > 0) && !in_tag {
                 out.push_byte(c)
                 last_out = c
             } else {
@@ -106,17 +105,15 @@ pub fn compact_svg(source: str) -> str {
         }
 
         if c == '<' {
-            if text_depth > 0 && !in_tag {
-                // Keep whitespace before inline elements inside <text>.
-                pending_ws = false
-            } else {
-                // Drop inter-tag whitespace (e.g. `>   <`).
-                pending_ws = false
-            }
+            pending_ws = false
             if std.text.matches_at(source, i, "<text") && i + 5 < n && (is_ws(bytes[i + 5]) || bytes[i + 5] == '>') {
                 text_depth += 1
             } else if text_depth > 0 && std.text.matches_at(source, i, "</text") {
                 text_depth -= 1
+            } else if std.text.matches_at(source, i, "<style") && i + 6 < n && (is_ws(bytes[i + 6]) || bytes[i + 6] == '>') {
+                style_depth += 1
+            } else if style_depth > 0 && std.text.matches_at(source, i, "</style") {
+                style_depth -= 1
             }
             in_tag = true
             out.push_byte('<')

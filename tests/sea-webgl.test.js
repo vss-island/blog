@@ -515,8 +515,11 @@ test("Blood WASM v2 accelerates sea layout, fog noise/trail, scatter, and route 
     // Trigger resize so sea layout() and Classic chart() run with WASM loaded.
     await page.setViewportSize({ width: 1200, height: 900 });
     await frames(2);
-    await page.waitForFunction(() => document.querySelector(".sea-water")?.dataset.wasm === "blood", null, { polling: 100, timeout: 10000 });
-    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.routeEngine === "blood-wasm", null, { polling: 100, timeout: 10000 });
+    await page.waitForFunction(() => {
+        window.frames60(1);
+        return document.querySelector(".sea-water")?.dataset.wasm === "blood" &&
+            document.querySelector(".sea")?.dataset.routeEngine === "blood-wasm";
+    }, null, { polling: 100, timeout: 10000 });
     const classicState = await page.evaluate(() => ({
         seaWasm: document.querySelector(".sea-water")?.dataset.wasm || "",
         routeEngine: document.querySelector(".sea")?.dataset.routeEngine || "",

@@ -251,11 +251,13 @@ test "a missing drawing, template or script stops the build" {
     assert render(site).errors.len() >= 6
 }
 
-test "compact_svg strips comments, inter-tag whitespace, and path space before minus while keeping text" {
-    let raw = "<svg viewBox=\"0 0 10 10\"><!-- note -->\n  <path d=\"M0 0 L 10 -5 Z\" />\n  <text x=\"1\" y=\"5\">Hello   World</text>\n</svg>"
+test "compact_svg strips comments, inter-tag whitespace, and path space before minus while keeping text, attributes, and styles" {
+    let raw = "<svg viewBox=\"0 0 10 10\"><!-- note -->\n  <style>.a{content:'A  B'}</style>\n  <image href=\"my  icon.png\" />\n  <path d=\"M0 0 L 10 -5 Z\" />\n  <text x=\"1\" y=\"5\">Hello   World</text>\n</svg>"
     let out = compact_svg(raw)
     assert !out.contains("<!--")
     assert out.contains("d=\"M0 0 L 10-5 Z\"")
+    assert out.contains("href=\"my  icon.png\"")
+    assert out.contains("<style>.a{content:'A  B'}</style>")
     assert out.contains("/><text")
     assert out.contains(">Hello   World</text>")
 }

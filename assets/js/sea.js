@@ -277,7 +277,6 @@
     let wordsFlat = new Float32Array(0);
     let layoutRaf = 0;
     let layoutForce = false;
-    let fontsLoadedAtInit = false;
     let wasm = sharedWasm.exports;
     sharedWasm.promise.then((exp) => {
         if (!exp) return;
@@ -855,8 +854,10 @@
             cancelAnimationFrame(layoutRaf);
             layoutRaf = 0;
         }
-        fontsLoadedAtInit = document.fonts?.status === "loaded";
         layout(true);
+        if (document.fonts && document.fonts.status !== "loaded") {
+            document.fonts.ready.then(() => scheduleLayout(true));
+        }
     }
 
     prepare();
@@ -867,9 +868,6 @@
     }
     new ResizeObserver(() => scheduleLayout(false)).observe(document.body);
     addEventListener("resize", () => (document.documentElement.clientWidth === width ? fit() : scheduleLayout(true)));
-    document.fonts.ready.then(() => {
-        if (!fontsLoadedAtInit) scheduleLayout(true);
-    });
     new MutationObserver(() => {
         recolour();
         draw();

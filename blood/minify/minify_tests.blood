@@ -39,6 +39,26 @@ test "minify_js_safe preserves newline after closing template literal" {
     assert out == "const a = `x`\nconst b = 1;\n"
 }
 
+test "minify_css preserves descendant whitespace after escaped punctuation" {
+    let raw = ".foo\\: .bar { color: red; }\n"
+    let out = minify_css(raw)
+    assert out == ".foo\\: .bar{color:red}"
+}
+
+test "minify_js_safe distinguishes postfix increment division from keyword regex literals" {
+    let raw = r#"let n = 4; const d = n++ / 2; const s = `first
+  // keep text
+last`;
+function f() { return /`/; }
+const t = `first
+  // keep kw text
+last`;
+"#
+    let out = minify_js_safe(raw)
+    assert out.contains("  // keep text\n")
+    assert out.contains("  // keep kw text\n")
+}
+
 test "minify_js_safe ignores quotes and backticks inside comments and regex literals" {
     let raw = r#"const n = 0; // don't
 const s = `first

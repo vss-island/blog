@@ -13,11 +13,31 @@ priv fn is_css_ident(c: u8) -> bool {
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '%' || c == '#' || c >= 128u8
 }
 
+priv fn is_js_ident(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$'
+}
+
+priv fn is_regex_keyword(w: str) -> bool {
+    w == "return" || w == "case" || w == "throw" || w == "in" || w == "of" ||
+    w == "typeof" || w == "void" || w == "delete" || w == "new" || w == "else" ||
+    w == "do" || w == "yield" || w == "await"
+}
+
 priv fn can_start_regex(prev_sig: u8) -> bool {
     prev_sig == 0 || prev_sig == '=' || prev_sig == '(' || prev_sig == '[' || prev_sig == ',' ||
     prev_sig == ':' || prev_sig == ';' || prev_sig == '!' || prev_sig == '&' || prev_sig == '|' ||
     prev_sig == '?' || prev_sig == '{' || prev_sig == '}' || prev_sig == '~' || prev_sig == '^' ||
     prev_sig == '+' || prev_sig == '-' || prev_sig == '*' || prev_sig == '%' || prev_sig == '<' || prev_sig == '>'
+}
+
+priv fn can_regex_after(src: str, prev_is_word: bool, word_start: u64, word_end: u64, prev_is_incdec: bool, prev_sig: u8) -> bool {
+    if prev_is_word {
+        return is_regex_keyword(src[word_start..word_end])
+    }
+    if prev_is_incdec {
+        return false
+    }
+    return can_start_regex(prev_sig)
 }
 
 /// Minifies CSS by stripping `/* ... */` comments outside strings, preserving minimal token
@@ -67,6 +87,19 @@ pub fn minify_css(src: str) -> str {
         if is_ws(c) {
             pending_ws = true
             i += 1
+            continue
+        }
+
+        if c == '\\' && i + 1 < n {
+            let no_space_after_last: bool = last_out == 0 || last_out == '{' || last_out == '}' || last_out == ';' || last_out == ':' || last_out == ',' || (paren_depth == 0 && (last_out == '>' || last_out == '~'))
+            if pending_ws && !no_space_after_last {
+                out.push_byte(' ')
+            }
+            pending_ws = false
+            out.push_byte('\\')
+            out.push_byte(bytes[i + 1])
+            last_out = 'a'
+            i += 2
             continue
         }
 
@@ -132,6 +165,10 @@ pub fn minify_js_safe(src: str) -> str {
     let in_block_comment: bool = false
     let at_line_start: bool = true
     let prev_sig: u8 = 0
+    let prev_is_word: bool = false
+    let prev_word_start: u64 = 0
+    let prev_word_end: u64 = 0
+    let prev_is_incdec: bool = false
     let i: u64 = 0
 
     while i < n {
@@ -147,6 +184,8 @@ pub fn minify_js_safe(src: str) -> str {
                 in_template = false
                 at_line_start = false
                 prev_sig = '`'
+                prev_is_word = false
+                prev_is_incdec = false
                 i += 1
                 continue
             }
@@ -157,6 +196,8 @@ pub fn minify_js_safe(src: str) -> str {
                 in_template = false
                 at_line_start = false
                 prev_sig = '{'
+                prev_is_word = false
+                prev_is_incdec = false
                 i += 2
                 continue
             }
@@ -238,6 +279,8 @@ pub fn minify_js_safe(src: str) -> str {
                 } else if c == '/' && !in_regex_class {
                     in_regex = false
                     prev_sig = '/'
+                    prev_is_word = false
+                    prev_is_incdec = false
                 }
                 j += 1
                 last_non_ws = j
@@ -252,6 +295,8 @@ pub fn minify_js_safe(src: str) -> str {
                 if c == in_quote {
                     in_quote = 0
                     prev_sig = c
+                    prev_is_word = false
+                    prev_is_incdec = false
                 }
                 j += 1
                 last_non_ws = j
@@ -269,10 +314,29 @@ pub fn minify_js_safe(src: str) -> str {
                 last_non_ws = j
                 continue
             }
-            if c == '/' && can_start_regex(prev_sig) {
+            if c == '/' && can_regex_after(src, prev_is_word, prev_word_start, prev_word_end, prev_is_incdec, prev_sig) {
                 in_regex = true
                 in_regex_class = false
                 j += 1
+                last_non_ws = j
+                continue
+            }
+            if (c == '+' || c == '-') && j + 1 < n && bytes[j + 1] == c {
+                prev_sig = c
+                prev_is_word = false
+                prev_is_incdec = true
+                j += 2
+                last_non_ws = j
+                continue
+            }
+            if is_js_ident(c) {
+                let w_start: u64 = j
+                while j < n && is_js_ident(bytes[j]) { j += 1 }
+                prev_is_word = true
+                prev_word_start = w_start
+                prev_word_end = j
+                prev_is_incdec = false
+                prev_sig = bytes[j - 1]
                 last_non_ws = j
                 continue
             }
@@ -308,6 +372,8 @@ pub fn minify_js_safe(src: str) -> str {
             if c != ' ' && c != '\t' && c != '\r' {
                 last_non_ws = j + 1
                 prev_sig = c
+                prev_is_word = false
+                prev_is_incdec = false
             }
             j += 1
         }
