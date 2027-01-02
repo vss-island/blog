@@ -662,7 +662,7 @@ transform: scale(1.16);
 }
 @media (min-width: 760px) {
 .sea-emblem::after {
-content: "What is this? 👀";
+content: "Try your luck 😏";
 position: absolute;
 left: 50%;
 bottom: calc(100% + 8px);
@@ -720,42 +720,101 @@ border-color: var(--brass);
 display: none;
 }
 .voyage-prompt {
-position: relative;
-display: flex;
-flex-direction: column;
-align-items: stretch;
-gap: 14px;
-width: min(860px, 100%);
-margin: 0 0 20px;
-padding: 16px 42px 16px 20px;
-background: color-mix(in srgb, var(--theme) 94%, var(--beam) 6%);
-border: 1.5px solid color-mix(in srgb, var(--brass) 60%, transparent);
-border-radius: 16px;
-box-shadow: 0 12px 30px rgb(0 20 30 / 0.14);
-animation: unfold 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+position: fixed;
+inset: 0;
+z-index: 60;
+display: grid;
+place-items: center;
+padding: 20px;
+overflow-y: auto;
+background: rgb(6 10 16 / 0.62);
+backdrop-filter: blur(5px);
+animation: vp-backdrop-in 0.25s ease;
+transition: opacity 0.75s ease;
 }
 .voyage-prompt[hidden] {
 display: none;
 }
+.voyage-prompt.fading {
+opacity: 0;
+pointer-events: none;
+}
+.vp-card {
+position: relative;
+margin: auto;
+width: min(780px, 100%);
+padding: 32px 38px 28px;
+color: #f0f2f6;
+background: radial-gradient(circle at 50% 0%, #191d26 0%, #0d0f14 78%);
+border: 1px solid rgb(214 182 118 / 0.34);
+border-radius: 14px;
+box-shadow:
+0 28px 70px rgb(0 0 0 / 0.62),
+inset 0 1px 0 rgb(255 255 255 / 0.06);
+animation: unfold 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+transition: transform 0.75s ease, opacity 0.75s ease;
+}
+.voyage-prompt.fading .vp-card {
+transform: translateY(-6px) scale(0.97);
+}
+@keyframes vp-backdrop-in {
+from {
+opacity: 0;
+}
+to {
+opacity: 1;
+}
+}
 .vp-quote {
 margin: 0;
-padding: 0 0 12px;
-color: var(--secondary);
-font-family: Georgia, "Times New Roman", serif;
-font-size: 14.5px;
-font-style: italic;
-line-height: 1.45;
-border-bottom: 1px solid color-mix(in srgb, var(--brass) 28%, transparent);
+padding: 22px 12px;
+text-align: center;
+font-family: "Snell Roundhand", "Apple Chancery", "Edwardian Script ITC", "Brush Script MT", "Segoe Script", cursive;
+cursor: pointer;
+transition: opacity 0.42s ease, transform 0.42s ease;
+}
+.vp-quote[hidden],
+.vp-clue[hidden],
+.vp-welcome[hidden] {
+display: none;
+}
+.vp-dust {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+pointer-events: none;
+border-radius: inherit;
+z-index: 2;
+}
+.vp-sr {
+position: absolute;
+width: 1px;
+height: 1px;
+padding: 0;
+margin: -1px;
+overflow: hidden;
+clip-path: inset(50%);
+white-space: nowrap;
+border: 0;
+}
+.vp-quote-line {
+display: block;
+color: #f2f4f8;
+font-size: clamp(23px, 3.2vw, 30px);
+font-weight: 500;
+line-height: 1.32;
+text-wrap: balance;
+text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
 }
 .vp-quote cite {
-margin-left: 8px;
-color: var(--brass);
-font-family: var(--display);
-font-size: 11.5px;
+display: block;
+margin: 6px 0 0;
+color: #d6c39c;
+font-family: inherit;
+font-size: clamp(19px, 2.5vw, 24px);
 font-style: normal;
-font-weight: 500;
-letter-spacing: 0.03em;
-white-space: nowrap;
+letter-spacing: 0.01em;
 }
 .vp-clue {
 display: flex;
@@ -763,7 +822,43 @@ flex-wrap: wrap;
 align-items: center;
 justify-content: space-between;
 gap: 14px 20px;
-animation: vp-clue-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) 0.24s both;
+padding: 8px 0;
+animation: vp-clue-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.vp-welcome {
+padding: 20px 8px;
+text-align: center;
+cursor: pointer;
+animation: vp-clue-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.vp-welcome-main {
+margin: 0 0 12px;
+color: #f4f6fa;
+font-family: "Snell Roundhand", "Apple Chancery", "Edwardian Script ITC", "Brush Script MT", "Segoe Script", cursive;
+font-size: clamp(25px, 3.5vw, 33px);
+font-weight: 500;
+line-height: 1.3;
+text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+.vp-welcome-hint {
+margin: 0;
+color: #dbc496;
+font-family: "Snell Roundhand", "Apple Chancery", "Edwardian Script ITC", "Brush Script MT", "Segoe Script", cursive;
+font-size: clamp(20px, 2.7vw, 25px);
+line-height: 1.38;
+text-wrap: balance;
+}
+.vp-ch {
+opacity: 0;
+animation: vp-ink-in 0.28s ease calc(var(--d, 0ms) + var(--i) * var(--step, 32ms)) forwards;
+}
+@keyframes vp-ink-in {
+from {
+opacity: 0;
+}
+to {
+opacity: 1;
+}
 }
 @keyframes vp-clue-in {
 from {
@@ -791,13 +886,13 @@ border: 0;
 border-radius: 50%;
 cursor: pointer;
 perspective: 260px;
-filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.28));
+filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.42));
 transition: transform 0.2s ease, filter 0.2s ease;
 }
 .vp-coin:hover,
 .vp-coin:focus-visible {
 transform: translateY(-1px) scale(1.04);
-filter: drop-shadow(0 5px 10px rgb(0 0 0 / 0.34));
+filter: drop-shadow(0 5px 12px rgb(0 0 0 / 0.52));
 }
 .vp-coin-inner {
 position: relative;
@@ -826,29 +921,21 @@ display: block;
 }
 .vp-title {
 margin: 0;
-color: var(--primary);
+color: #f4f6fa;
 font-size: 16px;
 font-weight: 600;
 }
 .vp-sub {
 margin: 0;
-color: var(--secondary);
+color: rgb(214 220 232 / 0.78);
 font-size: 13.5px;
 line-height: 1.4;
 }
 .vp-error {
 margin: 4px 0 0;
-color: #c43d2b;
+color: #ff8a7a;
 font-size: 12.5px;
 font-weight: 500;
-}
-:root[data-theme="dark"] .vp-error {
-color: #ff8a7a;
-}
-@media (prefers-color-scheme: dark) {
-:root:not([data-theme="light"]) .vp-error {
-color: #ff8a7a;
-}
 }
 .vp-form {
 display: flex;
@@ -859,15 +946,18 @@ gap: 10px;
 .vp-answer {
 min-width: 170px;
 padding: 7px 12px;
-color: var(--primary);
+color: #f4f6fa;
 font-size: 13.5px;
-background: var(--theme);
-border: 1.5px solid color-mix(in srgb, var(--ring) 48%, transparent);
+background: rgb(255 255 255 / 0.06);
+border: 1.5px solid rgb(214 182 118 / 0.38);
 border-radius: 999px;
+}
+.vp-answer::placeholder {
+color: rgb(210 218 230 / 0.56);
 }
 .vp-answer:focus {
 outline: none;
-border-color: var(--brass);
+border-color: #dfb765;
 }
 .vp-actions {
 display: flex;
@@ -877,47 +967,51 @@ gap: 8px;
 }
 .vp-play {
 padding: 8px 16px;
-color: var(--primary);
+color: #111318;
 font-size: 13px;
 font-weight: 600;
 white-space: nowrap;
-background: color-mix(in srgb, var(--brass) 24%, var(--theme));
-border: 1.5px solid var(--brass);
+background: #dfb765;
+border: 1.5px solid #dfb765;
 border-radius: 999px;
 cursor: pointer;
-transition: background 0.18s ease;
+transition: background 0.18s ease, border-color 0.18s ease;
 }
 .vp-play:hover {
-background: color-mix(in srgb, var(--brass) 36%, var(--theme));
+background: #ecc87a;
+border-color: #ecc87a;
 }
 .vp-decline {
 padding: 8px 14px;
-color: var(--content);
+color: #d6dde8;
 font-size: 13px;
 font-weight: 500;
 white-space: nowrap;
-background: color-mix(in srgb, var(--beam) 12%, var(--theme));
-border: 1px solid color-mix(in srgb, var(--ring) 42%, transparent);
+background: rgb(255 255 255 / 0.07);
+border: 1px solid rgb(255 255 255 / 0.22);
 border-radius: 999px;
 cursor: pointer;
 transition: background 0.18s ease, border-color 0.18s ease;
 }
 .vp-decline:hover {
-background: color-mix(in srgb, var(--beam) 24%, var(--theme));
-border-color: var(--ring);
+background: rgb(255 255 255 / 0.14);
+border-color: rgb(255 255 255 / 0.38);
+}
+.vp-decline[hidden] {
+display: none;
 }
 .vp-close {
 position: absolute;
-top: 8px;
-right: 8px;
+top: 10px;
+right: 12px;
 width: 30px;
 height: 30px;
-color: var(--secondary);
+color: rgb(220 226 236 / 0.65);
 font-size: 20px;
 line-height: 1;
 }
 .vp-close:hover {
-color: var(--primary);
+color: #ffffff;
 }
 .reward-card {
 position: relative;
@@ -2920,14 +3014,19 @@ html.sea-intro .voyage-prompt,
 html.sea-intro .reward-card,
 html.sea-intro .leaderboard-card,
 html.sea-intro .home-blog,
-html.sea-intro .footer {
+html.sea-intro .footer,
+.vp-ch {
 opacity: 1;
 }
 .log-pose .pose-pulse,
 .voyage-hud[data-charge] .pose-pulse,
 .reward-card,
 .voyage-prompt,
+.vp-card,
 .vp-clue,
+.vp-welcome,
+.vp-welcome-hint,
+.vp-ch,
 .leaderboard-card,
 .ship svg,
 .sea-whale svg,
@@ -2956,6 +3055,9 @@ animation: none !important;
 .sea-emblem::after,
 .vp-coin,
 .vp-coin-inner,
+.voyage-prompt,
+.vp-card,
+.vp-quote,
 .voyage-hud,
 .voyage-toast,
 .hud-switch,
