@@ -373,6 +373,9 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     assert.equal(await page.locator(".voyage-prompt .vp-quote cite .vp-sr").textContent(), "— Henry Avery, 1694");
     assert.equal(await page.locator(".voyage-prompt .vp-quote cite").getAttribute("aria-label"), null);
     await frames(115);
+    assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), true, "reduced-motion quote stays readable past 1.9s");
+    assert.equal(await page.locator(".voyage-prompt .vp-clue").isVisible(), false, "clue waits for full reduced-motion reading window");
+    await frames(170);
     await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
     assert.equal(await page.locator(".voyage-prompt .vp-quote").isVisible(), false, "quote fades out before clue appears");
     assert.equal(await page.locator(".vp-title").textContent(), "All men must die.");
@@ -410,6 +413,9 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     assert.equal(await welcome.locator(".vp-welcome-hint").getAttribute("aria-label"), null);
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "Explore mode waits until popup fades");
     await frames(140);
+    assert.equal(await welcome.isVisible(), true, "reduced-motion welcome stays readable past 2.3s");
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "Explore mode still waits during reduced-motion welcome");
+    await frames(200);
     await page.locator(".voyage-prompt").waitFor({ state: "hidden", timeout: 6000 });
     await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button remains hidden during the first Easter game");
@@ -952,7 +958,7 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores stays hidden before first Easter game is cleared");
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
-    await frames(115);
+    await frames(280);
     await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
     assert.equal(await page.locator(".vp-decline").isVisible(), false, "View scores stays hidden before first Easter game is cleared");
 
@@ -966,7 +972,7 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
 
-    await frames(115);
+    await frames(280);
     await page.locator(".vp-decline").waitFor({ state: "visible", timeout: 4000 });
     await page.locator(".vp-decline").click();
     await frames(2);
@@ -1532,6 +1538,65 @@ test("completed-run fallback persists voyage-first-cleared and prompt focus retu
     await page.keyboard.press("Escape");
     await page.locator(".voyage-prompt").waitFor({ state: "hidden" });
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("sea-emblem")), true);
+
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async () => {
+    const { page, errors, close } = await open("/", {
+        reducedMotion: "reduce",
+        viewport: { width: 320, height: 256 },
+    });
+    await page.evaluate(() => localStorage.setItem("voyage-first-cleared", "1"));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    await page.locator(".voyage-prompt .vp-quote").click();
+    await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible" });
+
+    const scrollCheck = await page.evaluate(() => {
+        const overlay = document.querySelector(".voyage-prompt");
+        const card = document.querySelector(".vp-card");
+        const closeBtn = document.querySelector(".vp-close");
+        const cs = getComputedStyle(overlay);
+        overlay.scrollTop = 0;
+        const topCardRect = card.getBoundingClientRect();
+        const topCloseRect = closeBtn.getBoundingClientRect();
+        const canScroll = overlay.scrollHeight > overlay.clientHeight;
+        overlay.scrollTop = overlay.scrollHeight;
+        const scrolledTop = overlay.scrollTop;
+        const answerRect = document.querySelector(".vp-answer").getBoundingClientRect();
+        const playRect = document.querySelector(".vp-play").getBoundingClientRect();
+        const declineRect = document.querySelector(".vp-decline").getBoundingClientRect();
+        return {
+            overflowY: cs.overflowY,
+            canScroll,
+            scrolledTop,
+            topCardVisible: topCardRect.top >= 0,
+            topCloseVisible: topCloseRect.top >= 0,
+            answerVisible: answerRect.top >= 0 && answerRect.bottom <= innerHeight,
+            playVisible: playRect.top >= 0 && playRect.bottom <= innerHeight,
+            declineVisible: declineRect.top >= 0 && declineRect.bottom <= innerHeight,
+        };
+    });
+
+    assert.equal(scrollCheck.overflowY, "auto");
+    assert.equal(scrollCheck.topCardVisible, true, "top of popup card is not clipped above scrollTop 0");
+    assert.equal(scrollCheck.topCloseVisible, true, "close button is reachable at top of scroll");
+    assert.equal(scrollCheck.canScroll, true, "clue stage overflows and scrolls at 320x256");
+    assert.ok(scrollCheck.scrolledTop > 0, "overlay actually scrolls down");
+    assert.equal(scrollCheck.answerVisible, true, "answer input reachable after scrolling");
+    assert.equal(scrollCheck.playVisible, true, "Answer button reachable after scrolling");
+    assert.equal(scrollCheck.declineVisible, true, "View scores button reachable after scrolling");
+
+    await page.locator(".vp-answer").scrollIntoViewIfNeeded();
+    await page.locator(".vp-answer").fill("valarmorghulis");
+    await page.locator(".vp-play").scrollIntoViewIfNeeded();
+    await page.locator(".vp-play").click();
+    await page.locator(".voyage-prompt .vp-welcome").waitFor({ state: "visible" });
 
     assert.deepEqual(errors, []);
     await close();

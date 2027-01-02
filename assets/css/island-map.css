@@ -363,6 +363,7 @@ html.sea-intro .footer {
     display: grid;
     place-items: center;
     padding: 20px;
+    overflow-y: auto;
     background: rgb(6 10 16 / 0.62);
     backdrop-filter: blur(5px);
     animation: vp-backdrop-in 0.25s ease;
@@ -380,6 +381,7 @@ html.sea-intro .footer {
 
 .vp-card {
     position: relative;
+    margin: auto;
     width: min(780px, 100%);
     padding: 32px 38px 28px;
     color: #f0f2f6;

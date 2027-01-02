@@ -2211,7 +2211,7 @@
             promptEl.hidden = false;
             vpCard.focus({ preventScroll: true });
             if (still.matches) {
-                vpHoldTimer = setTimeout(showClue, 1800);
+                vpHoldTimer = setTimeout(showClue, Math.max(4500, quoteEnd + 1800));
             } else {
                 vpHoldTimer = setTimeout(() => {
                     snapDissolve(vpQuote, [vpQuoteLine, vpQuoteCite], { fadeCard: false, onDone: showClue });
@@ -2704,7 +2704,7 @@
                 vpWelcome.hidden = false;
                 promptEl.classList.add("unlocked");
                 if (still.matches) {
-                    vpHoldTimer = setTimeout(finishUnlock, 2200);
+                    vpHoldTimer = setTimeout(finishUnlock, Math.max(5500, welcomeEnd + 2200));
                 } else {
                     vpHoldTimer = setTimeout(() => {
                         snapDissolve(vpWelcome, [vpWelcomeMain, vpWelcomeHint], { fadeCard: true, onDone: finishUnlock });
