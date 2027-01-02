@@ -115,6 +115,7 @@
     let preferredView = "islands";
     let secretRun = false;
     let kingUnlocked = false;
+    let scoresUnlocked = false;
     let runStart = 0;
     let runElapsedMs = 0;
     let sailedPx = 0;
@@ -167,6 +168,7 @@
             const savedPint = localStorage.getItem("laughtale-pint");
             if (savedPint) laughTalePint = JSON.parse(savedPint);
         }
+        scoresUnlocked = localStorage.getItem("voyage-first-cleared") === "1" || kingUnlocked || Boolean(completedRun);
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
     if (exploreMode && !runStart) runStart = performance.now();
@@ -175,6 +177,14 @@
         try {
             if (completedRun) localStorage.setItem("voyage-completed-run", JSON.stringify(completedRun));
             else localStorage.removeItem("voyage-completed-run");
+        } catch {}
+    };
+
+    const unlockScores = () => {
+        if (scoresUnlocked) return;
+        scoresUnlocked = true;
+        try {
+            localStorage.setItem("voyage-first-cleared", "1");
         } catch {}
     };
 
@@ -678,6 +688,7 @@
                 rank: null,
             };
             saveCompletedRun();
+            unlockScores();
         }
         if (secretRun && !wasCollapsed && exploreMode) {
             pose.showReward(completedRun);
@@ -1854,7 +1865,7 @@
         const seaScoresBtn = document.createElement("button");
         seaScoresBtn.type = "button";
         seaScoresBtn.className = "sea-scores-btn";
-        seaScoresBtn.hidden = !exploreMode;
+        seaScoresBtn.hidden = !scoresUnlocked;
         seaScoresBtn.setAttribute("aria-label", "View scoreboard");
         seaScoresBtn.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M5 5.5H3a2 2 0 0 0 2 2.5"/><path d="M15 5.5h2a2 2 0 0 1-2 2.5"/><path d="M10 13v3"/><path d="M7 16h6"/></svg><span>Scores</span>`;
         titleEl.append(viewToggle, emblemBtn, seaScoresBtn);
@@ -1959,7 +1970,7 @@
                         <form class="vp-form" autocomplete="off">
                             <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
                             <button type="submit" class="vp-play">Answer</button>
-                            <button type="button" class="vp-decline">View scores</button>
+                            <button type="button" class="vp-decline"${scoresUnlocked ? "" : " hidden"}>View scores</button>
                         </form>
                 </div>
                 <div class="vp-welcome" hidden role="status" aria-live="polite">
@@ -1980,6 +1991,7 @@
         const vpAnswer = promptEl.querySelector(".vp-answer");
         const vpError = promptEl.querySelector(".vp-error");
         const vpCoin = promptEl.querySelector(".vp-coin");
+        const vpDecline = promptEl.querySelector(".vp-decline");
         const QUOTE_TEXT = "I am a Man of Fortune, and I must seek my Fortune";
         const QUOTE_CITE = "— Henry Avery, 1694";
         const WELCOME_MAIN = "You may now play this Easter game!";
@@ -2177,6 +2189,7 @@
             vpClue.hidden = true;
             vpWelcome.hidden = true;
             vpClose.hidden = false;
+            vpDecline.hidden = !scoresUnlocked;
             vpError.hidden = true;
             vpAnswer.value = "";
             vpCoin.classList.remove("flipped");
@@ -2727,9 +2740,8 @@
             sync();
         });
 
-        promptEl.querySelector(".vp-decline").addEventListener("click", () => {
+        vpDecline.addEventListener("click", () => {
             closePrompt();
-            seaScoresBtn.hidden = false;
             openLeaderboard(completedRun);
         });
 
@@ -2742,6 +2754,8 @@
         function sync() {
             hud.hidden = !exploreMode;
             hud.dataset.secret = secretRun ? "true" : "";
+            seaScoresBtn.hidden = !scoresUnlocked;
+            vpDecline.hidden = !scoresUnlocked;
             toggleBtn.setAttribute("aria-checked", String(exploreMode));
             shuffleBtn.hidden = !exploreMode;
             islandsViewBtn.setAttribute("aria-pressed", String(!exploreMode && !collapsed));
@@ -2899,7 +2913,6 @@
             clearTimeout(collapseTimer);
             collapseTimer = 0;
             closePrompt();
-            seaScoresBtn.hidden = false;
             hideReward();
             hideLeaderboard();
             runElapsedMs = 0;
@@ -2963,7 +2976,6 @@
         }
 
         emblemBtn.addEventListener("click", () => {
-            seaScoresBtn.hidden = false;
             if (!promptEl.hidden) {
                 closePrompt();
             } else {

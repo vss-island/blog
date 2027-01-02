@@ -659,6 +659,10 @@ html.sea-intro .footer {
     border-color: rgb(255 255 255 / 0.38);
 }
 
+.vp-decline[hidden] {
+    display: none;
+}
+
 .vp-close {
     position: absolute;
     top: 10px;

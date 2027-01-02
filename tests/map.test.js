@@ -385,7 +385,8 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     await coin.click();
     assert.equal(await coin.getAttribute("aria-pressed"), "false");
     assert.ok((await coin.getAttribute("aria-label")).includes("hooded Faceless Man"));
-    assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores button appears next to Log Pose");
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button stays hidden until first Easter game is cleared");
+    assert.equal(await page.locator(".vp-decline").isVisible(), false, "View scores button inside popup stays hidden until first Easter game is cleared");
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), false, "not in Explore mode until answered");
     await page.locator(".vp-answer").fill("hello");
     await page.locator(".vp-play").click();
@@ -403,6 +404,7 @@ test("default home page hides the side HUD with a subtle inline compass emblem; 
     await frames(12);
     await page.locator(".voyage-prompt").waitFor({ state: "hidden", timeout: 6000 });
     await page.locator(".sea.scattered").waitFor({ state: "attached", timeout: 5000 });
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores button remains hidden during the first Easter game");
     await frames(2);
     const info = await page.evaluate(() => {
         const sea = document.querySelector(".sea");
@@ -824,6 +826,8 @@ test("normal completion opens the leaderboard, saves locally, ranks runs, and su
 
     await sailToLast();
     await page.locator(".leaderboard-card").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), true, "Scores button unlocks after clearing the first Easter game");
+    assert.equal(await page.evaluate(() => localStorage.getItem("voyage-first-cleared")), "1");
     assert.equal(await page.locator(".lb-submit").isVisible(), true);
     assert.match(await page.locator(".lb-run-dist").textContent(), /km$/);
     assert.match(await page.locator(".lb-run-time").textContent(), /\d+:\d{2}/);
@@ -938,7 +942,20 @@ test("declining the mini-game prompt opens the scoreboard without changing the v
 
     await page.locator(".sea-emblem").click();
     await page.locator(".voyage-prompt").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".sea-scores-btn").isVisible(), false, "Scores stays hidden before first Easter game is cleared");
+    assert.equal(await page.locator(".voyage-hud").isVisible(), false);
+    await frames(10);
+    await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible", timeout: 4000 });
+    assert.equal(await page.locator(".vp-decline").isVisible(), false, "View scores stays hidden before first Easter game is cleared");
+
+    // Once the player has finished their first Easter game, Scores and View scores become available.
+    await page.evaluate(() => localStorage.setItem("voyage-first-cleared", "1"));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor({ state: "attached" });
     assert.equal(await page.locator(".sea-scores-btn").isVisible(), true);
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt").waitFor({ state: "visible" });
     assert.equal(await page.locator(".voyage-hud").isVisible(), false);
 
     await frames(10);
