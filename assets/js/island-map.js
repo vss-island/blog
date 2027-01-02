@@ -406,6 +406,7 @@
             <div class="lt-pint" hidden>
                 <p class="lt-pint-eyebrow">🍺 Laugh Tale Reward</p>
                 <h4 class="lt-pint-heading">Vikas owes you a drink!</h4>
+                <p class="lt-pint-note">Don't worry if you don't drink beer — you can get a coffee. ☕</p>
                 <form class="lt-pint-form">
                     <input type="text" class="lt-pint-name" maxlength="24" autocomplete="name" placeholder="Your name for Pintwise" aria-label="Your name for Pintwise" required>
                     <button type="submit" class="lt-pint-submit">Log pint on Pintwise</button>
@@ -434,6 +435,7 @@
     ltPintBanner.innerHTML = `
         <p class="lt-pint-eyebrow">🍺 Unclaimed Laugh Tale Reward</p>
         <h4 class="lt-pint-heading">Vikas owes you a drink!</h4>
+        <p class="lt-pint-note">Don't worry if you don't drink beer — you can get a coffee. ☕</p>
         <form class="lt-pint-form">
             <input type="text" class="lt-pint-name" maxlength="24" autocomplete="name" placeholder="Your name for Pintwise" aria-label="Your name for Pintwise" required>
             <button type="submit" class="lt-pint-submit">Log pint on Pintwise</button>

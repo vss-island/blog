@@ -646,6 +646,8 @@ test("unclaimed Laugh Tale drink reward survives List view, New sea, and reload 
     await page.locator("#log-laugh-tale .lt-continue").click();
     await frames(4);
     assert.equal(await page.locator(".lt-pint-banner").isVisible(), true, "banner appears when Laugh Tale log closes");
+    assert.equal(await page.locator(".lt-pint-banner .lt-pint-note").isVisible(), true, "coffee alternative note shown in banner");
+    assert.match(await page.locator(".lt-pint-banner .lt-pint-note").textContent(), /Don't worry if you don't drink beer — you can get a coffee/i);
 
     await page.locator('.sea-view-btn[data-view="list"]').click();
     await frames(2);
@@ -1418,6 +1420,8 @@ test("reaching Laugh Tale on a 2nd easter run automatically grants a drink to lo
     assert.match(await ltPint.locator(".lt-pint-eyebrow").textContent(), /Laugh Tale Reward/);
     assert.doesNotMatch(await ltPint.textContent(), /1,000|jackpot/i);
     assert.match(await ltPint.locator(".lt-pint-heading").textContent(), /Vikas owes you a drink!/);
+    assert.equal(await ltPint.locator(".lt-pint-note").isVisible(), true, "coffee alternative note shown");
+    assert.match(await ltPint.locator(".lt-pint-note").textContent(), /Don't worry if you don't drink beer — you can get a coffee/i);
     assert.equal(await ltPint.locator(".lt-pint-name").inputValue(), "Sanji", "prefilled from grandline-sailor");
 
     await ltPint.locator(".lt-pint-submit").click();
