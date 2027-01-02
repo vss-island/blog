@@ -25,7 +25,7 @@ fn sin_rad_f32(r: f32) -> f32 {
 }
 
 @inline
-fn rng_next(mut state: u32) -> (u32, f32) {
+fn rng_next(state: u32) -> (u32, f32) {
     let x: u32 = if state == 0u32 { 0x9e3779b9u32 } else { state }
     x = x ^ (x << 13u32)
     x = x ^ (x >> 17u32)
@@ -56,12 +56,14 @@ pub struct SnapState {
 }
 
 /// Samples an RGBA canvas buffer at stride 2 and builds a stateful dust particle cloud.
+/// `scale` is the device pixel ratio (clamped to `[0.5, 3.0]`) so velocities and sizes match HiDPI canvases.
 /// Returns an opaque handle (`0` if empty or invalid dimensions).
-pub fn snap_open(rgba: [u8], w: u32, h: u32, seed: u32) -> u64 {
+pub fn snap_open(rgba: [u8], w: u32, h: u32, scale: f32, seed: u32) -> u64 {
     if w == 0u32 || h == 0u32 { return 0u64 }
     let expected: u64 = std.u32.to_u64(w) * std.u32.to_u64(h) * 4u64
     if rgba.len() < expected { return 0u64 }
 
+    let dpr: f32 = if scale >= 0.5f32 && scale <= 3.0f32 { scale } else { 1.0f32 }
     let rng: u32 = if seed == 0u32 { 0x51a7f00du32 } else { seed }
     let particles: Vec<DustParticle> = Vec.new()
     let min_x: u32 = w
@@ -76,15 +78,15 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, seed: u32) -> u64 {
             if a_byte > 36u8 {
                 if x < min_x { min_x = x }
                 if x > max_x { max_x = x }
-                let (s1, r1) = rng_next(mut rng)
+                let (s1, r1) = rng_next(rng)
                 rng = s1
-                let (s2, r2) = rng_next(mut rng)
+                let (s2, r2) = rng_next(rng)
                 rng = s2
-                let (s3, r3) = rng_next(mut rng)
+                let (s3, r3) = rng_next(rng)
                 rng = s3
-                let (s4, r4) = rng_next(mut rng)
+                let (s4, r4) = rng_next(rng)
                 rng = s4
-                let (s5, r5) = rng_next(mut rng)
+                let (s5, r5) = rng_next(rng)
                 rng = s5
                 particles.push(DustParticle {
                     x: std.u32.to_f32(x),
@@ -93,10 +95,10 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, seed: u32) -> u64 {
                     g: std.u32.to_f32(std.u8.to_u32(rgba[idx + 1u64])),
                     b: std.u32.to_f32(std.u8.to_u32(rgba[idx + 2u64])),
                     a: std.u32.to_f32(std.u8.to_u32(a_byte)) / 255.0f32,
-                    size: 1.5f32 + r1 * 1.3f32,
-                    vx: 38.0f32 + r2 * 92.0f32,
-                    vy: -14.0f32 - r3 * 34.0f32,
-                    curl: (r4 - 0.5f32) * 26.0f32,
+                    size: (1.5f32 + r1 * 1.3f32) * dpr,
+                    vx: (38.0f32 + r2 * 92.0f32) * dpr,
+                    vy: (-14.0f32 - r3 * 34.0f32) * dpr,
+                    curl: ((r4 - 0.5f32) * 26.0f32) * dpr,
                     phase: r5 * TAU_F,
                     delay: 0.0f32,
                 })
@@ -113,7 +115,7 @@ pub fn snap_open(rgba: [u8], w: u32, h: u32, seed: u32) -> u64 {
     let max_xf: f32 = std.u32.to_f32(max_x)
     let k: u64 = 0u64
     while k < count {
-        let (s6, r6) = rng_next(mut rng)
+        let (s6, r6) = rng_next(rng)
         rng = s6
         let px: f32 = particles[k].x
         particles[k].delay = ((max_xf - px) / span_x) * 0.44f32 + r6 * 0.28f32
@@ -130,7 +132,17 @@ fn blend_pixel(mut out: [u8], w: u32, h: u32, px: i32, py: i32, rr: u8, gg: u8, 
     let uy: u32 = std.i32.to_u32(py)
     if ux >= w || uy >= h { return }
     let idx: u64 = (std.u32.to_u64(uy) * std.u32.to_u64(w) + std.u32.to_u64(ux)) * 4u64
-    let da: f32 = std.u32.to_f32(std.u8.to_u32(out[idx + 3u64])) / 255.0f32
+    let da_byte: u8 = out[idx + 3u64]
+    if da_byte == 0u8 {
+        if sa <= 0.001f32 { return }
+        let na: f32 = sa * 255.0f32
+        out[idx] = rr
+        out[idx + 1u64] = gg
+        out[idx + 2u64] = bb
+        out[idx + 3u64] = (if na > 255.0f32 { 255.0f32 } else { na }).to_u8()
+        return
+    }
+    let da: f32 = std.u32.to_f32(std.u8.to_u32(da_byte)) / 255.0f32
     let inv: f32 = 1.0f32 - sa
     let oa: f32 = sa + da * inv
     if oa <= 0.001f32 { return }
@@ -163,6 +175,10 @@ pub fn snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> 
     }
 
     let .Some(state) = std.hot.try_box_take<SnapState>(handle) else { return 0u32 }
+    if w != state.w || h != state.h {
+        let _ = std.hot.try_box_put<SnapState>(handle, move state)
+        return 0u32
+    }
     let drawn: u32 = 0u32
     let n: u64 = state.particles.len()
     let i: u64 = 0u64
@@ -174,11 +190,11 @@ pub fn snap_step(handle: u64, prog: f32, mut out_rgba: [u8], w: u32, h: u32) -> 
             let bb: u8 = (if p.b > 255.0f32 { 255.0f32 } else { p.b }).to_u8()
             let bx: i32 = std.f32.floor(p.x).to_i32()
             let by: i32 = std.f32.floor(p.y).to_i32()
-            let sz: i32 = if p.size >= 2.0f32 { 2i32 } else { 1i32 }
+            // Solid 2x2 at rest matches the stride-2 sampling grid so prog=0 has no 1px gaps.
             let dy: i32 = 0i32
-            while dy < sz {
+            while dy < 2i32 {
                 let dx: i32 = 0i32
-                while dx < sz {
+                while dx < 2i32 {
                     blend_pixel(mut out_rgba, w, h, bx + dx, by + dy, rr, gg, bb, p.a)
                     dx = dx + 1i32
                 }

@@ -25,12 +25,21 @@ find_wasm_ld() {
         echo /opt/homebrew/opt/lld/bin/wasm-ld
         return 0
     fi
-    for cand in "$HOME"/.rustup/toolchains/stable-*/lib/rustlib/*/bin/gcc-ld/wasm-ld "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld/wasm-ld; do
+    if [ -x /usr/local/opt/lld/bin/wasm-ld ]; then
+        echo /usr/local/opt/lld/bin/wasm-ld
+        return 0
+    fi
+    for cand in "$HOME"/.rustup/toolchains/stable-*/lib/rustlib/*/bin/gcc-ld/wasm-ld; do
         if [ -x "$cand" ]; then
             echo "$cand"
             return 0
         fi
     done
+    best=$(ls -1d "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld/wasm-ld 2>/dev/null | (sort -Vr 2>/dev/null || sort -r) | head -n 1 || true)
+    if [ -n "$best" ] && [ -x "$best" ]; then
+        echo "$best"
+        return 0
+    fi
     return 1
 }
 
@@ -55,6 +64,16 @@ fi
 case $command in
 wasm)
     build_wasm
+    ;;
+check)
+    if [ -f blood/web/package.blood ]; then
+        (cd blood/web && "$blood_bin" check)
+    fi
+    "$home/bloodpress" check . "$@"
+    ;;
+serve)
+    build_wasm
+    "$home/bloodpress" serve . "$@"
     ;;
 test)
     if [ -f blood/web/package.blood ]; then

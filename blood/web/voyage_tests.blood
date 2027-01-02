@@ -30,6 +30,10 @@ test "step_needle_f32 converges toward goal" {
     assert(moving == 0u32)
 }
 
+test "abi_version matches JS loader expectation" {
+    assert(voyage_abi_version() == 1u32)
+}
+
 test "snap lifecycle renders dust and fades to zero" {
     let src: [u8; 64] = [0u8; 64]
     let i: u64 = 0u64
@@ -37,10 +41,13 @@ test "snap lifecycle renders dust and fades to zero" {
         src[i] = 240u8
         i = i + 1u64
     }
-    let h: u64 = snap_open(src, 4u32, 4u32, 42u32)
+    let h: u64 = snap_open(src, 4u32, 4u32, 1.0f32, 42u32)
     assert(h != 0u64)
 
     let out: [u8; 64] = [0u8; 64]
+    let bad: u32 = snap_step(h, 0.0f32, mut out, 2u32, 2u32)
+    assert(bad == 0u32)
+
     let drawn0: u32 = snap_step(h, 0.0f32, mut out, 4u32, 4u32)
     assert(drawn0 > 0u32)
     assert(out[3] > 0u8)

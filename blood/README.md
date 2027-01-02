@@ -19,11 +19,13 @@ name, address and menu.
 
 ## On your own computer
 
-You need Git, Blood 0.0.30 and Clang 16 or newer (Clang 18 or newer on Linux arm64; Apple Clang 17 or newer on macOS arm64).
+You need Git, Blood 0.0.30, Clang 16 or newer (Clang 18 or newer on Linux arm64; Apple Clang 17 or newer on macOS arm64), and `wasm-ld` (`lld`) to compile the browser WebAssembly module in `blood/web/`. Install `lld` with `brew install lld` (macOS) or `sudo apt-get install lld` (Ubuntu), or point `BLOOD_WASM_LD` at an existing `wasm-ld`.
 
 ```sh
-blood/bloodpress.sh serve    # the site at http://localhost:3000, which follows your changes
-blood/bloodpress.sh test     # tests the theme
+blood/bloodpress.sh wasm     # compiles blood/web/ to static/wasm/voyage.wasm
+blood/bloodpress.sh serve    # builds WASM, then serves the site at http://localhost:3000
+blood/bloodpress.sh check    # checks blood/web/ and the site without writing files
+blood/bloodpress.sh test     # tests blood/web/ and the theme
 ```
 
 The first run downloads and builds Bloodpress, which takes a minute or less. `theme_tests.blood` holds the theme's
