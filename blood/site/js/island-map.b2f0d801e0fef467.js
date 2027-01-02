@@ -115,6 +115,7 @@
     let preferredView = "islands";
     let secretRun = false;
     let kingUnlocked = false;
+    let scoresUnlocked = false;
     let runStart = 0;
     let runElapsedMs = 0;
     let sailedPx = 0;
@@ -167,6 +168,7 @@
             const savedPint = localStorage.getItem("laughtale-pint");
             if (savedPint) laughTalePint = JSON.parse(savedPint);
         }
+        scoresUnlocked = localStorage.getItem("voyage-first-cleared") === "1" || kingUnlocked || Boolean(completedRun);
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
     if (exploreMode && !runStart) runStart = performance.now();
@@ -175,6 +177,14 @@
         try {
             if (completedRun) localStorage.setItem("voyage-completed-run", JSON.stringify(completedRun));
             else localStorage.removeItem("voyage-completed-run");
+        } catch {}
+    };
+
+    const unlockScores = () => {
+        if (scoresUnlocked) return;
+        scoresUnlocked = true;
+        try {
+            localStorage.setItem("voyage-first-cleared", "1");
         } catch {}
     };
 
@@ -678,6 +688,7 @@
                 rank: null,
             };
             saveCompletedRun();
+            unlockScores();
         }
         if (secretRun && !wasCollapsed && exploreMode) {
             pose.showReward(completedRun);
@@ -1849,29 +1860,35 @@
         const emblemBtn = document.createElement("button");
         emblemBtn.type = "button";
         emblemBtn.className = "sea-emblem";
-        emblemBtn.setAttribute("aria-label", "What is this?");
+        emblemBtn.setAttribute("aria-label", "Try your luck");
         emblemBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12,5 14.5,12 12,11 9.5,12" fill="currentColor" stroke="none"/><polygon points="12,19 14,12 12,13 10,12" opacity="0.55" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="var(--theme)"/></svg>`;
         const seaScoresBtn = document.createElement("button");
         seaScoresBtn.type = "button";
         seaScoresBtn.className = "sea-scores-btn";
-        seaScoresBtn.hidden = !exploreMode;
+        seaScoresBtn.hidden = !scoresUnlocked;
         seaScoresBtn.setAttribute("aria-label", "View scoreboard");
         seaScoresBtn.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M5 5.5H3a2 2 0 0 0 2 2.5"/><path d="M15 5.5h2a2 2 0 0 1-2 2.5"/><path d="M10 13v3"/><path d="M7 16h6"/></svg><span>Scores</span>`;
         titleEl.append(viewToggle, emblemBtn, seaScoresBtn);
 
-        // Mini-game riddle gate shown when clicking the Log Pose emblem.
+        // Mini-game riddle gate shown as a dark cinema popup when clicking the compass emblem.
+        const COIN_FRONT_LABEL = "Iron Coin of Braavos — obverse hooded Faceless Man. Click to flip";
+        const COIN_BACK_LABEL = "Iron Coin of Braavos — reverse engraved BRAAVOS, V·M, V·D. Click to flip back";
         const promptEl = document.createElement("section");
         promptEl.className = "voyage-prompt";
         promptEl.hidden = true;
+        promptEl.setAttribute("role", "dialog");
+        promptEl.setAttribute("aria-modal", "true");
         promptEl.setAttribute("aria-label", "Mini-game gate");
         promptEl.innerHTML = `
-            <blockquote class="vp-quote">
-                “I am a man of fortune, and I must seek my fortune.”
-                <cite>— Henry Avery, 1694</cite>
-            </blockquote>
-            <div class="vp-clue">
-                <div class="vp-head">
-                    <button type="button" class="vp-coin" data-sigil="braavos-coin" aria-label="Iron Coin of Braavos — click to flip" aria-pressed="false" title="Iron Coin of Braavos (click to flip)">
+            <div class="vp-card">
+                <button type="button" class="vp-close" aria-label="Close">×</button>
+                <blockquote class="vp-quote" title="Click to continue">
+                    <span class="vp-quote-line">I am a Man of Fortune, and I must seek my Fortune</span>
+                    <cite>— Henry Avery, 1694</cite>
+                </blockquote>
+                <div class="vp-clue" hidden>
+                        <div class="vp-head">
+                            <button type="button" class="vp-coin" data-sigil="braavos-coin" aria-label="${COIN_FRONT_LABEL}" aria-pressed="false" title="Iron Coin of Braavos (click to flip)">
                         <span class="vp-coin-inner" aria-hidden="true">
                             <span class="vp-coin-face vp-coin-front">
                                 <svg viewBox="0 0 64 64" fill="none">
@@ -1950,16 +1967,262 @@
                         <p class="vp-error" hidden role="alert"></p>
                     </div>
                 </div>
-                <form class="vp-form" autocomplete="off">
-                    <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
-                    <button type="submit" class="vp-play">Answer</button>
-                    <button type="button" class="vp-decline">View scores</button>
-                </form>
-            </div>
-            <button type="button" class="vp-close" aria-label="Close">×</button>`;
+                        <form class="vp-form" autocomplete="off">
+                            <input type="text" class="vp-answer" placeholder="Speak the words…" aria-label="Response" spellcheck="false" autocomplete="off" />
+                            <button type="submit" class="vp-play">Answer</button>
+                            <button type="button" class="vp-decline"${scoresUnlocked ? "" : " hidden"}>View scores</button>
+                        </form>
+                </div>
+                <div class="vp-welcome" hidden role="status" aria-live="polite">
+                    <p class="vp-welcome-main">You may now play this Easter game!</p>
+                    <p class="vp-welcome-hint">And always remember, you may find more things hidden within things.</p>
+                </div>
+            </div>`;
+        const vpCard = promptEl.querySelector(".vp-card");
+        const vpQuote = promptEl.querySelector(".vp-quote");
+        const vpQuoteLine = promptEl.querySelector(".vp-quote-line");
+        const vpQuoteCite = promptEl.querySelector(".vp-quote cite");
+        const vpClue = promptEl.querySelector(".vp-clue");
+        const vpWelcome = promptEl.querySelector(".vp-welcome");
+        const vpWelcomeMain = promptEl.querySelector(".vp-welcome-main");
+        const vpWelcomeHint = promptEl.querySelector(".vp-welcome-hint");
+        const vpClose = promptEl.querySelector(".vp-close");
         const vpForm = promptEl.querySelector(".vp-form");
         const vpAnswer = promptEl.querySelector(".vp-answer");
         const vpError = promptEl.querySelector(".vp-error");
+        const vpCoin = promptEl.querySelector(".vp-coin");
+        const vpDecline = promptEl.querySelector(".vp-decline");
+        const QUOTE_TEXT = "I am a Man of Fortune, and I must seek my Fortune";
+        const QUOTE_CITE = "— Henry Avery, 1694";
+        const WELCOME_MAIN = "You may now play this Easter game!";
+        const WELCOME_HINT = "And always remember, you may find more things hidden within things.";
+        const inkReveal = (el, text, { startMs = 0, stepMs = 32 } = {}) => {
+            el.setAttribute("aria-label", text);
+            const wrap = document.createElement("span");
+            wrap.setAttribute("aria-hidden", "true");
+            const chars = [...text];
+            chars.forEach((ch, i) => {
+                const span = document.createElement("span");
+                span.className = "vp-ch";
+                span.style.setProperty("--i", String(i));
+                span.style.setProperty("--d", `${startMs}ms`);
+                span.style.setProperty("--step", `${stepMs}ms`);
+                span.textContent = ch;
+                wrap.append(span);
+            });
+            el.replaceChildren(wrap);
+            return startMs + chars.length * stepMs;
+        };
+        let vpStage = "closed";
+        let vpHoldTimer = 0;
+        let vpFadeTimer = 0;
+        let vpDustRaf = 0;
+        let vpDustCanvas = null;
+        const clearPromptTimers = () => {
+            clearTimeout(vpHoldTimer);
+            clearTimeout(vpFadeTimer);
+            cancelAnimationFrame(vpDustRaf);
+            vpHoldTimer = 0;
+            vpFadeTimer = 0;
+            vpDustRaf = 0;
+            vpDustCanvas?.remove();
+            vpDustCanvas = null;
+            vpQuote.style.opacity = "";
+            vpWelcome.style.opacity = "";
+        };
+        const snapDissolve = (panelEl, lineEls, { fadeCard = false, onDone }) => {
+            const cardRect = vpCard.getBoundingClientRect();
+            const w = Math.ceil(cardRect.width);
+            const h = Math.ceil(cardRect.height);
+            if (!w || !h) return onDone();
+
+            const sample = document.createElement("canvas");
+            sample.width = w;
+            sample.height = h;
+            const sctx = sample.getContext("2d");
+            if (!sctx) return onDone();
+
+            for (const lineEl of lineEls) {
+                const cs = getComputedStyle(lineEl);
+                const chars = [...lineEl.querySelectorAll(".vp-ch")];
+                if (!chars.length) continue;
+                const groups = [];
+                for (const ch of chars) {
+                    const r = ch.getBoundingClientRect();
+                    if (!r.width && !r.height) continue;
+                    const last = groups[groups.length - 1];
+                    if (last && Math.abs(r.top - last.top) <= 10) {
+                        last.chars.push(ch.textContent);
+                        last.left = Math.min(last.left, r.left - cardRect.left);
+                        last.right = Math.max(last.right, r.right - cardRect.left);
+                        last.topPx = Math.min(last.topPx, r.top - cardRect.top);
+                        last.bottomPx = Math.max(last.bottomPx, r.bottom - cardRect.top);
+                    } else {
+                        groups.push({
+                            top: r.top,
+                            chars: [ch.textContent],
+                            left: r.left - cardRect.left,
+                            right: r.right - cardRect.left,
+                            topPx: r.top - cardRect.top,
+                            bottomPx: r.bottom - cardRect.top,
+                        });
+                    }
+                }
+                sctx.font = cs.font;
+                sctx.fillStyle = cs.color;
+                sctx.textAlign = "center";
+                sctx.textBaseline = "middle";
+                for (const g of groups) {
+                    const text = g.chars.join("").trim();
+                    if (!text) continue;
+                    sctx.fillText(text, (g.left + g.right) / 2, (g.topPx + g.bottomPx) / 2);
+                }
+            }
+
+            const img = sctx.getImageData(0, 0, w, h).data;
+            const particles = [];
+            let minX = w;
+            let maxX = 0;
+            const step = 2;
+            for (let y = 0; y < h; y += step) {
+                for (let x = 0; x < w; x += step) {
+                    const idx = (y * w + x) * 4;
+                    const a = img[idx + 3];
+                    if (a <= 36) continue;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    particles.push({
+                        x,
+                        y,
+                        r: img[idx],
+                        g: img[idx + 1],
+                        b: img[idx + 2],
+                        a: a / 255,
+                        size: 1.5 + Math.random() * 1.3,
+                        vx: 38 + Math.random() * 92,
+                        vy: -14 - Math.random() * 34,
+                        curl: (Math.random() - 0.5) * 26,
+                        phase: Math.random() * Math.PI * 2,
+                        delay: 0,
+                    });
+                }
+            }
+            if (!particles.length) return onDone();
+
+            const spanX = Math.max(1, maxX - minX);
+            for (const p of particles) {
+                p.delay = ((maxX - p.x) / spanX) * 0.44 + Math.random() * 0.28;
+            }
+
+            const dpr = Math.min(devicePixelRatio || 1, 2);
+            const canvas = document.createElement("canvas");
+            canvas.className = "vp-dust";
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return onDone();
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            vpDustCanvas = canvas;
+            vpCard.append(canvas);
+
+            const draw = (prog) => {
+                ctx.clearRect(0, 0, w, h);
+                for (let i = 0; i < particles.length; i++) {
+                    const p = particles[i];
+                    if (prog <= p.delay) {
+                        ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${p.a.toFixed(3)})`;
+                        ctx.fillRect(p.x, p.y, p.size, p.size);
+                        continue;
+                    }
+                    const u = Math.min(1, (prog - p.delay) / Math.max(0.18, 1 - p.delay));
+                    const alpha = p.a * (1 - u) * (1 - u * 0.35);
+                    if (alpha <= 0.015) continue;
+                    const ease = u * u;
+                    const px = p.x + p.vx * ease + Math.sin(u * 5 + p.phase) * p.curl * u;
+                    const py = p.y + p.vy * ease;
+                    const sz = p.size * (1 - u * 0.45);
+                    const warm = u * 0.55;
+                    const r = Math.round(p.r + (214 - p.r) * warm);
+                    const g = Math.round(p.g + (168 - p.g) * warm);
+                    const b = Math.round(p.b + (92 - p.b) * warm);
+                    ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+                    ctx.fillRect(px, py, sz, sz);
+                }
+            };
+
+            draw(0);
+            panelEl.style.opacity = "0";
+
+            const duration = 1200;
+            const t0 = performance.now();
+            const tick = (now) => {
+                const prog = Math.min(1, (now - t0) / duration);
+                if (fadeCard && prog >= 0.55 && !promptEl.classList.contains("fading")) {
+                    promptEl.classList.add("fading");
+                }
+                draw(prog);
+                if (prog >= 1) {
+                    vpDustRaf = 0;
+                    vpDustCanvas?.remove();
+                    vpDustCanvas = null;
+                    panelEl.style.opacity = "";
+                    onDone();
+                    return;
+                }
+                vpDustRaf = requestAnimationFrame(tick);
+            };
+            vpDustRaf = requestAnimationFrame(tick);
+        };
+        const showClue = () => {
+            if (vpStage === "closed" || vpStage === "welcome") return;
+            clearPromptTimers();
+            vpStage = "clue";
+            vpQuote.hidden = true;
+            vpClue.hidden = false;
+            vpAnswer.focus({ preventScroll: true });
+        };
+        const openPrompt = () => {
+            clearPromptTimers();
+            vpStage = "quote";
+            promptEl.classList.remove("unlocked", "fading");
+            vpQuote.hidden = false;
+            vpClue.hidden = true;
+            vpWelcome.hidden = true;
+            vpClose.hidden = false;
+            vpDecline.hidden = !scoresUnlocked;
+            vpError.hidden = true;
+            vpAnswer.value = "";
+            vpCoin.classList.remove("flipped");
+            vpCoin.setAttribute("aria-pressed", "false");
+            vpCoin.setAttribute("aria-label", COIN_FRONT_LABEL);
+            const line1End = inkReveal(vpQuoteLine, QUOTE_TEXT, { startMs: 120, stepMs: 32 });
+            const quoteEnd = inkReveal(vpQuoteCite, QUOTE_CITE, { startMs: line1End + 220, stepMs: 32 });
+            promptEl.hidden = false;
+            if (still.matches) {
+                vpHoldTimer = setTimeout(showClue, 100);
+            } else {
+                vpHoldTimer = setTimeout(() => {
+                    snapDissolve(vpQuote, [vpQuoteLine, vpQuoteCite], { fadeCard: false, onDone: showClue });
+                }, quoteEnd + 1800);
+            }
+        };
+        const closePrompt = () => {
+            clearPromptTimers();
+            vpStage = "closed";
+            promptEl.hidden = true;
+            promptEl.classList.remove("unlocked", "fading");
+            vpQuote.hidden = false;
+            vpClue.hidden = true;
+            vpClose.hidden = false;
+            vpWelcome.hidden = true;
+            vpError.hidden = true;
+        };
+        const finishUnlock = () => {
+            if (vpStage !== "welcome") return;
+            clearPromptTimers();
+            closePrompt();
+            enterExplore(false);
+        };
         islandsEl.before(promptEl);
 
         // Silent Straw Hat mark shown beside Easter Egg scores with no tooltip or explanation.
@@ -2343,30 +2606,70 @@
             submitScore(lbNameInput.value, lbRun);
         });
         seaScoresBtn.addEventListener("click", () => {
-            promptEl.hidden = true;
+            closePrompt();
             if (lbCard.hidden) openLeaderboard(completedRun);
             else hideLeaderboard();
         });
-        const vpCoin = promptEl.querySelector(".vp-coin");
         vpCoin.addEventListener("click", () => {
             const flipped = vpCoin.classList.toggle("flipped");
             vpCoin.setAttribute("aria-pressed", String(flipped));
+            vpCoin.setAttribute("aria-label", flipped ? COIN_BACK_LABEL : COIN_FRONT_LABEL);
         });
-        promptEl.querySelector(".vp-close").addEventListener("click", () => {
-            promptEl.hidden = true;
-            vpError.hidden = true;
+        vpClose.addEventListener("click", () => {
+            closePrompt();
+        });
+        vpQuote.addEventListener("click", () => {
+            showClue();
+        });
+        vpWelcome.addEventListener("click", () => {
+            finishUnlock();
+        });
+        promptEl.addEventListener("click", (event) => {
+            if (event.target !== promptEl) return;
+            if (vpStage === "welcome") finishUnlock();
+            else closePrompt();
+        });
+        document.addEventListener("keydown", (event) => {
+            if (promptEl.hidden) return;
+            if (vpStage === "welcome") {
+                if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    finishUnlock();
+                }
+            } else if (vpStage === "quote" && (event.key === "Enter" || event.key === " ")) {
+                event.preventDefault();
+                showClue();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                closePrompt();
+            }
         });
         vpAnswer.addEventListener("input", () => {
             vpError.hidden = true;
         });
         vpForm.addEventListener("submit", (event) => {
             event.preventDefault();
+            if (vpStage === "welcome") return;
             const normalized = vpAnswer.value.toLowerCase().replace(/[^a-z]/g, "");
             if (hashCode(normalized) === GATE_HASH) {
+                clearPromptTimers();
+                vpStage = "welcome";
                 vpAnswer.value = "";
                 vpError.hidden = true;
-                promptEl.hidden = true;
-                enterExplore(false);
+                vpQuote.hidden = true;
+                vpClue.hidden = true;
+                vpClose.hidden = true;
+                const mainEnd = inkReveal(vpWelcomeMain, WELCOME_MAIN, { startMs: 120, stepMs: 30 });
+                const welcomeEnd = inkReveal(vpWelcomeHint, WELCOME_HINT, { startMs: mainEnd + 260, stepMs: 28 });
+                vpWelcome.hidden = false;
+                promptEl.classList.add("unlocked");
+                if (still.matches) {
+                    vpHoldTimer = setTimeout(finishUnlock, 120);
+                } else {
+                    vpHoldTimer = setTimeout(() => {
+                        snapDissolve(vpWelcome, [vpWelcomeMain, vpWelcomeHint], { fadeCard: true, onDone: finishUnlock });
+                    }, welcomeEnd + 2200);
+                }
             } else {
                 vpError.textContent = "Not today.";
                 vpError.hidden = false;
@@ -2404,7 +2707,7 @@
             try {
                 localStorage.setItem("projects-view", "islands");
             } catch {}
-            promptEl.hidden = true;
+            closePrompt();
             if (exploreMode) exitExplore();
             hideLeaderboard();
             hideReward();
@@ -2427,7 +2730,7 @@
             try {
                 localStorage.setItem("projects-view", "list");
             } catch {}
-            promptEl.hidden = true;
+            closePrompt();
             if (exploreMode) exitExplore();
             closeLog(false);
             applyCollapsed(true, { openBoard: false });
@@ -2437,9 +2740,8 @@
             sync();
         });
 
-        promptEl.querySelector(".vp-decline").addEventListener("click", () => {
-            promptEl.hidden = true;
-            seaScoresBtn.hidden = false;
+        vpDecline.addEventListener("click", () => {
+            closePrompt();
             openLeaderboard(completedRun);
         });
 
@@ -2452,6 +2754,8 @@
         function sync() {
             hud.hidden = !exploreMode;
             hud.dataset.secret = secretRun ? "true" : "";
+            seaScoresBtn.hidden = !scoresUnlocked;
+            vpDecline.hidden = !scoresUnlocked;
             toggleBtn.setAttribute("aria-checked", String(exploreMode));
             shuffleBtn.hidden = !exploreMode;
             islandsViewBtn.setAttribute("aria-pressed", String(!exploreMode && !collapsed));
@@ -2608,8 +2912,7 @@
         function enterExplore(fromSecret, code = "") {
             clearTimeout(collapseTimer);
             collapseTimer = 0;
-            promptEl.hidden = true;
-            seaScoresBtn.hidden = false;
+            closePrompt();
             hideReward();
             hideLeaderboard();
             runElapsedMs = 0;
@@ -2673,12 +2976,10 @@
         }
 
         emblemBtn.addEventListener("click", () => {
-            seaScoresBtn.hidden = false;
-            promptEl.hidden = !promptEl.hidden;
             if (!promptEl.hidden) {
-                vpAnswer.value = "";
-                vpError.hidden = true;
-                vpAnswer.focus({ preventScroll: true });
+                closePrompt();
+            } else {
+                openPrompt();
             }
         });
 
