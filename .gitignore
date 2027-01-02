@@ -1,5 +1,6 @@
-# The site built on your own computer
+# The site built on your own computer (CI builds and deploys blood/site/ to Cloudflare Pages)
 /public/
+/blood/site/
 
 # Installed for the browser tests
 /node_modules/

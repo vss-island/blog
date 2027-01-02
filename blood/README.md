@@ -4,8 +4,8 @@
 repository into the site. `theme.blood` decides how every page looks, and `bloodpress.toml` in the main folder holds the
 name, address and menu.
 
-- **To publish:** merge a post or any other change into `main`. GitHub builds and tests pull requests without committing
-  `site/`, then saves `site/` on `main` for Cloudflare Pages to publish.
+- **To publish:** merge a post or any other change into `main`. GitHub builds and tests pull requests, and deploys
+  `blood/site/` (with `functions/`) directly to Cloudflare Pages via Wrangler on `main` without committing `blood/site/`.
 - **To write a post:** add a file to `content/posts/`, starting like the ones there. `scene` picks its picture, `draft: true` hides it, and a post
   with a date in the future waits for the first build after that date.
 - **To put a picture above a post:** `cover:` with `image`, and if you like `alt` and `caption`, under it.
@@ -33,10 +33,9 @@ tests. GitHub runs them on pull requests and pushes to `main`, and a failure sto
 
 The scripts on the map are tested in Chrome, against the built site: `blood/bloodpress.sh build`, then
 `npm install && npm test`, in the main folder, with Node and Chrome installed. These tests are in `tests/`. GitHub runs
-them too, before it saves the site.
+them too, before it deploys the site.
 
-`layouts/_partials/` holds the drawings, the page frame, the greeting and the share buttons. If `site/` has a merge
-conflict, take either side: GitHub builds it again after the merge.
+`layouts/_partials/` holds the drawings, the page frame, the greeting and the share buttons.
 
 Blood and Bloodpress are very new and change often, so both are pinned: Bloodpress to a commit in `bloodpress.sh`, and
 Blood in `.github/workflows/build.yml`. To move to a newer Bloodpress, change that commit.
