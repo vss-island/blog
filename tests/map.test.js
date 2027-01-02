@@ -82,11 +82,10 @@ test("the ship sails past the islands one by one", async () => {
 });
 
 test("on a phone, a trip you chose isn't cut short when the page scrolls along", async () => {
-    const { page, close } = await open("/", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const sail = () =>
-        page.evaluate(() => {
-            for (let i = 0; i < 80 && !document.querySelector(".log:not([hidden])"); i++) window.frames60(10);
-        });
+    const { page, frames, close } = await open("/", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const sail = async () => {
+        for (let i = 0; i < 80 && (await page.locator(".log:visible").count()) === 0; i++) await frames(10);
+    };
     await island(page, "Bloodpress").scrollIntoViewIfNeeded();
     await island(page, "Bloodpress").locator("> a").tap();
     await sail();
