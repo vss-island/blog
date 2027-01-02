@@ -168,7 +168,11 @@
             const savedPint = localStorage.getItem("laughtale-pint");
             if (savedPint) laughTalePint = JSON.parse(savedPint);
         }
-        scoresUnlocked = localStorage.getItem("voyage-first-cleared") === "1" || kingUnlocked || Boolean(completedRun);
+        const firstCleared = localStorage.getItem("voyage-first-cleared") === "1";
+        scoresUnlocked = firstCleared || kingUnlocked || Boolean(completedRun);
+        if (completedRun && !firstCleared) {
+            localStorage.setItem("voyage-first-cleared", "1");
+        }
     } catch {}
     if (kingUnlocked) sea.classList.add("king");
     if (exploreMode && !runStart) runStart = performance.now();
@@ -1880,7 +1884,7 @@
         promptEl.setAttribute("aria-modal", "true");
         promptEl.setAttribute("aria-label", "Mini-game gate");
         promptEl.innerHTML = `
-            <div class="vp-card">
+            <div class="vp-card" tabindex="-1">
                 <button type="button" class="vp-close" aria-label="Close">×</button>
                 <blockquote class="vp-quote" title="Click to continue">
                     <span class="vp-quote-line">I am a Man of Fortune, and I must seek my Fortune</span>
@@ -1997,7 +2001,10 @@
         const WELCOME_MAIN = "You may now play this Easter game!";
         const WELCOME_HINT = "And always remember, you may find more things hidden within things.";
         const inkReveal = (el, text, { startMs = 0, stepMs = 32 } = {}) => {
-            el.setAttribute("aria-label", text);
+            el.removeAttribute("aria-label");
+            const sr = document.createElement("span");
+            sr.className = "vp-sr";
+            sr.textContent = text;
             const wrap = document.createElement("span");
             wrap.setAttribute("aria-hidden", "true");
             const chars = [...text];
@@ -2010,7 +2017,7 @@
                 span.textContent = ch;
                 wrap.append(span);
             });
-            el.replaceChildren(wrap);
+            el.replaceChildren(sr, wrap);
             return startMs + chars.length * stepMs;
         };
         let vpStage = "closed";
@@ -2181,6 +2188,10 @@
             vpClue.hidden = false;
             vpAnswer.focus({ preventScroll: true });
         };
+        const getPromptFocusable = () =>
+            [...promptEl.querySelectorAll('button:not([hidden]), input:not([hidden]), [href], [tabindex]:not([tabindex="-1"])')].filter(
+                (el) => !el.disabled && !el.closest("[hidden]") && el.getClientRects().length > 0
+            );
         const openPrompt = () => {
             clearPromptTimers();
             vpStage = "quote";
@@ -2198,15 +2209,16 @@
             const line1End = inkReveal(vpQuoteLine, QUOTE_TEXT, { startMs: 120, stepMs: 32 });
             const quoteEnd = inkReveal(vpQuoteCite, QUOTE_CITE, { startMs: line1End + 220, stepMs: 32 });
             promptEl.hidden = false;
+            vpCard.focus({ preventScroll: true });
             if (still.matches) {
-                vpHoldTimer = setTimeout(showClue, 100);
+                vpHoldTimer = setTimeout(showClue, 1800);
             } else {
                 vpHoldTimer = setTimeout(() => {
                     snapDissolve(vpQuote, [vpQuoteLine, vpQuoteCite], { fadeCard: false, onDone: showClue });
                 }, quoteEnd + 1800);
             }
         };
-        const closePrompt = () => {
+        const closePrompt = ({ restoreFocus = false } = {}) => {
             clearPromptTimers();
             vpStage = "closed";
             promptEl.hidden = true;
@@ -2216,6 +2228,9 @@
             vpClose.hidden = false;
             vpWelcome.hidden = true;
             vpError.hidden = true;
+            if (restoreFocus && emblemBtn.isConnected) {
+                emblemBtn.focus({ preventScroll: true });
+            }
         };
         const finishUnlock = () => {
             if (vpStage !== "welcome") return;
@@ -2616,7 +2631,7 @@
             vpCoin.setAttribute("aria-label", flipped ? COIN_BACK_LABEL : COIN_FRONT_LABEL);
         });
         vpClose.addEventListener("click", () => {
-            closePrompt();
+            closePrompt({ restoreFocus: true });
         });
         vpQuote.addEventListener("click", () => {
             showClue();
@@ -2627,21 +2642,46 @@
         promptEl.addEventListener("click", (event) => {
             if (event.target !== promptEl) return;
             if (vpStage === "welcome") finishUnlock();
-            else closePrompt();
+            else closePrompt({ restoreFocus: true });
         });
         document.addEventListener("keydown", (event) => {
             if (promptEl.hidden) return;
+            if (event.key === "Tab") {
+                const focusable = getPromptFocusable();
+                if (!focusable.length) {
+                    event.preventDefault();
+                    vpCard.focus({ preventScroll: true });
+                    return;
+                }
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                const active = document.activeElement;
+                if (event.shiftKey) {
+                    if (active === first || active === vpCard || !promptEl.contains(active)) {
+                        event.preventDefault();
+                        last.focus({ preventScroll: true });
+                    }
+                } else if (active === last || !promptEl.contains(active)) {
+                    event.preventDefault();
+                    first.focus({ preventScroll: true });
+                }
+                return;
+            }
             if (vpStage === "welcome") {
                 if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     finishUnlock();
                 }
-            } else if (vpStage === "quote" && (event.key === "Enter" || event.key === " ")) {
+            } else if (
+                vpStage === "quote" &&
+                (event.key === "Enter" || event.key === " ") &&
+                !event.target?.closest?.("button, a, input, textarea, select")
+            ) {
                 event.preventDefault();
                 showClue();
             } else if (event.key === "Escape") {
                 event.preventDefault();
-                closePrompt();
+                closePrompt({ restoreFocus: true });
             }
         });
         vpAnswer.addEventListener("input", () => {
@@ -2664,7 +2704,7 @@
                 vpWelcome.hidden = false;
                 promptEl.classList.add("unlocked");
                 if (still.matches) {
-                    vpHoldTimer = setTimeout(finishUnlock, 120);
+                    vpHoldTimer = setTimeout(finishUnlock, 2200);
                 } else {
                     vpHoldTimer = setTimeout(() => {
                         snapDissolve(vpWelcome, [vpWelcomeMain, vpWelcomeHint], { fadeCard: true, onDone: finishUnlock });
@@ -2977,7 +3017,7 @@
 
         emblemBtn.addEventListener("click", () => {
             if (!promptEl.hidden) {
-                closePrompt();
+                closePrompt({ restoreFocus: true });
             } else {
                 openPrompt();
             }
