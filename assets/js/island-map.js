@@ -171,6 +171,7 @@
     let exploreMode = false;
     let preferredView = "islands";
     let secretRun = false;
+    let secretCode = "";
     let kingUnlocked = false;
     let gameUnlocked = false;
     let scoresUnlocked = false;
@@ -191,6 +192,11 @@
         exploreMode = localStorage.getItem("voyage-mode") === "on";
         preferredView = localStorage.getItem("projects-view") === "list" ? "list" : "islands";
         secretRun = localStorage.getItem("voyage-secret") === "1";
+        secretCode = sessionStorage.getItem("voyage-secret-code") ?? "";
+        if (secretRun && !secretCode) {
+            secretRun = false;
+            localStorage.removeItem("voyage-secret");
+        }
         kingUnlocked = localStorage.getItem("grandline-reward") === "1";
         bestBounty = parseInt(localStorage.getItem("grandline-bounty"), 10) || 0;
         if (exploreMode) {
@@ -220,12 +226,12 @@
                     };
                 }
             } catch {}
-            if (secretRun || Boolean(completedRun?.secret)) {
+            const savedPintRaw = localStorage.getItem("laughtale-pint");
+            if (secretRun || Boolean(completedRun?.secret) || savedPintRaw) {
                 laughTaleUnlocked = localStorage.getItem("laughtale-unlocked") === "1";
                 const savedFact = localStorage.getItem("laughtale-fact");
                 if (savedFact) laughTaleFact = JSON.parse(savedFact);
-                const savedPint = localStorage.getItem("laughtale-pint");
-                if (savedPint) laughTalePint = JSON.parse(savedPint);
+                if (savedPintRaw) laughTalePint = JSON.parse(savedPintRaw);
             }
         }
         const firstCleared = localStorage.getItem("voyage-first-cleared") === "1";
@@ -254,6 +260,14 @@
         gameUnlocked = true;
         try {
             localStorage.setItem("voyage-unlocked", "1");
+        } catch {}
+    };
+
+    const saveSecretCode = (code) => {
+        secretCode = code || "";
+        try {
+            if (secretCode) sessionStorage.setItem("voyage-secret-code", secretCode);
+            else sessionStorage.removeItem("voyage-secret-code");
         } catch {}
     };
 
@@ -766,6 +780,7 @@
             };
             saveCompletedRun();
             unlockScores();
+            unlockGame();
         }
         if (secretRun && !wasCollapsed && exploreMode) {
             pose.showReward(completedRun);
@@ -2985,6 +3000,7 @@
             unmountLaughTale();
             exploreMode = false;
             secretRun = false;
+            saveSecretCode("");
             tokenGen++;
             runToken = "";
             completedRun = null;
@@ -3224,6 +3240,12 @@
         function enterExplore(fromSecret, code = "") {
             clearTimeout(collapseTimer);
             collapseTimer = 0;
+            if (fromSecret) {
+                if (code) saveSecretCode(code);
+                if (!secretCode) fromSecret = false;
+            } else {
+                saveSecretCode("");
+            }
             closePrompt();
             hideReward();
             hideLeaderboard();
@@ -3250,7 +3272,7 @@
                 fog.resize();
                 fog.sync();
                 sync();
-                requestRunToken(fromSecret ? code : "");
+                requestRunToken(secretRun ? secretCode : "");
                 burstSplash();
                 showToast(
                     secretRun
@@ -3278,7 +3300,7 @@
             fog.resize();
             fog.sync();
             sync();
-            requestRunToken(fromSecret ? code : "");
+            requestRunToken(secretRun ? secretCode : "");
             burstSplash();
             showToast(
                 secretRun
@@ -3363,7 +3385,7 @@
             fog.resize();
             fog.sync();
             sync();
-            requestRunToken("");
+            requestRunToken(secretRun ? secretCode : "");
             burstSplash();
         });
 
@@ -3502,7 +3524,9 @@
     if (collapsed && exploreMode) {
         if (laughTaleUnlocked) mountLaughTale();
         pose.openLeaderboard(completedRun);
-    } else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) pose.requestRunToken("");
+    } else if (exploreMode && !runToken && runElapsedMs === 0 && sailedPx === 0) {
+        pose.requestRunToken(secretRun ? secretCode : "");
+    }
 
     new ResizeObserver(chart).observe(sea);
     islands.forEach((island) => visible.observe(island));

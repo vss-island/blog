@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { signRunToken } from "../cloudflare/leaderboard.js";
 import {
+    didWinLegacyPintJackpot,
     handlePintClaimRequest,
     PINTWISE_API_URL,
     PINTWISE_URL,
@@ -333,6 +334,33 @@ test("handlePintClaimRequest requires Laugh Tale claimToken, validates name, cal
         },
     });
     assert.equal(dupRes.status, 409);
+});
+
+test("legacy deterministic jackpot winners can still claim using their original run token", async () => {
+    const env = makeEnv();
+    env.LEADERBOARD_DB.facts.push({ id: 1, title: "Legacy", body: "Old win." });
+    const now = Date.now();
+    let legacyId = "";
+    for (let i = 0; i < 5_000 && !legacyId; i++) {
+        const candidate = `legacy-win-${i}`;
+        if (await didWinLegacyPintJackpot(candidate, SECRET)) legacyId = candidate;
+    }
+    assert.ok(legacyId, "found a deterministic legacy winning token id");
+
+    // Old normal-run winners had secret:false and no laughTale flag.
+    const legacyTok = await signRunToken({ id: legacyId, startedAt: now - 25_000, secret: false }, SECRET);
+    const legacyRes = await handlePintClaimRequest({
+        request: makeReq("/api/rewards/pint-claim", "POST", { token: legacyTok, name: "Old Winner" }),
+        env,
+        fetchImpl: async () =>
+            new Response(JSON.stringify({ id: "pint-legacy" }), {
+                status: 201,
+                headers: { "content-type": "application/json" },
+            }),
+    });
+    assert.equal(legacyRes.status, 201);
+    assert.equal((await legacyRes.json()).winnerName, "Old Winner");
+    assert.equal(env.LEADERBOARD_DB.pintClaims.get(legacyId).pintwise_id, "pint-legacy");
 });
 
 function makePintwiseD1({ failInsert = false } = {}) {

@@ -330,10 +330,164 @@ test("completing a secret Easter Egg run awards the Pirate King crest and shows 
     await page.locator(".reward-close").click();
     assert.equal(await page.locator(".reward-card").isVisible(), false);
 
+    // A riddle-free secret completion also unlocks direct Explore after leaving Explore mode.
+    assert.equal(await page.evaluate(() => localStorage.getItem("voyage-unlocked")), "1");
+    await page.locator('.sea-view-btn[data-view="list"]').click();
+    await frames(2);
+    assert.equal(await page.locator(".sea-emblem").isVisible(), false, "emblem stays hidden after secret completion");
+    assert.equal(await page.locator('.sea-view-btn[data-view="explore"]').isVisible(), true, "Explore tab stays available");
+
     // Pirate King crest persists after reload.
     await page.reload();
     await page.locator(".ship.ready").waitFor({ state: "attached" });
     assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("king")), true);
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+const SECRET_KEYS_CODE = "o|n|e|p|i|e|c|e";
+
+async function completeLastIslandFast(page) {
+    const spot = await page.evaluate(() => {
+        const sea = document.querySelector(".sea").getBoundingClientRect();
+        const el = document.querySelector('.island[data-name="Bloodpress"] a').getBoundingClientRect();
+        return { x: el.left + el.width / 2 - sea.left, y: el.top + el.height / 2 - sea.top };
+    });
+    await page.evaluate(({ x, y }) => {
+        const sea = document.querySelector(".sea");
+        const box = sea.getBoundingClientRect();
+        sea.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+    }, spot);
+}
+
+test("Sail again restarts a secret run with the verified code and can finish at Laugh Tale", async () => {
+    const { page, frames, errors, close } = await open("/");
+    const startBodies = [];
+    let tokenNo = 0;
+    await page.route("**/api/leaderboard/start", async (route) => {
+        const body = route.request().postDataJSON();
+        startBodies.push(body);
+        tokenNo++;
+        const secret = body?.code === SECRET_KEYS_CODE;
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: `${secret ? "secret" : "normal"}-restart-tok-${tokenNo}.sig` }),
+        });
+    });
+    let laughTaleBody = null;
+    await page.route("**/api/rewards/laugh-tale", async (route) => {
+        laughTaleBody = route.request().postDataJSON();
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+                ok: true,
+                fact: { id: 1, title: "Restart", body: "Secret again." },
+                pintJackpot: { won: false },
+            }),
+        });
+    });
+
+    await startSecretGame(page);
+    await frames(4);
+    for (let i = 0; i < 40; i++) {
+        if (startBodies.length >= 1) break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(startBodies[0]?.code, SECRET_KEYS_CODE);
+    const firstToken = await page.evaluate(() => localStorage.getItem("voyage-token"));
+    assert.equal(firstToken, "secret-restart-tok-1.sig");
+
+    await page.addInitScript((names) => {
+        if (sessionStorage.getItem("test-slow-secret-restart") === "1") return;
+        sessionStorage.setItem("test-slow-secret-restart", "1");
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "35000");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+
+    await completeLastIslandFast(page);
+    await page.evaluate(() => {
+        for (let i = 0; i < 160; i++) {
+            window.frames60(5);
+            if (document.querySelector(".sea").classList.contains("collapsed")) break;
+            const closeBtn = [...document.querySelectorAll(".log-close")].find((el) => el.offsetParent !== null);
+            if (closeBtn) closeBtn.click();
+        }
+    });
+    await page.locator(".reward-card").waitFor({ state: "visible" });
+
+    const beforeReplay = startBodies.length;
+    await page.locator(".reward-replay").click();
+    for (let i = 0; i < 40; i++) {
+        if (startBodies.length > beforeReplay) break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(startBodies.length, beforeReplay + 1, "Sail again requests a fresh run token");
+    assert.equal(startBodies.at(-1)?.code, SECRET_KEYS_CODE, "Sail again keeps the verified secret code");
+    assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "true");
+    let replayedToken = "";
+    for (let i = 0; i < 40; i++) {
+        replayedToken = await page.evaluate(() => localStorage.getItem("voyage-token") ?? "");
+        if (replayedToken === "secret-restart-tok-2.sig") break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(replayedToken, "secret-restart-tok-2.sig");
+
+    // Finish the restarted run under 30s: Laugh Tale must accept the freshly issued secret token.
+    await page.evaluate((names) => {
+        localStorage.setItem("revealed-islands", JSON.stringify(names));
+        localStorage.setItem("voyage-elapsed-ms", "12000");
+        localStorage.setItem("voyage-distance-px", "5500");
+    }, ISLANDS.slice(0, -1));
+    await page.reload();
+    await page.locator(".ship.ready").waitFor();
+    await frames(4);
+    await completeLastIslandFast(page);
+    for (let i = 0; i < 60; i++) {
+        await frames(15);
+        if (laughTaleBody) break;
+    }
+    assert.equal(laughTaleBody?.token, "secret-restart-tok-2.sig", "finished Sail again run uses its secret token");
+
+    assert.deepEqual(errors, []);
+    await close();
+});
+
+test("New sea during an active secret run keeps requesting a secret token with the verified code", async () => {
+    const { page, frames, errors, close } = await open("/");
+    const startBodies = [];
+    await page.route("**/api/leaderboard/start", async (route) => {
+        const body = route.request().postDataJSON();
+        startBodies.push(body);
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, token: body?.code ? "secret-shuffle-tok.sig" : "normal-shuffle-tok.sig" }),
+        });
+    });
+
+    await startSecretGame(page);
+    await frames(4);
+    for (let i = 0; i < 40; i++) {
+        if (startBodies.length >= 1) break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(startBodies[0]?.code, SECRET_KEYS_CODE);
+
+    const beforeShuffle = startBodies.length;
+    await page.locator(".hud-shuffle").click();
+    for (let i = 0; i < 40; i++) {
+        if (startBodies.length > beforeShuffle) break;
+        await page.waitForTimeout(25);
+    }
+    assert.equal(startBodies.length, beforeShuffle + 1, "New sea requests a fresh run token");
+    assert.equal(startBodies.at(-1)?.code, SECRET_KEYS_CODE, "New sea keeps the verified secret code");
+    assert.equal(await page.locator(".voyage-hud").getAttribute("data-secret"), "true");
+
     assert.deepEqual(errors, []);
     await close();
 });
