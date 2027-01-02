@@ -169,21 +169,43 @@ pub fn compact_svg(source: str) -> str {
 }
 
 /// Extracts `viewBox` value and inner markup from a `<svg ...>...</svg>` element.
+/// Returns `.None` if the root `<svg>` carries attributes other than `viewBox` and optional `aria-hidden`
+/// so shared icons with root presentation attributes (e.g. `fill="none"`) stay inline verbatim.
 priv fn split_svg_symbol(svg: str) -> Option<(str, str)> {
     let trimmed = svg.trim()
     if !trimmed.starts_with("<svg ") || !trimmed.ends_with("</svg>") { return .None }
     let gt: u64 = trimmed.find(">") ?? 0
     if gt == 0 || gt + 6 >= trimmed.len() { return .None }
     let open_tag = trimmed[0..gt]
-    let vb_pos: u64 = open_tag.find("viewBox=\"") ?? 0
-    let quote: str = if vb_pos > 0 { "\"" } else { "'" }
-    let key_pos: u64 = if vb_pos > 0 { vb_pos } else { open_tag.find("viewBox='") ?? 0 }
-    if key_pos == 0 { return .None }
-    let val_start: u64 = key_pos + 9
-    let rest = open_tag[val_start..open_tag.len()]
-    let val_len: u64 = rest.find(quote) ?? 0
-    if val_len == 0 { return .None }
-    let vb = rest[0..val_len].clone()
+    let bytes: [u8] = open_tag
+    let i: u64 = 4
+    let vb: str = ""
+    let has_vb: bool = false
+    while i < open_tag.len() {
+        while i < open_tag.len() && is_ws(bytes[i]) { i += 1 }
+        if i >= open_tag.len() { break }
+        let name_start: u64 = i
+        while i < open_tag.len() && bytes[i] != '=' && !is_ws(bytes[i]) { i += 1 }
+        let attr_name = open_tag[name_start..i]
+        if i >= open_tag.len() || bytes[i] != '=' { return .None }
+        i += 1
+        if i >= open_tag.len() || (bytes[i] != '"' && bytes[i] != '\'') { return .None }
+        let q: u8 = bytes[i]
+        i += 1
+        let val_start: u64 = i
+        while i < open_tag.len() && bytes[i] != q { i += 1 }
+        if i >= open_tag.len() { return .None }
+        let attr_val = open_tag[val_start..i]
+        i += 1
+        if attr_name == "viewBox" {
+            if has_vb || attr_val.is_empty() { return .None }
+            vb = attr_val.clone()
+            has_vb = true
+        } else if attr_name != "aria-hidden" {
+            return .None
+        }
+    }
+    if !has_vb { return .None }
     let inner = trimmed[gt + 1..trimmed.len() - 6].clone()
     .Some((vb, inner))
 }

@@ -279,11 +279,9 @@
     let layoutForce = false;
     let fontsLoadedAtInit = false;
     let wasm = sharedWasm.exports;
-    if (wasm) canvas.dataset.wasm = "blood";
     sharedWasm.promise.then((exp) => {
         if (!exp) return;
         wasm = exp;
-        canvas.dataset.wasm = "blood";
     });
     const seaScratch = {
         wordsPtr: 0, wordsCap: 0,
@@ -487,6 +485,7 @@
         }
 
         if (!usedWasm) {
+            delete canvas.dataset.wasm;
             const words = [];
             for (let i = 0; i < neededFloats; i += 4) {
                 words.push({ left: wordsView[i], right: wordsView[i + 1], top: wordsView[i + 2], bottom: wordsView[i + 3] });

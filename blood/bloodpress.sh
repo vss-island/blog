@@ -64,15 +64,11 @@ minify_site() {
     out_dir="$1"
     if [ ! -f blood/minify/package.blood ] || [ ! -d "$out_dir" ]; then return 0; fi
     build_minify
-    css_files=$(find "$out_dir/assets/css" -maxdepth 1 -type f -name '*.css' 2>/dev/null || true)
-    js_files=$(find "$out_dir/js" -maxdepth 1 -type f -name '*.js' 2>/dev/null || true)
-    if [ -n "$css_files" ]; then
-        # shellcheck disable=SC2086
-        "$home/minify" --css $css_files
+    if [ -d "$out_dir/assets/css" ]; then
+        find "$out_dir/assets/css" -maxdepth 1 -type f -name '*.css' -exec "$home/minify" --css {} +
     fi
-    if [ -n "$js_files" ]; then
-        # shellcheck disable=SC2086
-        "$home/minify" --js $js_files
+    if [ -d "$out_dir/js" ]; then
+        find "$out_dir/js" -maxdepth 1 -type f -name '*.js' -exec "$home/minify" --js {} +
     fi
 }
 

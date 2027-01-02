@@ -9,8 +9,20 @@ priv fn is_css_punct(c: u8) -> bool {
     c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '>' || c == '~'
 }
 
-/// Minifies CSS by stripping `/* ... */` comments outside strings, collapsing whitespace,
-/// trimming space around structural punctuation (`{ } ; : , > ~`), and dropping trailing `;` before `}`.
+priv fn is_css_ident(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '%' || c == '#' || c >= 128u8
+}
+
+priv fn can_start_regex(prev_sig: u8) -> bool {
+    prev_sig == 0 || prev_sig == '=' || prev_sig == '(' || prev_sig == '[' || prev_sig == ',' ||
+    prev_sig == ':' || prev_sig == ';' || prev_sig == '!' || prev_sig == '&' || prev_sig == '|' ||
+    prev_sig == '?' || prev_sig == '{' || prev_sig == '}' || prev_sig == '~' || prev_sig == '^' ||
+    prev_sig == '+' || prev_sig == '-' || prev_sig == '*' || prev_sig == '%' || prev_sig == '<' || prev_sig == '>'
+}
+
+/// Minifies CSS by stripping `/* ... */` comments outside strings, preserving minimal token
+/// boundaries (e.g. `@media/**/screen`), collapsing whitespace, trimming space around structural
+/// punctuation (`{ } ; : , > ~`), and dropping trailing `;` before `}`.
 /// Spaces around `+` and `-` are intentionally preserved so `calc(...)` expressions stay valid.
 pub fn minify_css(src: str) -> str {
     let n: u64 = src.len()
@@ -45,6 +57,10 @@ pub fn minify_css(src: str) -> str {
                 i += 1
             }
             i = if i + 2 <= n { i + 2 } else { n }
+            if !pending_ws && is_css_ident(last_out) && i < n && is_css_ident(bytes[i]) {
+                out.push_str("/**/")
+                last_out = '/'
+            }
             continue
         }
 
@@ -73,10 +89,6 @@ pub fn minify_css(src: str) -> str {
             paren_depth -= 1
         }
 
-        // Preserve space around `:` inside selectors? No, safe except wait for pseudo-class descendants:
-        // keep space BEFORE `:` if preceded by `)` or identifier? Wait: `.a :hover` vs `.a:hover`!
-        // Safe rule: strip space AFTER `:`, strip space BEFORE `:` ONLY inside a declaration block or when immediately after identifier?
-        // Actually in CSS `.foo :hover` (with space) is a descendant selector! So ONLY drop space before `:` inside `{...}` declarations.
         if c == '}' {
             pending_ws = false
             if out.len() > 0 && last_out == ';' {
@@ -103,19 +115,23 @@ pub fn minify_css(src: str) -> str {
 }
 
 /// Safe line-preserving JS compactor:
-/// - Tracks strings (`'...'`, `"..."`), template literals (`` `...` `` with nested `${...}`), and `/* ... */` only outside template text.
+/// - Tracks strings (`'...'`, `"..."`), regex literals (`/.../`), line/block comments, and template
+///   literals (`` `...` `` with nested `${...}`).
 /// - Preserves template literal text verbatim (safe for GLSL shaders and inline HTML).
-/// - Outside template text, trims leading/trailing horizontal spaces/tabs and drops empty lines and full-line `//` comments.
+/// - Outside template text, trims leading/trailing horizontal spaces/tabs and drops empty lines
+///   and full-line `//` comments while preserving statement-ending newlines after closing backticks.
 pub fn minify_js_safe(src: str) -> str {
     let n: u64 = src.len()
     if n == 0 { return "" }
     let bytes: [u8] = src
     let out = std.bytes.Bytes.with_capacity(n)
-    // Stack of open brace depths for active `${...}` interpolations inside template literals.
     let interp_stack: Vec<u64> = []
     let brace_depth: u64 = 0
     let in_template: bool = false
     let in_quote: u8 = 0
+    let in_block_comment: bool = false
+    let at_line_start: bool = true
+    let prev_sig: u8 = 0
     let i: u64 = 0
 
     while i < n {
@@ -129,6 +145,8 @@ pub fn minify_js_safe(src: str) -> str {
             }
             if c == '`' {
                 in_template = false
+                at_line_start = false
+                prev_sig = '`'
                 i += 1
                 continue
             }
@@ -137,6 +155,8 @@ pub fn minify_js_safe(src: str) -> str {
                 interp_stack.push(brace_depth)
                 brace_depth += 1
                 in_template = false
+                at_line_start = false
+                prev_sig = '{'
                 i += 2
                 continue
             }
@@ -144,36 +164,84 @@ pub fn minify_js_safe(src: str) -> str {
             continue
         }
 
-        // Start of a code segment (line-by-line until `\n` or entering template text).
         let line_start: u64 = i
-        if in_quote == 0 {
+        if at_line_start && !in_block_comment && in_quote == 0 {
             while line_start < n && (bytes[line_start] == ' ' || bytes[line_start] == '\t') {
                 line_start += 1
             }
-        }
-        // Check empty line or full-line `//` comment when not continuing a quote.
-        if in_quote == 0 && (line_start >= n || bytes[line_start] == '\n' || bytes[line_start] == '\r') {
-            i = line_start
-            if i < n && bytes[i] == '\r' { i += 1 }
-            if i < n && bytes[i] == '\n' { i += 1 }
-            continue
-        }
-        if in_quote == 0 && line_start + 1 < n && bytes[line_start] == '/' && bytes[line_start + 1] == '/' {
-            i = line_start + 2
-            while i < n && bytes[i] != '\n' { i += 1 }
-            if i < n { i += 1 }
-            continue
+            if line_start >= n || bytes[line_start] == '\n' || bytes[line_start] == '\r' {
+                i = line_start
+                if i < n && bytes[i] == '\r' { i += 1 }
+                if i < n && bytes[i] == '\n' { i += 1 }
+                continue
+            }
+            if line_start + 1 < n && bytes[line_start] == '/' && bytes[line_start + 1] == '/' {
+                i = line_start + 2
+                while i < n && bytes[i] != '\n' { i += 1 }
+                if i < n { i += 1 }
+                continue
+            }
+        } else if !at_line_start && !in_block_comment && in_quote == 0 {
+            // Right after a closing template literal backtick or interpolation, preserve line breaks.
+            let ws_end: u64 = line_start
+            while ws_end < n && (bytes[ws_end] == ' ' || bytes[ws_end] == '\t' || bytes[ws_end] == '\r') {
+                ws_end += 1
+            }
+            if ws_end < n && bytes[ws_end] == '\n' {
+                out.push_byte('\n')
+                at_line_start = true
+                i = ws_end + 1
+                continue
+            }
         }
 
         let j: u64 = line_start
         let last_non_ws: u64 = line_start
         let saw_template_break: bool = false
         let end_of_code: u64 = n
+        let in_line_comment: bool = false
+        let in_regex: bool = false
+        let in_regex_class: bool = false
+
         while j < n {
             let c: u8 = bytes[j]
             if c == '\n' {
                 end_of_code = j
                 break
+            }
+            if in_block_comment {
+                if c == '*' && j + 1 < n && bytes[j + 1] == '/' {
+                    in_block_comment = false
+                    j += 2
+                    last_non_ws = j
+                    continue
+                }
+                if c != ' ' && c != '\t' && c != '\r' { last_non_ws = j + 1 }
+                j += 1
+                continue
+            }
+            if in_line_comment {
+                if c != ' ' && c != '\t' && c != '\r' { last_non_ws = j + 1 }
+                j += 1
+                continue
+            }
+            if in_regex {
+                if c == '\\' && j + 1 < n {
+                    j += 2
+                    last_non_ws = j
+                    continue
+                }
+                if c == '[' {
+                    in_regex_class = true
+                } else if c == ']' {
+                    in_regex_class = false
+                } else if c == '/' && !in_regex_class {
+                    in_regex = false
+                    prev_sig = '/'
+                }
+                j += 1
+                last_non_ws = j
+                continue
             }
             if in_quote != 0 {
                 if c == '\\' && j + 1 < n {
@@ -181,7 +249,29 @@ pub fn minify_js_safe(src: str) -> str {
                     last_non_ws = j
                     continue
                 }
-                if c == in_quote { in_quote = 0 }
+                if c == in_quote {
+                    in_quote = 0
+                    prev_sig = c
+                }
+                j += 1
+                last_non_ws = j
+                continue
+            }
+            if c == '/' && j + 1 < n && bytes[j + 1] == '/' {
+                in_line_comment = true
+                j += 2
+                last_non_ws = j
+                continue
+            }
+            if c == '/' && j + 1 < n && bytes[j + 1] == '*' {
+                in_block_comment = true
+                j += 2
+                last_non_ws = j
+                continue
+            }
+            if c == '/' && can_start_regex(prev_sig) {
+                in_regex = true
+                in_regex_class = false
                 j += 1
                 last_non_ws = j
                 continue
@@ -217,18 +307,21 @@ pub fn minify_js_safe(src: str) -> str {
             }
             if c != ' ' && c != '\t' && c != '\r' {
                 last_non_ws = j + 1
+                prev_sig = c
             }
             j += 1
         }
 
         if saw_template_break {
             out.push_bytes(bytes[line_start..end_of_code])
+            at_line_start = false
             i = end_of_code
         } else {
             if last_non_ws > line_start {
                 out.push_bytes(bytes[line_start..last_non_ws])
                 if end_of_code < n { out.push_byte('\n') }
             }
+            at_line_start = true
             i = if end_of_code < n { end_of_code + 1 } else { n }
         }
     }

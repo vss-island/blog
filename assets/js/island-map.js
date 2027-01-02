@@ -1821,17 +1821,18 @@
         function ensureTrailWasm() {
             if (!wasmEngine) return false;
             if (trailPtr && dirtyPtr) return true;
+            const tPtr = trailPtr || (wasmEngine.blood_alloc(TRAIL_BYTES, 16) >>> 0);
+            if (!tPtr) return false;
+            const dPtr = dirtyPtr || (wasmEngine.blood_alloc(16, 16) >>> 0);
+            if (!dPtr) {
+                if (!trailPtr) wasmEngine.blood_free(tPtr, TRAIL_BYTES);
+                return false;
+            }
             if (!trailPtr) {
-                const ptr = wasmEngine.blood_alloc(TRAIL_BYTES, 16) >>> 0;
-                if (!ptr) return false;
-                new Uint8Array(wasmEngine.memory.buffer, ptr, TRAIL_BYTES).set(trailData);
-                trailPtr = ptr;
+                new Uint8Array(wasmEngine.memory.buffer, tPtr, TRAIL_BYTES).set(trailData);
+                trailPtr = tPtr;
             }
-            if (!dirtyPtr) {
-                const ptr = wasmEngine.blood_alloc(16, 16) >>> 0;
-                if (!ptr) return false;
-                dirtyPtr = ptr;
-            }
+            if (!dirtyPtr) dirtyPtr = dPtr;
             return true;
         }
 
@@ -2092,6 +2093,7 @@
                     if (y0 < dirtyY0) dirtyY0 = y0;
                     if (y1 > dirtyY1) dirtyY1 = y1;
                     trailDirty = true;
+                    canvas.dataset.fogStampWasm = "blood";
                 }
                 return;
             }

@@ -391,12 +391,13 @@ test("Sail again restarts a secret run with the verified code and can finish at 
 
     await startSecretGame(page);
     await frames(4);
+    let firstToken = null;
     for (let i = 0; i < 40; i++) {
-        if (startBodies.length >= 1) break;
+        firstToken = await page.evaluate(() => localStorage.getItem("voyage-token"));
+        if (startBodies.length >= 1 && firstToken) break;
         await page.waitForTimeout(25);
     }
     assert.equal(startBodies[0]?.code, SECRET_KEYS_CODE);
-    const firstToken = await page.evaluate(() => localStorage.getItem("voyage-token"));
     assert.equal(firstToken, "secret-restart-tok-1.sig");
 
     await page.addInitScript((names) => {

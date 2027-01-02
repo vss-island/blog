@@ -275,3 +275,16 @@ test "home_page deduplicates repeated tool icons into an SVG symbol sprite" {
     assert !out.contains("<symbol id=\"tool-go\"")
     assert out.contains("<circle cx=\"10\" cy=\"10\" r=\"5\"/>")
 }
+
+test "home_page keeps repeated tool icons inline when root SVG has presentation attributes" {
+    let art = small_art()
+    art.tools.insert("rust", "<svg viewBox=\"0 0 10 10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M0 0\"/></svg>")
+    let p1 = a_project("One", "")
+    p1.uses = ["Rust"]
+    let p2 = a_project("Two", "")
+    p2.uses = ["Rust"]
+    let groups: Vec<Group> = [Group { name: "agents", projects: [p1, p2] }]
+    let out = home_page(Shell { site: small_site([], []), art, groups })
+    assert !out.contains("<symbol id=\"tool-rust\"")
+    assert out.contains("fill=\"none\"")
+}

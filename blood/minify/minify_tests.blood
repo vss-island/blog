@@ -1,10 +1,11 @@
 /// Native unit tests for the Blood CSS and safe JS minifier.
 namespace minify
 
-test "minify_css strips comments, whitespace, and trailing semicolons while keeping calc and strings" {
-    let raw = "/* header */\n.sea {\n  padding: calc(50vw - var(--width) / 2);\n  content: \"/* keep */  \";\n  color: red;\n}\n.a :hover { opacity: 0.5; }\n"
+test "minify_css strips comments, whitespace, and trailing semicolons while keeping calc, strings, and token boundaries" {
+    let raw = "/* header */\n@media/**/screen { .a/**/.b { color: red; } }\n.sea {\n  padding: calc(50vw - var(--width) / 2);\n  content: \"/* keep */  \";\n  color: red;\n}\n.a :hover { opacity: 0.5; }\n"
     let out = minify_css(raw)
     assert !out.contains("/* header */")
+    assert out.contains("@media/**/screen{.a.b{color:red}}")
     assert out.contains("content:\"/* keep */  \"") || out.contains("content: \"/* keep */  \"")
     assert out.contains("calc(50vw - var(--width) / 2)")
     assert out.contains("color:red}")
@@ -30,4 +31,26 @@ test "minify_js_safe preserves GLSL shaders, URLs, and regexes while stripping c
     assert out.contains("#version 300 es\n        precision highp float;")
     assert out.contains(r#"const x = `${url}/a`;"#)
     assert !out.contains("\n\n")
+}
+
+test "minify_js_safe preserves newline after closing template literal" {
+    let raw = "const a = `x`\nconst b = 1;\n"
+    let out = minify_js_safe(raw)
+    assert out == "const a = `x`\nconst b = 1;\n"
+}
+
+test "minify_js_safe ignores quotes and backticks inside comments and regex literals" {
+    let raw = r#"const n = 0; // don't
+const s = `first
+  it's text
+  // keep text
+last`;
+const re = /`/;
+const t = `line
+      // keep regex text
+`;
+"#
+    let out = minify_js_safe(raw)
+    assert out.contains("  // keep text\n")
+    assert out.contains("      // keep regex text\n")
 }
