@@ -403,6 +403,7 @@
                 <h4 class="lt-fact-title"></h4>
                 <p class="lt-fact-body"></p>
             </div>
+            <p class="lt-hint" hidden>Word on the Grand Line is there's a deeper secret here — try typing a certain treasure's name before your next voyage.</p>
             <div class="lt-pint" hidden>
                 <p class="lt-pint-eyebrow">🍺 Laugh Tale Reward</p>
                 <h4 class="lt-pint-heading">Vikas owes you a drink!</h4>
@@ -421,6 +422,7 @@
     const laughTaleLog = laughTaleEl.querySelector(".log");
     const ltFactTitle = laughTaleEl.querySelector(".lt-fact-title");
     const ltFactBody = laughTaleEl.querySelector(".lt-fact-body");
+    const ltHintEl = laughTaleEl.querySelector(".lt-hint");
     const ltPintEl = laughTaleEl.querySelector(".lt-pint");
     const ltPintForm = laughTaleEl.querySelector(".lt-pint-form");
     const ltPintName = laughTaleEl.querySelector(".lt-pint-name");
@@ -505,6 +507,7 @@
     }
 
     function updateLaughTalePint(pint) {
+        ltHintEl.hidden = Boolean(pint?.won || secretRun || completedRun?.secret);
         renderPintWidget(
             { container: ltPintEl, form: ltPintForm, input: ltPintName, status: ltPintStatus },
             pint,
@@ -3588,7 +3591,7 @@
                 ? `Scroll through all ${islands.length} projects below or click any row for details.`
                 : kingUnlocked
                   ? `All ${islands.length} islands charted — scroll through the projects or click any row for details.`
-                  : `All ${islands.length} islands charted — scroll through the projects below. Rumor says a secret word unlocks Laugh Tale...`
+                  : `All ${islands.length} islands charted — scroll through the projects below. Rumor says a secret word unlocks Laugh Tale's true treasure...`
             : exploreMode
               ? phone.matches
                   ? "Follow the Log Pose — tap anywhere in the fog to sail."

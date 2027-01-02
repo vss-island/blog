@@ -1099,6 +1099,8 @@ test("finishing all 8 islands under 30s on a normal (1st easter) run unlocks Lau
     assert.equal(await page.locator("#log-laugh-tale").isVisible(), true);
     assert.equal(await page.locator(".lt-fact-title").textContent(), "Normal Fact");
     assert.equal(await page.locator(".lt-fact-body").textContent(), "You found Laugh Tale without the secret phrase.");
+    assert.equal(await page.locator("#log-laugh-tale .lt-hint").isVisible(), true, "2nd easter hint shown on normal Laugh Tale");
+    assert.match(await page.locator("#log-laugh-tale .lt-hint").textContent(), /Grand Line.*typing.*treasure/i);
     assert.equal(await page.locator("#log-laugh-tale .lt-pint").isVisible(), false, "no drink reward on normal run");
     assert.equal(await page.locator(".lt-pint-banner").isVisible(), false, "no drink banner on normal run");
 
@@ -1437,6 +1439,7 @@ test("reaching Laugh Tale on a 2nd easter run automatically grants a drink to lo
     }
 
     const ltPint = page.locator("#log-laugh-tale .lt-pint");
+    assert.equal(await page.locator("#log-laugh-tale .lt-hint").isVisible(), false, "2nd easter hint hidden on secret run");
     assert.equal(await ltPint.isVisible(), true, "automatic drink reward banner shown");
     assert.match(await ltPint.locator(".lt-pint-eyebrow").textContent(), /Laugh Tale Reward/);
     assert.doesNotMatch(await ltPint.textContent(), /1,000|jackpot/i);
