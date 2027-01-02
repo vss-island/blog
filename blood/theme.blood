@@ -35,6 +35,194 @@ pub struct Shell {
     pub groups: Vec<Group>
 }
 
+priv fn is_ws(c: u8) -> bool {
+    c == ' ' || c == '\n' || c == '\r' || c == '\t'
+}
+
+/// Lossless single-pass SVG compactor: strips XML comments, collapses inter-tag and repeated
+/// whitespace outside `<text>`, omits spaces before `>`/`/>`, and drops spaces before `-` in `d`.
+pub fn compact_svg(source: str) -> str {
+    let n: u64 = source.len()
+    if n == 0 { return "" }
+    let bytes: [u8] = source
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
+    let pending_ws: bool = false
+    let in_tag: bool = false
+    let in_quote: u8 = 0
+    let in_d: bool = false
+    let text_depth: u64 = 0
+    let last_out: u8 = 0
+
+    while i < n {
+        let c: u8 = bytes[i]
+        if in_quote != 0 {
+            if in_d && c == ' ' && i + 1 < n && bytes[i + 1] == '-' {
+                i += 1
+                continue
+            }
+            if is_ws(c) {
+                if text_depth > 0 {
+                    out.push_byte(c)
+                    last_out = c
+                } else {
+                    pending_ws = true
+                }
+                i += 1
+                continue
+            }
+            if pending_ws {
+                if !(in_d && c == '-') && last_out != 0 && last_out != ' ' {
+                    out.push_byte(' ')
+                    last_out = ' '
+                }
+                pending_ws = false
+            }
+            if c == in_quote {
+                in_quote = 0
+                in_d = false
+            }
+            out.push_byte(c)
+            last_out = c
+            i += 1
+            continue
+        }
+
+        if std.text.matches_at(source, i, "<!--") {
+            let end_rel: u64 = source[i + 4..n].find("-->") ?? (n - (i + 4))
+            i = if i + 4 + end_rel + 3 <= n { i + 4 + end_rel + 3 } else { n }
+            continue
+        }
+
+        if is_ws(c) {
+            if text_depth > 0 && !in_tag {
+                out.push_byte(c)
+                last_out = c
+            } else {
+                pending_ws = true
+            }
+            i += 1
+            continue
+        }
+
+        if c == '<' {
+            if text_depth > 0 && !in_tag {
+                // Keep whitespace before inline elements inside <text>.
+                pending_ws = false
+            } else {
+                // Drop inter-tag whitespace (e.g. `>   <`).
+                pending_ws = false
+            }
+            if std.text.matches_at(source, i, "<text") && i + 5 < n && (is_ws(bytes[i + 5]) || bytes[i + 5] == '>') {
+                text_depth += 1
+            } else if text_depth > 0 && std.text.matches_at(source, i, "</text") {
+                text_depth -= 1
+            }
+            in_tag = true
+            out.push_byte('<')
+            last_out = '<'
+            i += 1
+            continue
+        }
+
+        if c == '>' {
+            pending_ws = false
+            in_tag = false
+            out.push_byte('>')
+            last_out = '>'
+            i += 1
+            continue
+        }
+
+        if in_tag && c == '/' && i + 1 < n && bytes[i + 1] == '>' {
+            pending_ws = false
+            in_tag = false
+            out.push_byte('/')
+            out.push_byte('>')
+            last_out = '>'
+            i += 2
+            continue
+        }
+
+        if pending_ws {
+            if last_out != 0 && last_out != ' ' && last_out != '>' && last_out != '<' {
+                out.push_byte(' ')
+                last_out = ' '
+            }
+            pending_ws = false
+        }
+
+        if in_tag && (c == '"' || c == '\'') {
+            in_quote = c
+            in_d = i >= 2 && bytes[i - 1] == '=' && bytes[i - 2] == 'd' && (i == 2 || is_ws(bytes[i - 3]))
+            out.push_byte(c)
+            last_out = c
+            i += 1
+            continue
+        }
+
+        out.push_byte(c)
+        last_out = c
+        i += 1
+    }
+    (try out.to_str()).unwrap_or_else { move _ => source.clone() }
+}
+
+/// Extracts `viewBox` value and inner markup from a `<svg ...>...</svg>` element.
+priv fn split_svg_symbol(svg: str) -> Option<(str, str)> {
+    let trimmed = svg.trim()
+    if !trimmed.starts_with("<svg ") || !trimmed.ends_with("</svg>") { return .None }
+    let gt: u64 = trimmed.find(">") ?? 0
+    if gt == 0 || gt + 6 >= trimmed.len() { return .None }
+    let open_tag = trimmed[0..gt]
+    let vb_pos: u64 = open_tag.find("viewBox=\"") ?? 0
+    let quote: str = if vb_pos > 0 { "\"" } else { "'" }
+    let key_pos: u64 = if vb_pos > 0 { vb_pos } else { open_tag.find("viewBox='") ?? 0 }
+    if key_pos == 0 { return .None }
+    let val_start: u64 = key_pos + 9
+    let rest = open_tag[val_start..open_tag.len()]
+    let val_len: u64 = rest.find(quote) ?? 0
+    if val_len == 0 { return .None }
+    let vb = rest[0..val_len].clone()
+    let inner = trimmed[gt + 1..trimmed.len() - 6].clone()
+    .Some((vb, inner))
+}
+
+/// Deduplicates tool icons used by 2+ projects into an inline SVG `<symbol>` sprite.
+pub fn dedup_tools(projects: Vec<Project>, tools: Map<str, str>) -> (str, Map<str, str>) {
+    let counts: Map<str, u64> = Map.new()
+    let slugs: Vec<str> = []
+    for p in projects {
+        for tool in p.uses {
+            let slug = press.slugify(tool)
+            if counts.lookup(slug) is .Some(n) {
+                counts.insert(slug, n + 1)
+            } else {
+                counts.insert(slug.clone(), 1)
+                slugs.push(slug)
+            }
+        }
+    }
+    let symbols = ""
+    let out_tools: Map<str, str> = Map.new()
+    for slug in slugs {
+        let .Some(svg) = tools.lookup(slug) else { continue }
+        let n: u64 = counts.lookup(slug) ?? 0
+        if n >= 2 && split_svg_symbol(svg) is .Some((vb, inner)) {
+            symbols.push("<symbol id=\"tool-$slug\" viewBox=\"$vb\">$inner</symbol>")
+            out_tools.insert(slug.clone(), "<svg viewBox=\"$vb\" aria-hidden=\"true\"><use href=\"#tool-$slug\"/></svg>")
+        } else {
+            out_tools.insert(slug.clone(), svg.clone())
+        }
+    }
+    let sprite = if symbols.is_empty() {
+        ""
+    } else {
+        "<svg class=\"tool-sprite\" width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\"><defs>$symbols</defs></svg>"
+    }
+    (sprite, out_tools)
+}
+
 priv fn Shell.partial(shell: Shell, name: str) -> str { shell.site.partial(name) ?? "" }
 
 priv fn drawing(from: Map<str, str>, name: str, fallback: str) -> str {
@@ -130,7 +318,7 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
     for item in shell.site.config.menu {
         let active = if item.url == path { " class=\"active\"" } else { "" }
         let current = if item.url == path { " aria-current=\"page\"" } else { "" }
-        let icon = press.clean_svg(item.icon, shell.partial(item.icon), "").unwrap_or("").trim()
+        let icon = compact_svg(press.clean_svg(item.icon, shell.partial(item.icon), "").unwrap_or("").trim())
         menu.push("<li><a href=\"${item.url}\"$current>$icon<span$active>${press.escape_html(item.label)}</span></a></li>")
     }
     let home = path == "/"
@@ -154,9 +342,9 @@ priv fn wrap(shell: Shell, title: str, description: str, path: str, kind: str, e
 }
 
 /// What a project is built with, for the side of its card.
-priv fn use_list(project: Project, art: Art) -> str {
+priv fn use_list_with(project: Project, tools: Map<str, str>) -> str {
     let items = ""
-    for tool in project.uses { items.push("<li>${art.tools.lookup(press.slugify(tool)) ?? ""}<span>${press.escape_html(tool)}</span></li>") }
+    for tool in project.uses { items.push("<li>${tools.lookup(press.slugify(tool)) ?? ""}<span>${press.escape_html(tool)}</span></li>") }
     if items.is_empty() { "" } else { "<div class=\"log-uses\"><h4>Uses</h4><ul>$items</ul></div>" }
 }
 
@@ -169,7 +357,7 @@ priv fn credit(project: Project) -> str {
 }
 
 /// What an island tells you once the ship has arrived.
-priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
+priv fn log_card_with(project: Project, number: u64, count: u64, tools: Map<str, str>) -> str {
     let id = press.slugify(project.name)
     let name = press.escape_html(project.name)
     let site = if project.site.is_empty() { "" } else { "<a href=\"${press.escape_attr(project.site)}\">Project site</a>" }
@@ -177,7 +365,7 @@ priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
     <div class="log" id="log-$id" role="region" aria-labelledby="log-$id-name" tabindex="-1" hidden>
       <p class="log-number">Island $number of $count</p>
       <h3 id="log-$id-name">$name</h3>
-      ${use_list(project, art)}
+      ${use_list_with(project, tools)}
       <p>${press.escape_html(project.story)}</p>
       ${find_list(project)}
       <p class="log-links">$site<a href="${press.escape_attr(project.repo)}">GitHub</a><button type="button" class="log-next">Next island</button></p>
@@ -187,14 +375,17 @@ priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
     """
 }
 
+priv fn log_card(project: Project, number: u64, count: u64, art: Art) -> str {
+    log_card_with(project, number, count, art.tools)
+}
+
 // Water along the hull of the ship on the map, in the ship's own coordinates. The bow is on the right.
 pub const SPRAY: str = "<g class='spray'><path d='M176 214C192 204 198 184 212 168C218 160 228 158 236 162C228 164 226 170 230 176C238 172 248 174 252 180C244 180 240 186 244 192C254 190 262 196 264 204C254 200 250 208 240 212C222 219 196 219 176 214z'/><path d='M-26 212C-14 204-4 209 8 203C20 197 30 207 44 203C60 198 70 208 86 204C104 199 116 209 134 204C152 200 168 208 186 202C196 199 206 206 216 212C190 222 150 221 112 221C64 222 16 220-26 212z'/></g>"
 
 pub fn home_page(shell: Shell) -> str {
-    let art = shell.art.clone()
-    let posts = shell.site.posts.clone()
     let all: Vec<Project> = []
     for group in shell.groups { for p in group.projects { all.push(p.clone()) } }
+    let (tool_sprite, home_tools) = dedup_tools(all, shell.art.tools)
     let islands = ""
     for i in 0..all.len() {
         let p = all[i].clone()
@@ -203,24 +394,24 @@ pub fn home_page(shell: Shell) -> str {
             <li class="island" data-name="${press.escape_attr(p.name)}">
               <i class="way"></i><i class="way"></i>
               <a href="$link">
-                ${hover_art(p.island, art)}
+                ${hover_art(p.island, shell.art)}
                 <div class="island-text">
                   <h3>${press.escape_html(p.name)}</h3>
                   <p>${press.escape_html(p.summary)}</p>
                 </div>
               </a>
-              ${log_card(p, i + 1, all.len(), art)}
+              ${log_card_with(p, i + 1, all.len(), home_tools)}
             </li>
 
             """)
     }
     let rows = ""
-    for i in 0..std.num.min(posts.len(), shell.site.config.posts_per_home) { rows.push(post_row(posts[i], art)) }
+    for i in 0..std.num.min(shell.site.posts.len(), shell.site.config.posts_per_home) { rows.push(post_row(shell.site.posts[i], shell.art)) }
     let main = """
-        <div class="sea">
+        <div class="sea">$tool_sprite
           <svg class="sea-route" aria-hidden="true"><path/><path class="pulse"/></svg>
           <button type="button" class="ship" aria-label="Sail the ship with the arrow keys">
-            <svg viewBox="0 0 252 216" aria-hidden="true">${art.ship}$SPRAY</svg>
+            <svg viewBox="0 0 252 216" aria-hidden="true">${shell.art.ship}$SPRAY</svg>
           </button>
           <div class="sea-greeting">
         ${shell.partial("greeting.html")}
@@ -246,17 +437,15 @@ pub fn home_page(shell: Shell) -> str {
 }
 
 pub fn blog_page(shell: Shell, page: press.Page) -> str {
-    let art = shell.art.clone()
-    let posts = shell.site.posts.clone()
-    let main = page_top(page, art)
+    let main = page_top(page, shell.art)
     let year: i32 = 0
-    for post in posts {
+    for post in shell.site.posts {
         if post.date is .Some(date) && date.year != year {
             if year != 0 { main.push("</div></section>") }
             year = date.year
             main.push("\n<section class=\"year\"><h2 id=\"$year\">$year</h2><div>\n")
         }
-        main.push(post_row(post, art))
+        main.push(post_row(post, shell.art))
     }
     if year != 0 { main.push("</div></section>") }
     wrap(shell, page.title, page.description, page.path, "blog", "", main)
@@ -280,10 +469,9 @@ priv fn post_link(class: str, label: str, post: press.Page, art: Art) -> str {
 
 /// A post or a page. `newer` and `older` are the posts either side of it.
 pub fn single_page(shell: Shell, page: press.Page, newer: Option<press.Page>, older: Option<press.Page>) -> str {
-    let art = shell.art.clone()
     let nav = ""
-    if newer is .Some(post) { nav.push(post_link("prev", "Newer post", post, art)) }
-    if older is .Some(post) { nav.push(post_link("next", "Older post", post, art)) }
+    if newer is .Some(post) { nav.push(post_link("prev", "Newer post", post, shell.art)) }
+    if older is .Some(post) { nav.push(post_link("next", "Older post", post, shell.art)) }
     if !nav.is_empty() { nav = "<nav class=\"paginav\">$nav</nav>" }
     let tags = ""
     for tag in page.tags { tags.push("<li><a href=\"/tags/${tag_slug(shell.site, tag)}/\">${press.escape_html(tag)}</a></li>") }
@@ -297,10 +485,10 @@ pub fn single_page(shell: Shell, page: press.Page, newer: Option<press.Page>, ol
         ])
     }
     let kind = if page.is_post { "post-single" } else { "page-single" }
-    let beside = if page.is_post { voyage(art) } else { "" }
+    let beside = if page.is_post { voyage(shell.art) } else { "" }
     let main = """
         <article class="$kind">
-        ${page_top(page, art)}
+        ${page_top(page, shell.art)}
         <div class="post-read">
         <div class="post-content md-content">
         ${page.cover}${page.body}
@@ -341,9 +529,8 @@ priv fn post_details(shell: Shell, page: press.Page) -> str {
 
 /// A plain list of posts, for /posts/ and for each tag and category.
 pub fn list_page(shell: Shell, title: str, path: str, posts: Vec<press.Page>) -> str {
-    let art = shell.art.clone()
-    let main = "<header class=\"sea page-top\"><div><h1>${press.escape_html(title)}</h1></div>${hover_art("news-coo", art)}</header>\n"
-    for post in posts { main.push(post_row(post, art)) }
+    let main = "<header class=\"sea page-top\"><div><h1>${press.escape_html(title)}</h1></div>${hover_art("news-coo", shell.art)}</header>\n"
+    for post in posts { main.push(post_row(post, shell.art)) }
     wrap(shell, title, "$title - Vss Log", path, "list", "", main)
 }
 
@@ -377,7 +564,7 @@ priv fn drawings(site: press.Site, folder: str, ship: str, mut out: press.Output
     for file in site.partials_in("$folder/") {
         if !file.key.ends_with(".svg") { continue }
         match press.clean_svg("layouts/_partials/$folder/${file.key}", file.value, ship) {
-            .Ok(svg) => found.insert(file.key[0..file.key.len() - 4].clone(), svg),
+            .Ok(svg) => found.insert(file.key[0..file.key.len() - 4].clone(), compact_svg(svg)),
             .Err(problem) => out.fail_with(problem),
         }
     }
@@ -442,7 +629,7 @@ pub fn render(site: press.Site) -> press.Output {
     for name in ["sea", "island-map"] {
         if site.script(name).is_empty() { out.fail_with("assets/js/$name.js is missing") }
     }
-    let ship = press.clean_svg("layouts/_partials/ship.svg", site.partial("ship.svg") ?? "", "").unwrap_or("")
+    let ship = compact_svg(press.clean_svg("layouts/_partials/ship.svg", site.partial("ship.svg") ?? "", "").unwrap_or(""))
     let art = Art {
         islands: drawings(site, "islands", ship, mut out)
         scenes: drawings(site, "scenes", ship, mut out)

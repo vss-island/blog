@@ -1,9 +1,9 @@
-/// Exported C/WebAssembly entry points for the vsslog.dev browser engine.
+/// Exported C/WebAssembly entry points for the vsslog.dev browser engine (ABI v2).
 namespace voyage_web
 
 @export("voyage_abi_version")
 pub fn voyage_abi_version() -> u32 {
-    return 1u32
+    return 2u32
 }
 
 @export("voyage_hash_code")
@@ -36,6 +36,97 @@ pub fn voyage_snap_close(handle: u64) -> u32 {
     return snap_close(handle)
 }
 
+@export("voyage_sea_measure")
+pub fn voyage_sea_measure(width: f32, page_height: f32, mut out_counts: [u32]) -> u32 {
+    return sea_measure(width, page_height, mut out_counts)
+}
+
+@export("voyage_sea_build_dots")
+pub fn voyage_sea_build_dots(
+    width: f32,
+    page_height: f32,
+    depth: f32,
+    words: [f32],
+    mut out_spots: [f32],
+    mut out_row_y: [f32],
+    mut out_row_first: [u32],
+    mut out_counts: [u32],
+) -> u32 {
+    return sea_build_dots(width, page_height, depth, words, mut out_spots, mut out_row_y, mut out_row_first, mut out_counts)
+}
+
+@export("voyage_sea_build_calm")
+pub fn voyage_sea_build_calm(
+    width: f32,
+    depth: f32,
+    across: u32,
+    down: u32,
+    words: [f32],
+    mut out_levels: [u8],
+) -> u32 {
+    return sea_build_calm(width, depth, across, down, words, mut out_levels)
+}
+
+@export("voyage_fog_noise")
+pub fn voyage_fog_noise(size: u32, mut out_rg: [u8]) -> u32 {
+    return fog_build_noise(size, mut out_rg)
+}
+
+@export("voyage_fog_stamp")
+pub fn voyage_fog_stamp(
+    mut trail: [u8],
+    tw: u32,
+    th: u32,
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    mut dirty_rect: [u32],
+) -> u32 {
+    return fog_stamp_trail(mut trail, tw, th, cx, cy, rx, ry, mut dirty_rect)
+}
+
+@export("voyage_build_hunt_order")
+pub fn voyage_build_hunt_order(seed: u32, count: u32, mut out_order: [u32]) -> u32 {
+    return build_hunt_order(seed, count, mut out_order)
+}
+
+@export("voyage_scatter")
+pub fn voyage_scatter(
+    seed: u32,
+    arena_w: f64,
+    scatter_w: f64,
+    phone: u32,
+    wide: u32,
+    heights: [f64],
+    hunt_order: [u32],
+    mut out_xy: [f64],
+    mut out_meta: [f64],
+) -> u32 {
+    return scatter_islands(seed, arena_w, scatter_w, phone, wide, heights, hunt_order, mut out_xy, mut out_meta)
+}
+
+@export("voyage_route_sample")
+pub fn voyage_route_sample(way_xy: [f32], sample_px: f32, mut out_course_xy: [f32]) -> u32 {
+    return route_sample(way_xy, sample_px, mut out_course_xy)
+}
+
+@export("voyage_route_plot")
+pub fn voyage_route_plot(
+    course_xy: [f32],
+    course_len: u32,
+    from_x: f32,
+    from_y: f32,
+    to_x: f32,
+    to_y: f32,
+    explore: u32,
+    sample_px: f32,
+    mut out_way_xy: [f32],
+    mut out_marks: [f32],
+) -> u32 {
+    return route_plot(course_xy, course_len, from_x, from_y, to_x, to_y, explore, sample_px, mut out_way_xy, mut out_marks)
+}
+
 /// Reachability anchor referencing every `@export` so Blood's `cdylib` emitter retains and lowers them.
 @export("voyage_root")
 pub fn root(flag: u32) -> u32 {
@@ -50,6 +141,36 @@ pub fn root(flag: u32) -> u32 {
         let h: u64 = voyage_snap_open(sample, 1u32, 1u32, 1.0f32, 1u32)
         let _ = voyage_snap_step(h, 0.5f32, mut out_rgba, 1u32, 1u32)
         let _ = voyage_snap_close(h)
+
+        let counts: [u32; 2] = [0u32; 2]
+        let words: [f32; 4] = [0.0f32; 4]
+        let spots: [f32; 4] = [0.0f32; 4]
+        let row_y: [f32; 1] = [0.0f32; 1]
+        let row_first: [u32; 1] = [0u32; 1]
+        let levels: [u8; 4] = [0u8; 4]
+        let _ = voyage_sea_measure(100.0f32, 100.0f32, mut counts)
+        let _ = voyage_sea_build_dots(100.0f32, 100.0f32, 100.0f32, words, mut spots, mut row_y, mut row_first, mut counts)
+        let _ = voyage_sea_build_calm(100.0f32, 100.0f32, 2u32, 2u32, words, mut levels)
+
+        let rg: [u8; 2] = [0u8; 2]
+        let trail: [u8; 4] = [0u8; 4]
+        let dirty: [u32; 4] = [0u32; 4]
+        let _ = voyage_fog_noise(1u32, mut rg)
+        let _ = voyage_fog_stamp(mut trail, 2u32, 2u32, 1.0f32, 1.0f32, 1.0f32, 1.0f32, mut dirty)
+
+        let order: [u32; 1] = [0u32; 1]
+        let heights: [f64; 2] = [200.0, 200.0]
+        let xy: [f64; 4] = [0.0; 4]
+        let meta: [f64; 2] = [0.0; 2]
+        let _ = voyage_build_hunt_order(1u32, 2u32, mut order)
+        let _ = voyage_scatter(1u32, 1000.0, 192.0, 0u32, 1u32, heights, order, mut xy, mut meta)
+
+        let way: [f32; 4] = [0.0f32, 0.0f32, 10.0f32, 10.0f32]
+        let course: [f32; 4] = [0.0f32; 4]
+        let plot_out: [f32; 4] = [0.0f32; 4]
+        let marks: [f32; 2] = [0.0f32; 2]
+        let _ = voyage_route_sample(way, 6.0f32, mut course)
+        let _ = voyage_route_plot(course, 2u32, 0.0f32, 0.0f32, 10.0f32, 10.0f32, 1u32, 6.0f32, mut plot_out, mut marks)
     }
     return 0x5653534cu32
 }

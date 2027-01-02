@@ -23,7 +23,12 @@
 
     let docks = [];
     let middles = []; // The point of the route right in front of each island.
-    let course = []; // Points along the route, a fixed distance apart.
+    let course = []; // Points along the route, a fixed distance apart (JS fallback).
+    let courseXY = null; // Flat Float32Array [x0, y0, ...] when sampled by Blood WASM.
+    let courseLen = 0;
+    let wayPoints = null; // Flat Float32Array of .way coords for deferred/WASM sampling.
+    let courseDirty = false;
+    let mapReady = false;
     let pace = 0; // How fast the ship looks to be going, from 0 to 1.
     let bow = 0; // How far ahead of its middle the ship cuts the water. Negative when it faces west.
     let moved = 0; // When the ship last moved.
@@ -65,6 +70,20 @@
     };
 
     const buildHuntOrder = (s) => {
+        const count = islands.length;
+        if (wasmEngine && count > 1) {
+            const m = count - 1;
+            const ptr = wasmEngine.blood_alloc(m * 4, 16) >>> 0;
+            if (ptr) {
+                try {
+                    if (wasmEngine.voyage_build_hunt_order(s >>> 0, count, ptr, m) === m) {
+                        return Array.from(new Uint32Array(wasmEngine.memory.buffer, ptr, m));
+                    }
+                } finally {
+                    wasmEngine.blood_free(ptr, m * 4);
+                }
+            }
+        }
         const order = islands.map((_, i) => i).slice(1);
         const rng = mulberry32(s ^ 0x9e3779b9);
         for (let i = order.length - 1; i > 0; i--) {
@@ -79,7 +98,8 @@
     const LAUGH_TALE_MS = 30_000;
 
     // Compiled Blood WebAssembly engine (`blood/web/` -> `/wasm/voyage.wasm`).
-    const WASM_ABI_VERSION = 1;
+    // Reuses the shared instance preloaded by `sea.js` so the binary is fetched once per page.
+    const WASM_ABI_VERSION = 2;
     const WASM_URL = `/wasm/voyage.wasm?v=${WASM_ABI_VERSION}`;
     const REQUIRED_WASM_EXPORTS = [
         "blood_alloc",
@@ -91,9 +111,38 @@
         "voyage_snap_open",
         "voyage_snap_step",
         "voyage_snap_close",
+        "voyage_sea_measure",
+        "voyage_sea_build_dots",
+        "voyage_sea_build_calm",
+        "voyage_fog_noise",
+        "voyage_fog_stamp",
+        "voyage_build_hunt_order",
+        "voyage_scatter",
+        "voyage_route_sample",
+        "voyage_route_plot",
     ];
     let wasmEngine = null;
     let wasmNeedlePtr = 0;
+    const mapScratch = {
+        wayPtr: 0, wayCap: 0,
+        coursePtr: 0, courseCap: 0,
+        plotWayPtr: 0, plotWayCap: 0,
+        plotMarksPtr: 0, plotMarksCap: 0,
+    };
+    const ensureMapScratch = (keyPtr, keyCap, bytes) => {
+        if (!wasmEngine || bytes <= 0) return 0;
+        if (mapScratch[keyPtr] && mapScratch[keyCap] >= bytes) return mapScratch[keyPtr];
+        if (mapScratch[keyPtr]) {
+            wasmEngine.blood_free(mapScratch[keyPtr], mapScratch[keyCap]);
+            mapScratch[keyPtr] = 0;
+            mapScratch[keyCap] = 0;
+        }
+        const ptr = wasmEngine.blood_alloc(bytes, 16) >>> 0;
+        if (!ptr) return 0;
+        mapScratch[keyPtr] = ptr;
+        mapScratch[keyCap] = bytes;
+        return ptr;
+    };
     const textEncoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
     const withWasmBytes = (bytes, fn) => {
         if (!wasmEngine || !bytes.length) return null;
@@ -106,7 +155,26 @@
             wasmEngine.blood_free(ptr, bytes.length);
         }
     };
+    const attachWasmExports = (exports) => {
+        if (!exports || wasmEngine) return;
+        wasmNeedlePtr = exports.blood_alloc(8, 16) >>> 0;
+        wasmEngine = exports;
+        sea.dataset.wasm = "blood";
+        if (mapReady && !collapsed && courseDirty && wayPoints) sampleCourse({ allowSvgFallback: false });
+    };
     const loadVoyageWasm = async () => {
+        const shared = window.__voyageWasm;
+        if (shared && shared.abiVersion === WASM_ABI_VERSION) {
+            if (shared.exports) {
+                attachWasmExports(shared.exports);
+                return;
+            }
+            if (shared.promise) {
+                const exports = await shared.promise;
+                if (exports) attachWasmExports(exports);
+                return;
+            }
+        }
         if (typeof WebAssembly !== "object" || typeof fetch !== "function") return;
         try {
             const res = await fetch(WASM_URL);
@@ -122,9 +190,7 @@
             if (!(exports.memory instanceof WebAssembly.Memory)) return;
             if (!REQUIRED_WASM_EXPORTS.every((name) => typeof exports[name] === "function")) return;
             if (exports.voyage_abi_version() !== WASM_ABI_VERSION) return;
-            wasmNeedlePtr = exports.blood_alloc(8, 16) >>> 0;
-            wasmEngine = exports;
-            sea.dataset.wasm = "blood";
+            attachWasmExports(exports);
         } catch {}
     };
     loadVoyageWasm();
@@ -936,6 +1002,64 @@
         islandsEl.style.setProperty("--waterline", `${Math.round(scatterW * 0.8)}px`);
 
         const heights = islands.map((island) => island.querySelector("a")?.offsetHeight || baseCardH);
+        const nIslands = islands.length;
+        if (wasmEngine && nIslands >= 2 && huntOrder.length === nIslands - 1) {
+            const hBytes = nIslands * 8;
+            const oBytes = huntOrder.length * 4;
+            const xyBytes = nIslands * 2 * 8;
+            const metaBytes = 16;
+            const hPtr = wasmEngine.blood_alloc(hBytes, 16) >>> 0;
+            const oPtr = wasmEngine.blood_alloc(oBytes, 16) >>> 0;
+            const xyPtr = wasmEngine.blood_alloc(xyBytes, 16) >>> 0;
+            const metaPtr = wasmEngine.blood_alloc(metaBytes, 16) >>> 0;
+            if (hPtr && oPtr && xyPtr && metaPtr) {
+                try {
+                    const hView = new Float64Array(wasmEngine.memory.buffer, hPtr, nIslands);
+                    for (let i = 0; i < nIslands; i++) hView[i] = heights[i];
+                    const oView = new Uint32Array(wasmEngine.memory.buffer, oPtr, huntOrder.length);
+                    for (let i = 0; i < huntOrder.length; i++) oView[i] = huntOrder[i];
+                    const resCount = wasmEngine.voyage_scatter(
+                        seed >>> 0,
+                        arenaW,
+                        scatterW,
+                        phone.matches ? 1 : 0,
+                        wide ? 1 : 0,
+                        hPtr,
+                        nIslands,
+                        oPtr,
+                        huntOrder.length,
+                        xyPtr,
+                        nIslands * 2,
+                        metaPtr,
+                        2,
+                    );
+                    if (resCount === nIslands) {
+                        const xyView = new Float64Array(wasmEngine.memory.buffer, xyPtr, nIslands * 2);
+                        const metaView = new Float64Array(wasmEngine.memory.buffer, metaPtr, 2);
+                        islandsEl.style.setProperty("--arena-h", `${metaView[1]}px`);
+                        islandsEl.dataset.tourDistance = String(Math.round(metaView[0]));
+                        islandsEl.dataset.huntOrder = huntOrder.map((i) => islands[i].dataset.name).join(",");
+                        islandsEl.dataset.scatterEngine = "blood-wasm";
+                        islands.forEach((island, i) => {
+                            island.style.left = `${xyView[i * 2].toFixed(1)}px`;
+                            island.style.top = `${xyView[i * 2 + 1].toFixed(1)}px`;
+                        });
+                        return;
+                    }
+                } finally {
+                    wasmEngine.blood_free(hPtr, hBytes);
+                    wasmEngine.blood_free(oPtr, oBytes);
+                    wasmEngine.blood_free(xyPtr, xyBytes);
+                    wasmEngine.blood_free(metaPtr, metaBytes);
+                }
+            } else {
+                if (hPtr) wasmEngine.blood_free(hPtr, hBytes);
+                if (oPtr) wasmEngine.blood_free(oPtr, oBytes);
+                if (xyPtr) wasmEngine.blood_free(xyPtr, xyBytes);
+                if (metaPtr) wasmEngine.blood_free(metaPtr, metaBytes);
+            }
+        }
+        islandsEl.dataset.scatterEngine = "js";
         const leftPad = phone.matches ? 42 : Math.min(96, Math.max(36, Math.floor(arenaW * 0.08)));
         const rightPad = phone.matches ? 16 : 24;
         const maxX = Math.max(leftPad + 12, arenaW - scatterW - rightPad);
@@ -1207,7 +1331,53 @@
         islands.forEach((island) => island.classList.remove("passing"));
     }
 
+    function sampleCourse({ allowSvgFallback = true } = {}) {
+        if (wasmEngine && wayPoints && wayPoints.length >= 4) {
+            const wayPtr = ensureMapScratch("wayPtr", "wayCap", wayPoints.byteLength);
+            const initCapBytes = Math.max(mapScratch.courseCap || 0, 1024 * 8);
+            let cPtr = ensureMapScratch("coursePtr", "courseCap", initCapBytes);
+            if (wayPtr && cPtr) {
+                new Float32Array(wasmEngine.memory.buffer, wayPtr, wayPoints.length).set(wayPoints);
+                let capPts = mapScratch.courseCap >>> 3;
+                let got = wasmEngine.voyage_route_sample(wayPtr, wayPoints.length, SAMPLE, cPtr, capPts * 2);
+                if (got > capPts) {
+                    cPtr = ensureMapScratch("coursePtr", "courseCap", got * 8);
+                    if (cPtr) got = wasmEngine.voyage_route_sample(wayPtr, wayPoints.length, SAMPLE, cPtr, got * 2);
+                    else got = 0;
+                }
+                if (got >= 2) {
+                    const cFloats = got * 2;
+                    courseXY = new Float32Array(cFloats);
+                    courseXY.set(new Float32Array(wasmEngine.memory.buffer, cPtr, cFloats));
+                    courseLen = got;
+                    course = [];
+                    courseDirty = false;
+                    sea.dataset.routeEngine = "blood-wasm";
+                    return true;
+                }
+            }
+        }
+        if (!allowSvgFallback) return false;
+        const length = route.getTotalLength();
+        const parts = Math.max(1, Math.round(length / SAMPLE));
+        course = Array.from({ length: parts + 1 }, (_, i) => {
+            const { x, y } = route.getPointAtLength((length * i) / parts);
+            return { x, y };
+        });
+        courseXY = null;
+        courseLen = 0;
+        courseDirty = false;
+        sea.dataset.routeEngine = "svg";
+        return true;
+    }
+
+    function ensureCourse() {
+        if (!courseDirty && (courseLen > 0 || course.length > 0)) return;
+        sampleCourse({ allowSvgFallback: true });
+    }
+
     function chart() {
+        mapReady = true;
         if (collapsed) {
             const box = sea.getBoundingClientRect();
             seaTop = box.top + scrollY;
@@ -1244,12 +1414,13 @@
         }
         route.setAttribute("d", path);
         pulse.setAttribute("d", path);
-        const length = route.getTotalLength();
-        const parts = Math.max(1, Math.round(length / SAMPLE));
-        course = Array.from({ length: parts + 1 }, (_, i) => {
-            const { x, y } = route.getPointAtLength((length * i) / parts);
-            return { x, y };
-        });
+        wayPoints = new Float32Array(points.length * 2);
+        for (let i = 0; i < points.length; i++) {
+            wayPoints[i * 2] = points[i][0];
+            wayPoints[i * 2 + 1] = points[i][1];
+        }
+        courseDirty = true;
+        if (wasmEngine) sampleCourse({ allowSvgFallback: false });
 
         // A new layout moves the docks, so a ship at one moves with it.
         if (docked >= 0) {
@@ -1277,32 +1448,121 @@
     const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const smooth = (t) => t * t * (3 - 2 * t);
     const closest = (points, spot) => points.reduce((best, point, i) => (gap(point, spot) < gap(points[best], spot) ? i : best), 0);
+    const closestXY = (xy, len, spot) => {
+        let best = 0;
+        let dx0 = xy[0] - spot.x;
+        let dy0 = xy[1] - spot.y;
+        let bestD2 = dx0 * dx0 + dy0 * dy0;
+        for (let i = 1; i < len; i++) {
+            const dx = xy[i * 2] - spot.x;
+            const dy = xy[i * 2 + 1] - spot.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                best = i;
+            }
+        }
+        return best;
+    };
 
     // The way to a point: direct open-sea sailing in Explore mode, or along the snake route in Classic mode.
-    function plot(to) {
+    function plotPath(to) {
+        if (!exploreMode) ensureCourse();
+        if (wasmEngine && (exploreMode || (courseXY && courseLen > 0))) {
+            const cLen = exploreMode ? 0 : courseLen;
+            const cFloats = cLen * 2;
+            const cPtr = cFloats ? ensureMapScratch("coursePtr", "courseCap", cFloats * 4) : 0;
+            const initCapPts = Math.max(512, mapScratch.plotMarksCap >>> 2);
+            let wPtr = ensureMapScratch("plotWayPtr", "plotWayCap", initCapPts * 8);
+            let mPtr = ensureMapScratch("plotMarksPtr", "plotMarksCap", initCapPts * 4);
+            if ((!cFloats || cPtr) && wPtr && mPtr) {
+                if (cFloats) new Float32Array(wasmEngine.memory.buffer, cPtr, cFloats).set(courseXY);
+                let capPts = Math.min(mapScratch.plotWayCap >>> 3, mapScratch.plotMarksCap >>> 2);
+                let got = wasmEngine.voyage_route_plot(
+                    cPtr,
+                    cFloats,
+                    cLen,
+                    at.x,
+                    at.y,
+                    to.x,
+                    to.y,
+                    exploreMode ? 1 : 0,
+                    SAMPLE,
+                    wPtr,
+                    capPts * 2,
+                    mPtr,
+                    capPts,
+                );
+                if (got > capPts) {
+                    wPtr = ensureMapScratch("plotWayPtr", "plotWayCap", got * 8);
+                    mPtr = ensureMapScratch("plotMarksPtr", "plotMarksCap", got * 4);
+                    if (wPtr && mPtr) {
+                        got = wasmEngine.voyage_route_plot(
+                            cPtr,
+                            cFloats,
+                            cLen,
+                            at.x,
+                            at.y,
+                            to.x,
+                            to.y,
+                            exploreMode ? 1 : 0,
+                            SAMPLE,
+                            wPtr,
+                            got * 2,
+                            mPtr,
+                            got,
+                        );
+                    } else {
+                        got = 0;
+                    }
+                }
+                if (got >= 2) {
+                    const wFloats = got * 2;
+                    const xy = new Float32Array(wFloats);
+                    xy.set(new Float32Array(wasmEngine.memory.buffer, wPtr, wFloats));
+                    const marks = new Float32Array(got);
+                    marks.set(new Float32Array(wasmEngine.memory.buffer, mPtr, got));
+                    return { xy, marks, count: got };
+                }
+            }
+        }
+        let way;
         if (exploreMode) {
             const steps = Math.max(1, Math.ceil(gap(at, to) / SAMPLE));
-            return Array.from({ length: steps + 1 }, (_, i) => {
+            way = Array.from({ length: steps + 1 }, (_, i) => {
                 const t = i / steps;
                 return { x: at.x + (to.x - at.x) * t, y: at.y + (to.y - at.y) * t };
             });
+        } else {
+            const hasXY = courseXY && courseLen > 0;
+            const len = hasXY ? courseLen : course.length;
+            const getAt = (idx) => (hasXY ? { x: courseXY[idx * 2], y: courseXY[idx * 2 + 1] } : course[idx]);
+            const first = hasXY ? closestXY(courseXY, courseLen, at) : closest(course, at);
+            const last = hasXY ? closestXY(courseXY, courseLen, to) : closest(course, to);
+            const steps = Math.max(1, Math.abs(last - first), Math.ceil(gap(at, to) / SAMPLE));
+            const blend = Math.min(1, 240 / (Math.abs(last - first) * SAMPLE || 1));
+            const [join, leave] = [getAt(first), getAt(last)];
+            way = [];
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const spot = getAt(Math.min(len - 1, Math.round(first + (last - first) * t)));
+                const off = 1 - smooth(Math.min(1, t / blend));
+                const out = smooth(Math.max(0, 1 - (1 - t) / blend));
+                way.push({
+                    x: spot.x + (at.x - join.x) * off + (to.x - leave.x) * out,
+                    y: spot.y + (at.y - join.y) * off + (to.y - leave.y) * out,
+                });
+            }
         }
-        const [first, last] = [closest(course, at), closest(course, to)];
-        const steps = Math.max(1, Math.abs(last - first), Math.ceil(gap(at, to) / SAMPLE));
-        const blend = Math.min(1, 240 / (Math.abs(last - first) * SAMPLE || 1));
-        const [join, leave] = [course[first], course[last]];
-        const way = [];
-        for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            const spot = course[Math.round(first + (last - first) * t)];
-            const off = 1 - smooth(Math.min(1, t / blend));
-            const out = smooth(Math.max(0, 1 - (1 - t) / blend));
-            way.push({
-                x: spot.x + (at.x - join.x) * off + (to.x - leave.x) * out,
-                y: spot.y + (at.y - join.y) * off + (to.y - leave.y) * out,
-            });
+        const count = way.length;
+        const xy = new Float32Array(count * 2);
+        const marks = new Float32Array(count);
+        for (let i = 0; i < count; i++) {
+            xy[i * 2] = way[i].x;
+            xy[i * 2 + 1] = way[i].y;
+            if (i > 0) marks[i] = marks[i - 1] + gap(way[i - 1], way[i]);
         }
-        return way;
+        return { xy, marks, count };
     }
 
     // Sails to a point, slowing down past each island on the way, then calls `arrived`.
@@ -1314,13 +1574,11 @@
             place(to.x, to.y, { discover: distance >= 1 });
             return arrived?.();
         }
-        const way = plot(to);
-        const marks = [0];
-        for (let i = 1; i < way.length; i++) marks.push(marks[i - 1] + gap(way[i - 1], way[i]));
-        const total = marks.at(-1);
+        const { xy: wayXY, marks, count: wayCount } = plotPath(to);
+        const total = marks[wayCount - 1];
         const passed = middles
-            .map((middle) => closest(way, middle))
-            .filter((i, n) => gap(way[i], middles[n]) < NEAR / 2 && marks[i] > 90 && total - marks[i] > 90)
+            .map((middle) => closestXY(wayXY, wayCount, middle))
+            .filter((i, n) => Math.hypot(wayXY[i * 2] - middles[n].x, wayXY[i * 2 + 1] - middles[n].y) < NEAR / 2 && marks[i] > 90 && total - marks[i] > 90)
             .map((i) => marks[i]);
         const baseCruise = exploreMode ? 560 : CRUISE;
         const maxTime = exploreMode ? Math.min(longest, 3.2) : longest;
@@ -1341,11 +1599,18 @@
             const seconds = Math.min(0.05, Math.max(0, (now - last) / 1000));
             last = now;
             const ends = Math.min(1, 0.16 + sailed / 130, 0.1 + (total - sailed) / 170);
-            const beside = Math.max(0, ...passed.map((mark) => Math.exp(-(((sailed - mark) / 80) ** 2))));
+            let beside = 0;
+            for (let pi = 0; pi < passed.length; pi++) {
+                const d = (sailed - passed[pi]) / 80;
+                const val = Math.exp(-d * d);
+                if (val > beside) beside = val;
+            }
             sailed = Math.min(total, sailed + cruise * ends * (1 - beside * 0.6) * seconds);
-            while (i < way.length - 2 && marks[i + 1] < sailed) i++;
+            while (i < wayCount - 2 && marks[i + 1] < sailed) i++;
             const t = Math.min(1, (sailed - marks[i]) / (marks[i + 1] - marks[i] || 1));
-            place(way[i].x + (way[i + 1].x - way[i].x) * t, way[i].y + (way[i + 1].y - way[i].y) * t);
+            const ax = wayXY[i * 2];
+            const ay = wayXY[i * 2 + 1];
+            place(ax + (wayXY[i * 2 + 2] - ax) * t, ay + (wayXY[i * 2 + 3] - ay) * t);
             if (watching && Math.abs(scrollY - scrolled) >= 2) {
                 watching = false;
                 wandered = true;
@@ -1538,11 +1803,71 @@
         const SCALE = 0.4;
         const FOG_SPARE = 160;
         const NOISE_SIZE = 128;
+        const NOISE_BYTES = NOISE_SIZE * NOISE_SIZE * 2;
         const TRAIL_W = 128;
         const TRAIL_H = 256;
-        const trailData = new Uint8Array(TRAIL_W * TRAIL_H);
+        const TRAIL_BYTES = TRAIL_W * TRAIL_H;
+        const trailData = new Uint8Array(TRAIL_BYTES);
         const packed = new Float32Array(16 * 4);
         let noiseData = null;
+        let noiseUploaded = false;
+        let trailPtr = 0;
+        let dirtyPtr = 0;
+        let trailTexAllocated = false;
+        let dirtyY0 = TRAIL_H;
+        let dirtyY1 = 0;
+        let trailFullDirty = true;
+
+        function ensureTrailWasm() {
+            if (!wasmEngine) return false;
+            if (trailPtr && dirtyPtr) return true;
+            if (!trailPtr) {
+                const ptr = wasmEngine.blood_alloc(TRAIL_BYTES, 16) >>> 0;
+                if (!ptr) return false;
+                new Uint8Array(wasmEngine.memory.buffer, ptr, TRAIL_BYTES).set(trailData);
+                trailPtr = ptr;
+            }
+            if (!dirtyPtr) {
+                const ptr = wasmEngine.blood_alloc(16, 16) >>> 0;
+                if (!ptr) return false;
+                dirtyPtr = ptr;
+            }
+            return true;
+        }
+
+        function ensureNoise() {
+            if (noiseUploaded) return;
+            gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            if (!noiseData && wasmEngine) {
+                const ptr = wasmEngine.blood_alloc(NOISE_BYTES, 16) >>> 0;
+                if (ptr) {
+                    try {
+                        if (wasmEngine.voyage_fog_noise(NOISE_SIZE, ptr, NOISE_BYTES) === 1) {
+                            gl.texImage2D(
+                                gl.TEXTURE_2D,
+                                0,
+                                gl.RG8,
+                                NOISE_SIZE,
+                                NOISE_SIZE,
+                                0,
+                                gl.RG,
+                                gl.UNSIGNED_BYTE,
+                                new Uint8Array(wasmEngine.memory.buffer, ptr, NOISE_BYTES),
+                            );
+                            canvas.dataset.wasm = "blood";
+                            noiseUploaded = true;
+                            return;
+                        }
+                    } finally {
+                        wasmEngine.blood_free(ptr, NOISE_BYTES);
+                    }
+                }
+            }
+            if (!noiseData) noiseData = buildFogNoise();
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, NOISE_SIZE, NOISE_SIZE, 0, gl.RG, gl.UNSIGNED_BYTE, noiseData);
+            noiseUploaded = true;
+        }
 
         function buildFogNoise() {
             const out = new Uint8Array(NOISE_SIZE * NOISE_SIZE * 2);
@@ -1686,7 +2011,6 @@
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            if (!noiseData) noiseData = buildFogNoise();
             noiseTex = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, noiseTex);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1694,7 +2018,9 @@
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
             gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, NOISE_SIZE, NOISE_SIZE, 0, gl.RG, gl.UNSIGNED_BYTE, noiseData);
+            noiseUploaded = false;
+            trailTexAllocated = false;
+            trailFullDirty = true;
             trailDirty = true;
             hidden = false;
             gl.enable(gl.BLEND);
@@ -1715,7 +2041,36 @@
             if (!trailDirty) return;
             trailDirty = false;
             gl.bindTexture(gl.TEXTURE_2D, trailTex);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, TRAIL_W, TRAIL_H, 0, gl.RED, gl.UNSIGNED_BYTE, trailData);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            const src = trailPtr && wasmEngine ? new Uint8Array(wasmEngine.memory.buffer, trailPtr, TRAIL_BYTES) : trailData;
+            if (!trailTexAllocated || trailFullDirty) {
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, TRAIL_W, TRAIL_H, 0, gl.RED, gl.UNSIGNED_BYTE, src);
+                trailTexAllocated = true;
+                trailFullDirty = false;
+                dirtyY0 = TRAIL_H;
+                dirtyY1 = 0;
+                return;
+            }
+            if (dirtyY1 > dirtyY0) {
+                const y0 = Math.max(0, dirtyY0);
+                const h = Math.min(TRAIL_H, dirtyY1) - y0;
+                if (h > 0) {
+                    const offset = y0 * TRAIL_W;
+                    gl.texSubImage2D(
+                        gl.TEXTURE_2D,
+                        0,
+                        0,
+                        y0,
+                        TRAIL_W,
+                        h,
+                        gl.RED,
+                        gl.UNSIGNED_BYTE,
+                        src.subarray(offset, offset + h * TRAIL_W),
+                    );
+                }
+                dirtyY0 = TRAIL_H;
+                dirtyY1 = 0;
+            }
         }
 
         function stamp(x, y) {
@@ -1729,18 +2084,33 @@
             const cy = (ly / bandHeight) * TRAIL_H;
             const rx = (rPx / width) * TRAIL_W;
             const ry = (rPx / bandHeight) * TRAIL_H;
+            if (ensureTrailWasm()) {
+                if (wasmEngine.voyage_fog_stamp(trailPtr, TRAIL_BYTES, TRAIL_W, TRAIL_H, cx, cy, rx, ry, dirtyPtr, 4) === 1) {
+                    const rect = new Uint32Array(wasmEngine.memory.buffer, dirtyPtr, 4);
+                    const y0 = rect[1];
+                    const y1 = y0 + rect[3];
+                    if (y0 < dirtyY0) dirtyY0 = y0;
+                    if (y1 > dirtyY1) dirtyY1 = y1;
+                    trailDirty = true;
+                }
+                return;
+            }
             const x0 = Math.max(0, Math.floor(cx - rx));
             const x1 = Math.min(TRAIL_W - 1, Math.ceil(cx + rx));
             const y0 = Math.max(0, Math.floor(cy - ry));
             const y1 = Math.min(TRAIL_H - 1, Math.ceil(cy + ry));
             for (let ty = y0; ty <= y1; ty++) {
                 for (let tx = x0; tx <= x1; tx++) {
-                    const d = Math.hypot((tx - cx) / rx, (ty - cy) / ry);
-                    if (d >= 1) continue;
-                    const val = Math.round((1 - d * d) * 255);
+                    const dx = (tx - cx) / rx;
+                    const dy = (ty - cy) / ry;
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 >= 1) continue;
+                    const val = Math.round((1 - d2) * 255);
                     const idx = ty * TRAIL_W + tx;
                     if (val > trailData[idx]) {
                         trailData[idx] = val;
+                        if (ty < dirtyY0) dirtyY0 = ty;
+                        if (ty + 1 > dirtyY1) dirtyY1 = ty + 1;
                         trailDirty = true;
                     }
                 }
@@ -1749,7 +2119,11 @@
 
         function clearTrail() {
             trailData.fill(0);
+            if (trailPtr && wasmEngine) new Uint8Array(wasmEngine.memory.buffer, trailPtr, TRAIL_BYTES).fill(0);
             lastStamp = null;
+            trailFullDirty = true;
+            dirtyY0 = TRAIL_H;
+            dirtyY1 = 0;
             trailDirty = true;
         }
 
@@ -1790,6 +2164,7 @@
                 canvas.style.visibility = "";
                 hidden = false;
             }
+            ensureNoise();
             uploadTrail();
             gl.viewport(0, 0, canvas.width, canvas.height);
             gl.clearColor(0, 0, 0, 0);
@@ -2316,7 +2691,9 @@
                                 outPtr = 0;
                                 return onDone();
                             }
-                            const frameImg = ctx.createImageData(pw, ph);
+                            let frameImg = null;
+                            let wasmImgBuf = null;
+                            let wasmImgData = null;
                             let closed = false;
                             const release = () => {
                                 if (closed) return;
@@ -2326,6 +2703,21 @@
                             };
                             const drawWasm = (prog) => {
                                 wasmEngine.voyage_snap_step(handle, prog, outPtr, byteLen, pw, ph);
+                                if (wasmImgData !== false) {
+                                    if (!wasmImgData || wasmImgBuf !== wasmEngine.memory.buffer) {
+                                        try {
+                                            wasmImgBuf = wasmEngine.memory.buffer;
+                                            wasmImgData = new ImageData(new Uint8ClampedArray(wasmImgBuf, outPtr, byteLen), pw, ph);
+                                        } catch {
+                                            wasmImgData = false;
+                                        }
+                                    }
+                                    if (wasmImgData) {
+                                        ctx.putImageData(wasmImgData, 0, 0);
+                                        return;
+                                    }
+                                }
+                                if (!frameImg) frameImg = ctx.createImageData(pw, ph);
                                 frameImg.data.set(new Uint8Array(wasmEngine.memory.buffer, outPtr, byteLen));
                                 ctx.putImageData(frameImg, 0, 0);
                             };
@@ -3977,7 +4369,7 @@
 
     function playIntro() {
         if (still.matches) return skipIntro();
-        if (!course.length) chart();
+        if (!docks.length) chart();
         const show = makeDrop();
         try {
             sessionStorage.setItem("vss-intro", "1");

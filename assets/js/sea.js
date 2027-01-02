@@ -3,6 +3,56 @@
 // The graphics card does all of this, so the page stays free to scroll. Without a usable one there is
 // only the plain background.
 (() => {
+    // Shared Blood WebAssembly engine loader (ABI v2) reused across sea.js and island-map.js.
+    const WASM_ABI_VERSION = 2;
+    const WASM_URL = `/wasm/voyage.wasm?v=${WASM_ABI_VERSION}`;
+    const REQUIRED_WASM_EXPORTS = [
+        "blood_alloc",
+        "blood_free",
+        "voyage_abi_version",
+        "voyage_hash_code",
+        "voyage_compute_score",
+        "voyage_step_needle",
+        "voyage_snap_open",
+        "voyage_snap_step",
+        "voyage_snap_close",
+        "voyage_sea_measure",
+        "voyage_sea_build_dots",
+        "voyage_sea_build_calm",
+        "voyage_fog_noise",
+        "voyage_fog_stamp",
+        "voyage_build_hunt_order",
+        "voyage_scatter",
+        "voyage_route_sample",
+        "voyage_route_plot",
+    ];
+    const sharedWasm = (window.__voyageWasm ??= (() => {
+        const state = { abiVersion: WASM_ABI_VERSION, exports: null, promise: null };
+        state.promise = (async () => {
+            if (typeof WebAssembly !== "object" || typeof fetch !== "function") return null;
+            try {
+                const res = await fetch(WASM_URL);
+                if (!res.ok) return null;
+                const clone = res.clone();
+                const mod = WebAssembly.instantiateStreaming
+                    ? await WebAssembly.instantiateStreaming(res, {}).catch(async () =>
+                          WebAssembly.instantiate(await clone.arrayBuffer(), {}),
+                      )
+                    : await WebAssembly.instantiate(await clone.arrayBuffer(), {});
+                const exports = mod.instance.exports;
+                if (typeof exports.__wasm_call_ctors === "function") exports.__wasm_call_ctors();
+                if (!(exports.memory instanceof WebAssembly.Memory)) return null;
+                if (!REQUIRED_WASM_EXPORTS.every((name) => typeof exports[name] === "function")) return null;
+                if (exports.voyage_abi_version() !== WASM_ABI_VERSION) return null;
+                state.exports = exports;
+                return exports;
+            } catch {
+                return null;
+            }
+        })();
+        return state;
+    })());
+
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2", { antialias: false, depth: false, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
     // Lets the simulation store heights that aren't whole numbers. A lost graphics card forgets it.
@@ -220,7 +270,43 @@
     let pools = []; // The simulation reads one and writes the other.
     let size = [0, 0];
     let rows = [];
+    let rowY = null;
+    let rowFirst = null;
+    let rowCount = 0;
     let dots = 0;
+    let wordsFlat = new Float32Array(0);
+    let layoutRaf = 0;
+    let layoutForce = false;
+    let fontsLoadedAtInit = false;
+    let wasm = sharedWasm.exports;
+    if (wasm) canvas.dataset.wasm = "blood";
+    sharedWasm.promise.then((exp) => {
+        if (!exp) return;
+        wasm = exp;
+        canvas.dataset.wasm = "blood";
+    });
+    const seaScratch = {
+        wordsPtr: 0, wordsCap: 0,
+        spotsPtr: 0, spotsCap: 0,
+        rowYPtr: 0, rowYCap: 0,
+        rowFirstPtr: 0, rowFirstCap: 0,
+        calmPtr: 0, calmCap: 0,
+        countsPtr: 0,
+    };
+    const ensureScratch = (keyPtr, keyCap, bytes) => {
+        if (!wasm || bytes <= 0) return 0;
+        if (seaScratch[keyPtr] && seaScratch[keyCap] >= bytes) return seaScratch[keyPtr];
+        if (seaScratch[keyPtr]) {
+            wasm.blood_free(seaScratch[keyPtr], seaScratch[keyCap]);
+            seaScratch[keyPtr] = 0;
+            seaScratch[keyCap] = 0;
+        }
+        const ptr = wasm.blood_alloc(bytes, 16) >>> 0;
+        if (!ptr) return 0;
+        seaScratch[keyPtr] = ptr;
+        seaScratch[keyCap] = bytes;
+        return ptr;
+    };
     let depth = 0;
     let width = 0;
     let pageHeight = 0;
@@ -294,47 +380,149 @@
         return level;
     }
 
-    function layout() {
-        width = document.documentElement.clientWidth;
-        pageHeight = Math.max(document.body.offsetHeight, innerHeight);
+    function layout(force = true) {
+        const nextW = document.documentElement.clientWidth;
+        const nextH = Math.max(document.body.offsetHeight, innerHeight);
+        const nextD = document.querySelector(".sea")?.offsetHeight ?? 0;
+        if (!force && nextW === width && nextH === pageHeight && nextD === depth) return;
+        width = nextW;
+        pageHeight = nextH;
+        depth = nextD;
 
         const range = document.createRange();
-        const words = [...document.querySelectorAll(WORDS)].map((el) => {
+        const wordEls = document.querySelectorAll(WORDS);
+        const wordCount = wordEls.length;
+        const neededFloats = wordCount * 4;
+        if (neededFloats > wordsFlat.length) wordsFlat = new Float32Array(Math.max(neededFloats, wordsFlat.length * 2));
+        const wordsView = wordsFlat.subarray(0, neededFloats);
+        let wi = 0;
+        for (const el of wordEls) {
             range.selectNodeContents(el);
             const { left, right, top, bottom } = range.getBoundingClientRect();
-            return { left, right, top: top + scrollY, bottom: bottom + scrollY };
-        });
-        depth = document.querySelector(".sea")?.offsetHeight ?? 0;
-
-        rows = [];
-        const spots = [];
-        for (let y = 40; y < pageHeight; ) {
-            const near = Math.min(1, y / 1300);
-            const gap = 15 + near * 11;
-            const strength = Math.min(1, y / 260) * Math.max(0.5, Math.min(1, 1 - (y - depth + 160) / 320));
-            const nearby = words.filter((box) => box.top < y + 40 && box.bottom > y - 40);
-            rows.push({ y, first: spots.length / 4 });
-            for (let x = (width / 2) % gap; x < width; x += gap) {
-                spots.push(x, y, 1 + near * 0.9, strength * quiet(x, y, nearby, 40));
-            }
-            y += 9 + near * 9;
+            wordsView[wi++] = left;
+            wordsView[wi++] = right;
+            wordsView[wi++] = top + scrollY;
+            wordsView[wi++] = bottom + scrollY;
         }
-        dots = spots.length / 4;
-        gl.bindBuffer(gl.ARRAY_BUFFER, points);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spots), gl.STATIC_DRAW);
 
         const [across, down] = [Math.ceil(width / PATCH), Math.max(1, Math.ceil(depth / PATCH))];
-        const levels = new Uint8Array(across * down);
-        for (let row = 0; row < down; row++) {
-            const y = ((row + 0.5) * depth) / down;
-            const strength = Math.min(1, y / 320) * Math.min(1, (depth - y) / 260);
-            const nearby = words.filter((box) => box.top < y + 90 && box.bottom > y - 90);
-            for (let i = 0; i < across; i++) {
-                levels[row * across + i] = 255 * strength * quiet(((i + 0.5) * width) / across, y, nearby, 90);
+        let usedWasm = false;
+        if (wasm) {
+            const countsPtr = seaScratch.countsPtr || (seaScratch.countsPtr = wasm.blood_alloc(8, 16) >>> 0);
+            const wordsBytes = wordsView.byteLength;
+            const wordsPtr = wordsBytes ? ensureScratch("wordsPtr", "wordsCap", wordsBytes) : 0;
+            if (countsPtr && (!wordsBytes || wordsPtr)) {
+                if (wordsBytes) new Float32Array(wasm.memory.buffer, wordsPtr, neededFloats).set(wordsView);
+                if (wasm.voyage_sea_measure(width, pageHeight, countsPtr, 2) === 1) {
+                    const counts = new Uint32Array(wasm.memory.buffer, countsPtr, 2);
+                    const dotN = counts[0];
+                    const rowN = counts[1];
+                    const spotsFloats = dotN * 4;
+                    const spotsPtr = spotsFloats ? ensureScratch("spotsPtr", "spotsCap", spotsFloats * 4) : 0;
+                    const rowYPtr = rowN ? ensureScratch("rowYPtr", "rowYCap", rowN * 4) : 0;
+                    const rowFirstPtr = rowN ? ensureScratch("rowFirstPtr", "rowFirstCap", rowN * 4) : 0;
+                    const calmBytes = across * down;
+                    const calmPtr = calmBytes ? ensureScratch("calmPtr", "calmCap", calmBytes) : 0;
+                    if ((!spotsFloats || spotsPtr) && (!rowN || (rowYPtr && rowFirstPtr)) && (!calmBytes || calmPtr)) {
+                        const okDots = wasm.voyage_sea_build_dots(
+                            width,
+                            pageHeight,
+                            depth,
+                            wordsPtr,
+                            neededFloats,
+                            spotsPtr,
+                            spotsFloats,
+                            rowYPtr,
+                            rowN,
+                            rowFirstPtr,
+                            rowN,
+                            countsPtr,
+                            2,
+                        );
+                        const okCalm = wasm.voyage_sea_build_calm(
+                            width,
+                            depth,
+                            across,
+                            down,
+                            wordsPtr,
+                            neededFloats,
+                            calmPtr,
+                            calmBytes,
+                        );
+                        if (okDots === 1 && okCalm === 1) {
+                            const outCounts = new Uint32Array(wasm.memory.buffer, countsPtr, 2);
+                            dots = outCounts[0];
+                            rowCount = outCounts[1];
+                            rowY = new Float32Array(rowCount);
+                            rowFirst = new Uint32Array(rowCount);
+                            if (rowCount) {
+                                rowY.set(new Float32Array(wasm.memory.buffer, rowYPtr, rowCount));
+                                rowFirst.set(new Uint32Array(wasm.memory.buffer, rowFirstPtr, rowCount));
+                            }
+                            rows = [];
+                            gl.bindBuffer(gl.ARRAY_BUFFER, points);
+                            gl.bufferData(
+                                gl.ARRAY_BUFFER,
+                                dots ? new Float32Array(wasm.memory.buffer, spotsPtr, dots * 4) : new Float32Array(0),
+                                gl.STATIC_DRAW,
+                            );
+                            gl.bindTexture(gl.TEXTURE_2D, calm);
+                            gl.texImage2D(
+                                gl.TEXTURE_2D,
+                                0,
+                                gl.R8,
+                                across,
+                                down,
+                                0,
+                                gl.RED,
+                                gl.UNSIGNED_BYTE,
+                                new Uint8Array(wasm.memory.buffer, calmPtr, calmBytes),
+                            );
+                            canvas.dataset.wasm = "blood";
+                            usedWasm = true;
+                        }
+                    }
+                }
             }
         }
-        gl.bindTexture(gl.TEXTURE_2D, calm);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, across, down, 0, gl.RED, gl.UNSIGNED_BYTE, levels);
+
+        if (!usedWasm) {
+            const words = [];
+            for (let i = 0; i < neededFloats; i += 4) {
+                words.push({ left: wordsView[i], right: wordsView[i + 1], top: wordsView[i + 2], bottom: wordsView[i + 3] });
+            }
+            rows = [];
+            rowY = null;
+            rowFirst = null;
+            rowCount = 0;
+            const spots = [];
+            for (let y = 40; y < pageHeight; ) {
+                const near = Math.min(1, y / 1300);
+                const gap = 15 + near * 11;
+                const strength = Math.min(1, y / 260) * Math.max(0.5, Math.min(1, 1 - (y - depth + 160) / 320));
+                const nearby = words.filter((box) => box.top < y + 40 && box.bottom > y - 40);
+                rows.push({ y, first: spots.length / 4 });
+                for (let x = (width / 2) % gap; x < width; x += gap) {
+                    spots.push(x, y, 1 + near * 0.9, strength * quiet(x, y, nearby, 40));
+                }
+                y += 9 + near * 9;
+            }
+            dots = spots.length / 4;
+            gl.bindBuffer(gl.ARRAY_BUFFER, points);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spots), gl.STATIC_DRAW);
+
+            const levels = new Uint8Array(across * down);
+            for (let row = 0; row < down; row++) {
+                const y = ((row + 0.5) * depth) / down;
+                const strength = Math.min(1, y / 320) * Math.min(1, (depth - y) / 260);
+                const nearby = words.filter((box) => box.top < y + 90 && box.bottom > y - 90);
+                for (let i = 0; i < across; i++) {
+                    levels[row * across + i] = 255 * strength * quiet(((i + 0.5) * width) / across, y, nearby, 90);
+                }
+            }
+            gl.bindTexture(gl.TEXTURE_2D, calm);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, across, down, 0, gl.RED, gl.UNSIGNED_BYTE, levels);
+        }
 
         height = 0;
         recolour();
@@ -391,7 +579,7 @@
             shift += (wanted - top) / CELL[1];
             top = wanted;
             canvas.style.top = `${top}px`;
-            if (shift) step([]);
+            if (shift) step(false);
             draw();
         }
     }
@@ -413,19 +601,17 @@
     }
 
     // Moves the waves on by one step, with what stirred them since the last one.
-    function step(stirs) {
+    function step(hasStirs) {
         use(waves, sheet);
-        pathBuf.fill(-9999);
-        stirBuf[0] = 1;
-        stirBuf[1] = 0;
-        stirBuf[2] = 0;
-        stirBuf[3] = 1;
-        stirBuf[4] = 0;
-        stirBuf[5] = 0;
-        stirs.forEach((each, i) => {
-            pathBuf.set(each.path, i * 4);
-            stirBuf.set(each.stir, i * 3);
-        });
+        if (!hasStirs) {
+            pathBuf.fill(-9999);
+            stirBuf[0] = 1;
+            stirBuf[1] = 0;
+            stirBuf[2] = 0;
+            stirBuf[3] = 1;
+            stirBuf[4] = 0;
+            stirBuf[5] = 0;
+        }
         gl.uniform4fv(waves.uniform.path, pathBuf);
         gl.uniform3fv(waves.uniform.stir, stirBuf);
         gl.uniform2i(waves.uniform.shift, 0, shift);
@@ -438,6 +624,16 @@
     }
 
     function findRow(y) {
+        if (rowY && rowFirst) {
+            let lo = 0;
+            let hi = rowCount;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (rowY[mid] > y) hi = mid;
+                else lo = mid + 1;
+            }
+            return lo < rowCount ? rowFirst[lo] : dots;
+        }
         let lo = 0;
         let hi = rows.length;
         while (lo < hi) {
@@ -491,7 +687,11 @@
         clock += spent;
         owed = Math.min(owed + spent, 5 * STEP);
         const steps = Math.floor(owed / STEP);
-        for (let i = 0; i < steps; i++) step([ship, pointer].map((each) => each.next(steps - i)));
+        for (let i = 0; i < steps; i++) {
+            ship.fill(steps - i, pathBuf, stirBuf, 0);
+            pointer.fill(pathBuf, stirBuf, 1);
+            step(true);
+        }
         owed -= steps * STEP;
         draw();
         ease(passed);
@@ -524,50 +724,93 @@
 
     // Something that moves through the water. The faster it goes, the more it stirs.
     function mover(wide, push, foam) {
-        let from = null;
-        let to = null;
+        let hasTo = false;
+        let fromX = 0;
+        let fromY = 0;
+        let toX = 0;
+        let toY = 0;
         return {
             go(x, y) {
                 if (still.matches) return;
-                if (!from || Math.hypot(x - to.x, y - to.y) > 400) from = { x, y };
-                to = { x, y };
+                if (!hasTo || Math.hypot(x - toX, y - toY) > 400) {
+                    fromX = x;
+                    fromY = y;
+                }
+                hasTo = true;
+                toX = x;
+                toY = y;
                 stirred = clock;
                 run();
             },
             // Its way since the last step, shared out over the steps still to come.
-            next(left) {
-                if (!to) return REST;
-                const start = from;
-                from = { x: start.x + (to.x - start.x) / left, y: start.y + (to.y - start.y) / left };
-                const pace = Math.sqrt(Math.min(1, Math.hypot(from.x - start.x, (from.y - start.y) * 2) / 9));
-                return { path: [start.x, start.y, from.x, from.y], stir: [wide, push * pace, foam * pace] };
+            fill(left, pBuf, sBuf, slot) {
+                const pb = slot * 4;
+                const sb = slot * 3;
+                if (!hasTo) {
+                    pBuf[pb] = pBuf[pb + 1] = pBuf[pb + 2] = pBuf[pb + 3] = -9999;
+                    sBuf[sb] = 1;
+                    sBuf[sb + 1] = 0;
+                    sBuf[sb + 2] = 0;
+                    return;
+                }
+                const sx = fromX;
+                const sy = fromY;
+                fromX = sx + (toX - sx) / left;
+                fromY = sy + (toY - sy) / left;
+                const pace = Math.sqrt(Math.min(1, Math.hypot(fromX - sx, (fromY - sy) * 2) / 9));
+                pBuf[pb] = sx;
+                pBuf[pb + 1] = sy;
+                pBuf[pb + 2] = fromX;
+                pBuf[pb + 3] = fromY;
+                sBuf[sb] = wide;
+                sBuf[sb + 1] = push * pace;
+                sBuf[sb + 2] = foam * pace;
             },
         };
     }
 
     // The pointer lets a drop fall every so often, and each one sends out a ring.
     function dripper(apart, wide, push) {
-        let from = null;
-        let drops = [];
+        let hasFrom = false;
+        let fromX = 0;
+        let fromY = 0;
+        const drops = [];
         return {
             go(x, y) {
-                if (still.matches || (from && Math.hypot(x - from.x, y - from.y) < apart)) return;
-                from = { x, y };
-                drops = [...drops, from].slice(-6);
+                if (still.matches || (hasFrom && Math.hypot(x - fromX, y - fromY) < apart)) return;
+                hasFrom = true;
+                fromX = x;
+                fromY = y;
+                if (drops.length >= 6) drops.shift();
+                drops.push({ x, y, wide, push, foam: 0 });
                 stirred = clock;
                 run();
             },
             splash(x, y, size = wide, force = push, foam = 0) {
                 if (still.matches) return;
-                drops = [...drops, { x, y, wide: size, push: force, foam }].slice(-6);
+                if (drops.length >= 6) drops.shift();
+                drops.push({ x, y, wide: size, push: force, foam });
                 stirred = clock;
                 run();
             },
-            next() {
+            fill(pBuf, sBuf, slot) {
+                const pb = slot * 4;
+                const sb = slot * 3;
                 const drop = drops.shift();
-                return drop
-                    ? { path: [drop.x, drop.y, drop.x, drop.y], stir: [drop.wide ?? wide, drop.push ?? push, drop.foam ?? 0] }
-                    : REST;
+                if (!drop) {
+                    pBuf[pb] = pBuf[pb + 1] = pBuf[pb + 2] = pBuf[pb + 3] = -9999;
+                    sBuf[sb] = 1;
+                    sBuf[sb + 1] = 0;
+                    sBuf[sb + 2] = 0;
+                    return;
+                }
+                pBuf[pb] = drop.x;
+                pBuf[pb + 1] = drop.y;
+                pBuf[pb + 2] = drop.x;
+                pBuf[pb + 3] = drop.y;
+                sBuf[sb] = drop.wide;
+                sBuf[sb + 1] = drop.push;
+                sBuf[sb + 2] = drop.foam;
             },
         };
     }
@@ -587,16 +830,47 @@
         frame = 0;
     });
     canvas.addEventListener("webglcontextrestored", () => {
+        if (layoutRaf) {
+            cancelAnimationFrame(layoutRaf);
+            layoutRaf = 0;
+        }
         prepare();
-        layout();
+        layout(true);
         run();
     });
 
+    function scheduleLayout(force) {
+        if (!width) return;
+        layoutForce = layoutForce || force;
+        if (layoutRaf) return;
+        layoutRaf = requestAnimationFrame(() => {
+            layoutRaf = 0;
+            const f = layoutForce;
+            layoutForce = false;
+            layout(f);
+        });
+    }
+
+    function initLayout() {
+        if (layoutRaf) {
+            cancelAnimationFrame(layoutRaf);
+            layoutRaf = 0;
+        }
+        fontsLoadedAtInit = document.fonts?.status === "loaded";
+        layout(true);
+    }
+
     prepare();
-    layout();
-    new ResizeObserver(layout).observe(document.body);
-    addEventListener("resize", () => (document.documentElement.clientWidth === width ? fit() : layout()));
-    document.fonts.ready.then(layout);
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initLayout, { once: true });
+    } else {
+        initLayout();
+    }
+    new ResizeObserver(() => scheduleLayout(false)).observe(document.body);
+    addEventListener("resize", () => (document.documentElement.clientWidth === width ? fit() : scheduleLayout(true)));
+    document.fonts.ready.then(() => {
+        if (!fontsLoadedAtInit) scheduleLayout(true);
+    });
     new MutationObserver(() => {
         recolour();
         draw();

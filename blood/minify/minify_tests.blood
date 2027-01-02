@@ -1,0 +1,33 @@
+/// Native unit tests for the Blood CSS and safe JS minifier.
+namespace minify
+
+test "minify_css strips comments, whitespace, and trailing semicolons while keeping calc and strings" {
+    let raw = "/* header */\n.sea {\n  padding: calc(50vw - var(--width) / 2);\n  content: \"/* keep */  \";\n  color: red;\n}\n.a :hover { opacity: 0.5; }\n"
+    let out = minify_css(raw)
+    assert !out.contains("/* header */")
+    assert out.contains("content:\"/* keep */  \"") || out.contains("content: \"/* keep */  \"")
+    assert out.contains("calc(50vw - var(--width) / 2)")
+    assert out.contains("color:red}")
+    assert out.contains(".a :hover{")
+}
+
+test "minify_js_safe preserves GLSL shaders, URLs, and regexes while stripping comments and indentation" {
+    let raw = r#"    // Top comment
+    const url = "https://example.com";
+    const re = /[\d.]+/g;
+    const frag = `#version 300 es
+        precision highp float;
+        // shader comment
+        void main() { }
+    `;
+
+    const x = `${url}/a`;
+"#
+    let out = minify_js_safe(raw)
+    assert !out.contains("// Top comment")
+    assert out.contains("const url = \"https://example.com\";")
+    assert out.contains("const re = /[\\d.]+/g;")
+    assert out.contains("#version 300 es\n        precision highp float;")
+    assert out.contains(r#"const x = `${url}/a`;"#)
+    assert !out.contains("\n\n")
+}

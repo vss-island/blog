@@ -507,4 +507,39 @@ test("fog clears and all islands collapse into the scrollable project list once 
     assert.deepEqual(errors, []);
     await close();
 });
+
+test("Blood WASM v2 accelerates sea layout, fog noise/trail, scatter, and route sampling", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "reduce", webgl: true });
+    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.wasm === "blood", null, { polling: 100, timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector(".sea-water")?.dataset.wasm === "blood", null, { polling: 100, timeout: 10000 });
+
+    // Trigger resize so Classic chart() runs with WASM loaded.
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await frames(2);
+    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.routeEngine === "blood-wasm", null, { polling: 100, timeout: 10000 });
+    const classicState = await page.evaluate(() => ({
+        seaWasm: document.querySelector(".sea-water")?.dataset.wasm || "",
+        routeEngine: document.querySelector(".sea")?.dataset.routeEngine || "",
+        seaGlError: document.querySelector(".sea-water").getContext("webgl2").getError(),
+    }));
+    assert.equal(classicState.seaWasm, "blood");
+    assert.equal(classicState.routeEngine, "blood-wasm");
+    assert.equal(classicState.seaGlError, 0);
+
+    // Enter Explore mode so scatter() and fog noise/trail run with WASM loaded.
+    await startMiniGame(page);
+    await frames(2);
+    const exploreState = await page.evaluate(() => ({
+        scatterEngine: document.querySelector(".islands")?.dataset.scatterEngine || "",
+        fogWasm: document.querySelector("canvas.sea-fog")?.dataset.wasm || "",
+        fogGlError: document.querySelector("canvas.sea-fog").getContext("webgl2").getError(),
+        tourDistance: Number(document.querySelector(".islands")?.dataset.tourDistance || "0"),
+    }));
+    assert.equal(exploreState.scatterEngine, "blood-wasm");
+    assert.equal(exploreState.fogWasm, "blood");
+    assert.equal(exploreState.fogGlError, 0);
+    assert.ok(Math.abs(exploreState.tourDistance - 6000) <= 5, `expected ~6000px tour, got ${exploreState.tourDistance}`);
+    assert.deepEqual(errors, []);
+    await close();
+});
 });

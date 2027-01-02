@@ -1,0 +1,204 @@
+/// Fog-of-war RG8 tileable noise texture and trail stamping compiled to Blood WebAssembly.
+/// Matches `buildFogNoise()` and `stamp()` in `assets/js/island-map.js`.
+namespace voyage_web
+
+@inline
+@overflow(wrap)
+fn fog_hash2(ix: i32, iy: i32, p: i32, seed: i32) -> f32 {
+    let wx: i32 = ((ix % p) + p) % p
+    let wy: i32 = ((iy % p) + p) % p
+    let n: i32 = wx * 374761393i32 + wy * 668265263i32 + seed * 1442695041i32
+    let u: u32 = std.i32.to_u32(n)
+    u = u ^ (u >> 13u32)
+    u = u * 1274126177u32
+    u = u ^ (u >> 16u32)
+    return std.u32.to_f32(u) / 4294967295.0f32
+}
+
+@inline
+fn fog_row_channel(
+    u: f32,
+    iy4: i32, sy4: f32,
+    iy8: i32, sy8: f32,
+    iy16: i32, sy16: f32,
+    iy32: i32, sy32: f32,
+    seed: i32,
+) -> u8 {
+    let fx4: f32 = u * 4.0f32
+    let ix4: i32 = std.f32.floor(fx4).to_i32()
+    let tx4: f32 = fx4 - std.i32.to_f32(ix4)
+    let sx4: f32 = tx4 * tx4 * (3.0f32 - 2.0f32 * tx4)
+    let a4: f32 = fog_hash2(ix4, iy4, 4i32, seed)
+    let b4: f32 = fog_hash2(ix4 + 1i32, iy4, 4i32, seed)
+    let c4: f32 = fog_hash2(ix4, iy4 + 1i32, 4i32, seed)
+    let d4: f32 = fog_hash2(ix4 + 1i32, iy4 + 1i32, 4i32, seed)
+    let t4: f32 = a4 + (b4 - a4) * sx4
+    let r4: f32 = t4 + ((c4 + (d4 - c4) * sx4) - t4) * sy4
+
+    let fx8: f32 = u * 8.0f32
+    let ix8: i32 = std.f32.floor(fx8).to_i32()
+    let tx8: f32 = fx8 - std.i32.to_f32(ix8)
+    let sx8: f32 = tx8 * tx8 * (3.0f32 - 2.0f32 * tx8)
+    let a8: f32 = fog_hash2(ix8, iy8, 8i32, seed)
+    let b8: f32 = fog_hash2(ix8 + 1i32, iy8, 8i32, seed)
+    let c8: f32 = fog_hash2(ix8, iy8 + 1i32, 8i32, seed)
+    let d8: f32 = fog_hash2(ix8 + 1i32, iy8 + 1i32, 8i32, seed)
+    let t8: f32 = a8 + (b8 - a8) * sx8
+    let r8: f32 = t8 + ((c8 + (d8 - c8) * sx8) - t8) * sy8
+
+    let fx16: f32 = u * 16.0f32
+    let ix16: i32 = std.f32.floor(fx16).to_i32()
+    let tx16: f32 = fx16 - std.i32.to_f32(ix16)
+    let sx16: f32 = tx16 * tx16 * (3.0f32 - 2.0f32 * tx16)
+    let a16: f32 = fog_hash2(ix16, iy16, 16i32, seed)
+    let b16: f32 = fog_hash2(ix16 + 1i32, iy16, 16i32, seed)
+    let c16: f32 = fog_hash2(ix16, iy16 + 1i32, 16i32, seed)
+    let d16: f32 = fog_hash2(ix16 + 1i32, iy16 + 1i32, 16i32, seed)
+    let t16: f32 = a16 + (b16 - a16) * sx16
+    let r16: f32 = t16 + ((c16 + (d16 - c16) * sx16) - t16) * sy16
+
+    let fx32: f32 = u * 32.0f32
+    let ix32: i32 = std.f32.floor(fx32).to_i32()
+    let tx32: f32 = fx32 - std.i32.to_f32(ix32)
+    let sx32: f32 = tx32 * tx32 * (3.0f32 - 2.0f32 * tx32)
+    let a32: f32 = fog_hash2(ix32, iy32, 32i32, seed)
+    let b32: f32 = fog_hash2(ix32 + 1i32, iy32, 32i32, seed)
+    let c32: f32 = fog_hash2(ix32, iy32 + 1i32, 32i32, seed)
+    let d32: f32 = fog_hash2(ix32 + 1i32, iy32 + 1i32, 32i32, seed)
+    let t32: f32 = a32 + (b32 - a32) * sx32
+    let r32: f32 = t32 + ((c32 + (d32 - c32) * sx32) - t32) * sy32
+
+    let sum: f32 = r4 * 0.5f32 + r8 * 0.25f32 + r16 * 0.125f32 + r32 * 0.0625f32
+    let scaled: f32 = (sum / 0.9375f32) * 255.0f32
+    let rounded: f32 = std.f32.floor(scaled + 0.5f32)
+    let clamped: f32 = if rounded < 0.0f32 { 0.0f32 } else if rounded > 255.0f32 { 255.0f32 } else { rounded }
+    return clamped.to_u8()
+}
+
+/// Generates a tileable `size x size` RG8 value-noise texture (`size * size * 2` bytes).
+pub fn fog_build_noise(size: u32, mut out_rg: [u8]) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let total: u64 = std.u32.to_u64(size) * std.u32.to_u64(size) * 2u64
+    if out_rg.len() < total { return 0u32 }
+    let inv_size: f32 = 1.0f32 / std.u32.to_f32(size)
+
+    let y: u32 = 0u32
+    while y < size {
+        let v: f32 = std.u32.to_f32(y) * inv_size
+
+        let fy4: f32 = v * 4.0f32
+        let iy4: i32 = std.f32.floor(fy4).to_i32()
+        let ty4: f32 = fy4 - std.i32.to_f32(iy4)
+        let sy4: f32 = ty4 * ty4 * (3.0f32 - 2.0f32 * ty4)
+
+        let fy8: f32 = v * 8.0f32
+        let iy8: i32 = std.f32.floor(fy8).to_i32()
+        let ty8: f32 = fy8 - std.i32.to_f32(iy8)
+        let sy8: f32 = ty8 * ty8 * (3.0f32 - 2.0f32 * ty8)
+
+        let fy16: f32 = v * 16.0f32
+        let iy16: i32 = std.f32.floor(fy16).to_i32()
+        let ty16: f32 = fy16 - std.i32.to_f32(iy16)
+        let sy16: f32 = ty16 * ty16 * (3.0f32 - 2.0f32 * ty16)
+
+        let fy32: f32 = v * 32.0f32
+        let iy32: i32 = std.f32.floor(fy32).to_i32()
+        let ty32: f32 = fy32 - std.i32.to_f32(iy32)
+        let sy32: f32 = ty32 * ty32 * (3.0f32 - 2.0f32 * ty32)
+
+        let row_base: u64 = std.u32.to_u64(y) * std.u32.to_u64(size) * 2u64
+        let x: u32 = 0u32
+        while x < size {
+            let u: f32 = std.u32.to_f32(x) * inv_size
+            let idx: u64 = row_base + std.u32.to_u64(x) * 2u64
+            out_rg[idx] = fog_row_channel(u, iy4, sy4, iy8, sy8, iy16, sy16, iy32, sy32, 11i32)
+            out_rg[idx + 1u64] = fog_row_channel(u, iy4, sy4, iy8, sy8, iy16, sy16, iy32, sy32, 47i32)
+            x = x + 1u32
+        }
+        y = y + 1u32
+    }
+    return 1u32
+}
+
+/// Stamps a smooth elliptical clearing into the `R8` fog trail buffer using squared distance.
+/// Writes dirty rect `[x, y, w, h]` into `dirty_rect` and returns 1 if any pixel changed, else 0.
+pub fn fog_stamp_trail(
+    mut trail: [u8],
+    tw: u32,
+    th: u32,
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    mut dirty_rect: [u32],
+) -> u32 {
+    if tw == 0u32 || th == 0u32 || rx <= 0.0f32 || ry <= 0.0f32 || dirty_rect.len() < 4u64 {
+        return 0u32
+    }
+    let total: u64 = std.u32.to_u64(tw) * std.u32.to_u64(th)
+    if trail.len() < total { return 0u32 }
+
+    let x0_raw: i32 = std.f32.floor(cx - rx).to_i32()
+    let x1_raw: i32 = std.f32.ceil(cx + rx).to_i32()
+    let y0_raw: i32 = std.f32.floor(cy - ry).to_i32()
+    let y1_raw: i32 = std.f32.ceil(cy + ry).to_i32()
+    let max_x: i32 = std.u32.to_i32(tw - 1u32)
+    let max_y: i32 = std.u32.to_i32(th - 1u32)
+    let x0: i32 = if x0_raw < 0i32 { 0i32 } else { x0_raw }
+    let x1: i32 = if x1_raw > max_x { max_x } else { x1_raw }
+    let y0: i32 = if y0_raw < 0i32 { 0i32 } else { y0_raw }
+    let y1: i32 = if y1_raw > max_y { max_y } else { y1_raw }
+    if x0 > x1 || y0 > y1 { return 0u32 }
+
+    let inv_rx: f32 = 1.0f32 / rx
+    let inv_ry: f32 = 1.0f32 / ry
+    let changed: bool = false
+    let dmin_x: u32 = tw
+    let dmin_y: u32 = th
+    let dmax_x: u32 = 0u32
+    let dmax_y: u32 = 0u32
+    let tw64: u64 = std.u32.to_u64(tw)
+
+    let ty: i32 = y0
+    while ty <= y1 {
+        let dy: f32 = (std.i32.to_f32(ty) - cy) * inv_ry
+        let dy2: f32 = dy * dy
+        if dy2 < 1.0f32 {
+            let uty: u32 = std.i32.to_u32(ty)
+            let row_base: u64 = std.u32.to_u64(uty) * tw64
+            let tx: i32 = x0
+            while tx <= x1 {
+                let dx: f32 = (std.i32.to_f32(tx) - cx) * inv_rx
+                let d2: f32 = dx * dx + dy2
+                if d2 < 1.0f32 {
+                    let utx: u32 = std.i32.to_u32(tx)
+                    let val: u8 = std.f32.floor((1.0f32 - d2) * 255.0f32 + 0.5f32).to_u8()
+                    let idx: u64 = row_base + std.u32.to_u64(utx)
+                    if val > trail[idx] {
+                        trail[idx] = val
+                        if !changed {
+                            changed = true
+                            dmin_x = utx
+                            dmax_x = utx
+                            dmin_y = uty
+                            dmax_y = uty
+                        } else {
+                            if utx < dmin_x { dmin_x = utx }
+                            if utx > dmax_x { dmax_x = utx }
+                            if uty < dmin_y { dmin_y = uty }
+                            if uty > dmax_y { dmax_y = uty }
+                        }
+                    }
+                }
+                tx = tx + 1i32
+            }
+        }
+        ty = ty + 1i32
+    }
+    if !changed { return 0u32 }
+    dirty_rect[0] = dmin_x
+    dirty_rect[1] = dmin_y
+    dirty_rect[2] = dmax_x - dmin_x + 1u32
+    dirty_rect[3] = dmax_y - dmin_y + 1u32
+    return 1u32
+}

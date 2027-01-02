@@ -1,0 +1,243 @@
+/// Cubic Bezier route sampling and path plotting compiled to Blood WebAssembly.
+/// Eliminates hundreds of JS↔SVG DOM `getPointAtLength()` calls in `chart()` and `plot()`.
+namespace voyage_web
+
+@inline
+fn dist_f32(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let dx: f32 = bx - ax
+    let dy: f32 = by - ay
+    return std.f32.sqrt(dx * dx + dy * dy)
+}
+
+@inline
+fn smooth_f32(t: f32) -> f32 {
+    return t * t * (3.0f32 - 2.0f32 * t)
+}
+
+/// Samples a smooth cubic Bezier polyline through `way_xy` (`m` waypoints as `[x0, y0, ...]`)
+/// at even arc-length spacing `sample_px`.
+/// If `out_course_xy.len() < needed * 2`, returns `needed` without writing (query mode).
+pub fn route_sample(way_xy: [f32], sample_px: f32, mut out_course_xy: [f32]) -> u32 {
+    let m: u64 = way_xy.len() / 2u64
+    if m < 2u64 || sample_px <= 0.0f32 { return 0u32 }
+
+    let substeps: u32 = 32u32
+    let seg_count: u64 = m - 1u64
+    let poly_cap: u64 = seg_count * std.u32.to_u64(substeps) + 1u64
+    let px: Vec<f32> = Vec.with_capacity<f32>(poly_cap)
+    let py: Vec<f32> = Vec.with_capacity<f32>(poly_cap)
+    let plen: Vec<f32> = Vec.with_capacity<f32>(poly_cap)
+
+    let x_start: f32 = way_xy[0]
+    let y_start: f32 = way_xy[1]
+    px.push(x_start)
+    py.push(y_start)
+    plen.push(0.0f32)
+    let total: f32 = 0.0f32
+
+    let i: u64 = 1u64
+    while i < m {
+        let ia: u64 = if i >= 2u64 { i - 2u64 } else { i - 1u64 }
+        let ib: u64 = i - 1u64
+        let ic: u64 = i
+        let id: u64 = if i + 1u64 < m { i + 1u64 } else { i }
+
+        let ax: f32 = way_xy[ia * 2u64]
+        let ay: f32 = way_xy[ia * 2u64 + 1u64]
+        let bx: f32 = way_xy[ib * 2u64]
+        let by: f32 = way_xy[ib * 2u64 + 1u64]
+        let cx: f32 = way_xy[ic * 2u64]
+        let cy: f32 = way_xy[ic * 2u64 + 1u64]
+        let dx: f32 = way_xy[id * 2u64]
+        let dy: f32 = way_xy[id * 2u64 + 1u64]
+
+        let seg_d: f32 = dist_f32(bx, by, cx, cy) * 0.36f32
+        let reach: f32 = if seg_d < 64.0f32 { seg_d } else { 64.0f32 }
+
+        let s1_raw: f32 = dist_f32(ax, ay, cx, cy)
+        let s1: f32 = if s1_raw > 0.0f32 { s1_raw } else { 1.0f32 }
+        let c1x: f32 = bx + (reach * (cx - ax)) / s1
+        let c1y: f32 = by + (reach * (cy - ay)) / s1
+
+        let s2_raw: f32 = dist_f32(bx, by, dx, dy)
+        let s2: f32 = if s2_raw > 0.0f32 { s2_raw } else { 1.0f32 }
+        let c2x: f32 = cx - (reach * (dx - bx)) / s2
+        let c2y: f32 = cy - (reach * (dy - by)) / s2
+
+        let prev_x: f32 = bx
+        let prev_y: f32 = by
+        let s: u32 = 1u32
+        while s <= substeps {
+            let t: f32 = std.u32.to_f32(s) / std.u32.to_f32(substeps)
+            let mt: f32 = 1.0f32 - t
+            let mt2: f32 = mt * mt
+            let t2: f32 = t * t
+            let w0: f32 = mt2 * mt
+            let w1: f32 = 3.0f32 * mt2 * t
+            let w2: f32 = 3.0f32 * mt * t2
+            let w3: f32 = t2 * t
+            let qx: f32 = w0 * bx + w1 * c1x + w2 * c2x + w3 * cx
+            let qy: f32 = w0 * by + w1 * c1y + w2 * c2y + w3 * cy
+            total = total + dist_f32(prev_x, prev_y, qx, qy)
+            px.push(qx)
+            py.push(qy)
+            plen.push(total)
+            prev_x = qx
+            prev_y = qy
+            s = s + 1u32
+        }
+        i = i + 1u64
+    }
+
+    let parts_raw: u32 = std.f32.floor(total / sample_px + 0.5f32).to_u32()
+    let parts: u32 = if parts_raw < 1u32 { 1u32 } else { parts_raw }
+    let needed: u32 = parts + 1u32
+    if out_course_xy.len() < std.u32.to_u64(needed) * 2u64 {
+        return needed
+    }
+
+    let poly_n: u64 = plen.len()
+    let cursor: u64 = 0u64
+    let parts_f: f32 = std.u32.to_f32(parts)
+    let k: u32 = 0u32
+    while k < needed {
+        let target: f32 = (total * std.u32.to_f32(k)) / parts_f
+        while cursor + 2u64 < poly_n && plen[cursor + 1u64] < target {
+            cursor = cursor + 1u64
+        }
+        let l0: f32 = plen[cursor]
+        let l1: f32 = plen[cursor + 1u64]
+        let span: f32 = l1 - l0
+        let frac: f32 = if span > 0.0f32 { (target - l0) / span } else { 0.0f32 }
+        let out_i: u64 = std.u32.to_u64(k) * 2u64
+        out_course_xy[out_i] = px[cursor] + (px[cursor + 1u64] - px[cursor]) * frac
+        out_course_xy[out_i + 1u64] = py[cursor] + (py[cursor + 1u64] - py[cursor]) * frac
+        k = k + 1u32
+    }
+    return needed
+}
+
+fn closest_course_idx(course_xy: [f32], course_len: u64, x: f32, y: f32) -> u64 {
+    let best: u64 = 0u64
+    let dx0: f32 = course_xy[0] - x
+    let dy0: f32 = course_xy[1] - y
+    let best_d2: f32 = dx0 * dx0 + dy0 * dy0
+    let i: u64 = 1u64
+    while i < course_len {
+        let dx: f32 = course_xy[i * 2u64] - x
+        let dy: f32 = course_xy[i * 2u64 + 1u64] - y
+        let d2: f32 = dx * dx + dy * dy
+        if d2 < best_d2 {
+            best_d2 = d2
+            best = i
+        }
+        i = i + 1u64
+    }
+    return best
+}
+
+/// Plots a sailing path and cumulative arc-length `marks`.
+/// If `explore != 0`, plots a straight open-sea line; otherwise blends onto `course_xy`.
+/// If `out_way_xy` or `out_marks` is too small, returns `needed` without writing (query mode).
+pub fn route_plot(
+    course_xy: [f32],
+    course_len: u32,
+    from_x: f32,
+    from_y: f32,
+    to_x: f32,
+    to_y: f32,
+    explore: u32,
+    sample_px: f32,
+    mut out_way_xy: [f32],
+    mut out_marks: [f32],
+) -> u32 {
+    if sample_px <= 0.0f32 { return 0u32 }
+    let direct_dist: f32 = dist_f32(from_x, from_y, to_x, to_y)
+    let direct_steps_raw: u32 = std.f32.ceil(direct_dist / sample_px).to_u32()
+    let direct_steps: u32 = if direct_steps_raw < 1u32 { 1u32 } else { direct_steps_raw }
+
+    if explore != 0u32 {
+        let needed: u32 = direct_steps + 1u32
+        let need64: u64 = std.u32.to_u64(needed)
+        if out_way_xy.len() < need64 * 2u64 || out_marks.len() < need64 {
+            return needed
+        }
+        let steps_f: f32 = std.u32.to_f32(direct_steps)
+        let prev_x: f32 = from_x
+        let prev_y: f32 = from_y
+        let acc: f32 = 0.0f32
+        let i: u32 = 0u32
+        while i <= direct_steps {
+            let t: f32 = std.u32.to_f32(i) / steps_f
+            let wx: f32 = from_x + (to_x - from_x) * t
+            let wy: f32 = from_y + (to_y - from_y) * t
+            let ui: u64 = std.u32.to_u64(i)
+            out_way_xy[ui * 2u64] = wx
+            out_way_xy[ui * 2u64 + 1u64] = wy
+            if i > 0u32 { acc = acc + dist_f32(prev_x, prev_y, wx, wy) }
+            out_marks[ui] = acc
+            prev_x = wx
+            prev_y = wy
+            i = i + 1u32
+        }
+        return needed
+    }
+
+    let clen64: u64 = std.u32.to_u64(course_len)
+    if clen64 == 0u64 || course_xy.len() < clen64 * 2u64 { return 0u32 }
+
+    let first: u64 = closest_course_idx(course_xy, clen64, from_x, from_y)
+    let last: u64 = closest_course_idx(course_xy, clen64, to_x, to_y)
+    let idx_span: u64 = if last >= first { last - first } else { first - last }
+    let span_u32: u32 = idx_span.to_u32()
+    let steps: u32 = if direct_steps > span_u32 { direct_steps } else { span_u32 }
+    if steps < 1u32 { steps = 1u32 }
+
+    let needed: u32 = steps + 1u32
+    let need64: u64 = std.u32.to_u64(needed)
+    if out_way_xy.len() < need64 * 2u64 || out_marks.len() < need64 {
+        return needed
+    }
+
+    let span_px_raw: f32 = std.u32.to_f32(span_u32) * sample_px
+    let span_px: f32 = if span_px_raw > 0.0f32 { span_px_raw } else { 1.0f32 }
+    let blend_raw: f32 = 240.0f32 / span_px
+    let blend: f32 = if blend_raw < 1.0f32 { blend_raw } else { 1.0f32 }
+
+    let join_x: f32 = course_xy[first * 2u64]
+    let join_y: f32 = course_xy[first * 2u64 + 1u64]
+    let leave_x: f32 = course_xy[last * 2u64]
+    let leave_y: f32 = course_xy[last * 2u64 + 1u64]
+    let first_f: f32 = std.u32.to_f32(first.to_u32())
+    let diff_f: f32 = std.u32.to_f32(last.to_u32()) - first_f
+    let steps_f: f32 = std.u32.to_f32(steps)
+
+    let prev_x: f32 = 0.0f32
+    let prev_y: f32 = 0.0f32
+    let acc: f32 = 0.0f32
+    let i: u32 = 0u32
+    while i <= steps {
+        let t: f32 = std.u32.to_f32(i) / steps_f
+        let spot_idx: u64 = std.f32.floor(first_f + diff_f * t + 0.5f32).to_u64()
+        if spot_idx >= clen64 { spot_idx = clen64 - 1u64 }
+        let sx: f32 = course_xy[spot_idx * 2u64]
+        let sy: f32 = course_xy[spot_idx * 2u64 + 1u64]
+        let t_in_raw: f32 = t / blend
+        let t_in: f32 = if t_in_raw < 1.0f32 { t_in_raw } else { 1.0f32 }
+        let t_out_raw: f32 = 1.0f32 - (1.0f32 - t) / blend
+        let t_out: f32 = if t_out_raw > 0.0f32 { t_out_raw } else { 0.0f32 }
+        let off: f32 = 1.0f32 - smooth_f32(t_in)
+        let out_w: f32 = smooth_f32(t_out)
+        let wx: f32 = sx + (from_x - join_x) * off + (to_x - leave_x) * out_w
+        let wy: f32 = sy + (from_y - join_y) * off + (to_y - leave_y) * out_w
+        let ui: u64 = std.u32.to_u64(i)
+        out_way_xy[ui * 2u64] = wx
+        out_way_xy[ui * 2u64 + 1u64] = wy
+        if i > 0u32 { acc = acc + dist_f32(prev_x, prev_y, wx, wy) }
+        out_marks[ui] = acc
+        prev_x = wx
+        prev_y = wy
+        i = i + 1u32
+    }
+    return needed
+}
