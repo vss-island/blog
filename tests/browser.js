@@ -5,7 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
 
 const SITE = process.env.SITE ?? new URL("../blood/site", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 
 const server = createServer((request, response) => {
     let file = join(SITE, normalize(new URL(request.url, "http://site").pathname));

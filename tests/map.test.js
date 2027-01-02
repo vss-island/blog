@@ -1601,3 +1601,34 @@ test("mini-game popup scrolls cleanly on a very short 320x256 viewport", async (
     assert.deepEqual(errors, []);
     await close();
 });
+
+test("Blood WebAssembly engine loads and drives the Thanos-snap dust disintegration", async () => {
+    const { page, frames, errors, close } = await open("/", { reducedMotion: "no-preference", colorScheme: "dark" });
+    await page.waitForFunction(() => document.querySelector(".sea")?.dataset.wasm === "blood", { timeout: 10000 });
+
+    await page.locator(".sea-emblem").click();
+    await page.locator(".voyage-prompt .vp-quote").waitFor({ state: "visible" });
+    await frames(295);
+    const snap = await page.evaluate(() => {
+        const canvas = document.querySelector(".vp-dust");
+        if (!canvas) return null;
+        const ctx = canvas.getContext("2d");
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let lit = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 20) lit++;
+        return { engine: canvas.dataset.engine, lit };
+    });
+    assert.ok(snap, "dust canvas mounted during snap");
+    assert.equal(snap.engine, "blood-wasm", "Thanos-snap uses compiled Blood WASM");
+    assert.ok(snap.lit > 50, `Blood WASM rendered non-zero dust pixels (${snap.lit})`);
+
+    await frames(80);
+    await page.locator(".voyage-prompt .vp-clue").waitFor({ state: "visible" });
+    await page.locator(".vp-answer").fill("valarmorghulis");
+    await page.locator(".vp-play").click();
+    await page.locator(".voyage-prompt .vp-welcome").waitFor({ state: "visible" });
+    await frames(440);
+    assert.equal(await page.evaluate(() => document.querySelector(".sea").classList.contains("scattered")), true);
+    assert.deepEqual(errors, []);
+    await close();
+});

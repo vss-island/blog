@@ -77,7 +77,44 @@
     const MAX_LEADERBOARD = 50;
     const TARGET_TOUR_PX = 6000;
     const LAUGH_TALE_MS = 30_000;
+
+    // Compiled Blood WebAssembly engine (`blood/web/` -> `/wasm/voyage.wasm`).
+    let wasmEngine = null;
+    const textEncoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
+    const withWasmBytes = (bytes, fn) => {
+        if (!wasmEngine || !bytes.length) return null;
+        const ptr = wasmEngine.blood_alloc(bytes.length, 16) >>> 0;
+        if (!ptr) return null;
+        try {
+            new Uint8Array(wasmEngine.memory.buffer).set(bytes, ptr);
+            return fn(ptr, bytes.length);
+        } finally {
+            wasmEngine.blood_free(ptr, bytes.length);
+        }
+    };
+    const loadVoyageWasm = async () => {
+        if (typeof WebAssembly !== "object" || typeof fetch !== "function") return;
+        try {
+            const res = await fetch("/wasm/voyage.wasm");
+            if (!res.ok) return;
+            const mod = WebAssembly.instantiateStreaming
+                ? await WebAssembly.instantiateStreaming(res, {}).catch(async () => {
+                      const fallback = await fetch("/wasm/voyage.wasm");
+                      return WebAssembly.instantiate(await fallback.arrayBuffer(), {});
+                  })
+                : await WebAssembly.instantiate(await res.arrayBuffer(), {});
+            const exports = mod.instance.exports;
+            if (typeof exports.__wasm_call_ctors === "function") exports.__wasm_call_ctors();
+            wasmEngine = exports;
+            sea.dataset.wasm = "blood";
+        } catch {}
+    };
+    loadVoyageWasm();
+
     const computeScore = (timeMs, distancePx) => {
+        if (wasmEngine) {
+            return Number(wasmEngine.voyage_compute_score(Math.max(0, Math.round(timeMs)) >>> 0, Math.max(0, Math.round(distancePx)) >>> 0));
+        }
         const timeSec = Math.max(1, timeMs / 1000);
         const distKm = Math.max(1, distancePx / 100);
         const effort = timeSec + distKm * 0.8;
@@ -1754,6 +1791,13 @@
 
     function createHud() {
         const hashCode = (str) => {
+            if (wasmEngine && textEncoder) {
+                const bytes = textEncoder.encode(str);
+                if (bytes.length) {
+                    const h = withWasmBytes(bytes, (ptr, len) => wasmEngine.voyage_hash_code(ptr, len));
+                    if (h !== null) return BigInt.asUintN(64, h).toString(16).padStart(16, "0");
+                }
+            }
             let h1 = 0xdeadbeef ^ 0x5f3759df;
             let h2 = 0x41c6ce57 ^ 0x9e3779b9;
             const s = `vsslog:${str}`;
@@ -1831,19 +1875,35 @@
             raf = 0;
             const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
             last = now;
-            const diff = ((goal - angle + 540) % 360) - 180;
-            const w = 14;
-            const z = 0.55;
-            const acc = w * w * diff - 2 * z * w * vel;
-            vel += acc * dt;
-            angle += vel * dt;
-            if (Math.abs(diff) < 0.08 && Math.abs(vel) < 0.08) {
-                angle = goal;
-                vel = 0;
+            let moving = false;
+            if (wasmEngine) {
+                const sp = wasmEngine.blood_alloc(8, 16) >>> 0;
+                if (sp) {
+                    try {
+                        moving = wasmEngine.voyage_step_needle(angle, vel, goal, dt, sp, 2) === 1;
+                        const out = new Float32Array(wasmEngine.memory.buffer, sp, 2);
+                        angle = out[0];
+                        vel = out[1];
+                    } finally {
+                        wasmEngine.blood_free(sp, 8);
+                    }
+                }
+            } else {
+                const diff = ((goal - angle + 540) % 360) - 180;
+                const w = 14;
+                const z = 0.55;
+                const acc = w * w * diff - 2 * z * w * vel;
+                vel += acc * dt;
+                angle += vel * dt;
+                if (Math.abs(diff) < 0.08 && Math.abs(vel) < 0.08) {
+                    angle = goal;
+                    vel = 0;
+                }
+                moving = vel !== 0 || Math.abs(((goal - angle + 540) % 360) - 180) >= 0.08;
             }
             needle.setAttribute("transform", `rotate(${angle.toFixed(2)} 40 40)`);
             poseBtn.dataset.angle = String(Math.round(((angle % 360) + 360) % 360));
-            if (vel !== 0 || Math.abs(((goal - angle + 540) % 360) - 180) >= 0.08) {
+            if (moving) {
                 raf = requestAnimationFrame(stepNeedle);
             } else {
                 last = 0;
@@ -2025,6 +2085,7 @@
         let vpFadeTimer = 0;
         let vpDustRaf = 0;
         let vpDustCanvas = null;
+        let vpSnapCleanup = null;
         const clearPromptTimers = () => {
             clearTimeout(vpHoldTimer);
             clearTimeout(vpFadeTimer);
@@ -2032,6 +2093,8 @@
             vpHoldTimer = 0;
             vpFadeTimer = 0;
             vpDustRaf = 0;
+            vpSnapCleanup?.();
+            vpSnapCleanup = null;
             vpDustCanvas?.remove();
             vpDustCanvas = null;
             vpQuote.style.opacity = "";
@@ -2086,7 +2149,79 @@
                 }
             }
 
-            const img = sctx.getImageData(0, 0, w, h).data;
+            const imgData = sctx.getImageData(0, 0, w, h);
+            const byteLen = imgData.data.length;
+
+            // Preferred path: run the entire Thanos-snap particle sim inside Blood WebAssembly.
+            if (wasmEngine) {
+                const srcPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
+                const outPtr = wasmEngine.blood_alloc(byteLen, 16) >>> 0;
+                if (srcPtr && outPtr) {
+                    new Uint8Array(wasmEngine.memory.buffer).set(imgData.data, srcPtr);
+                    const seed = (Math.floor(performance.now() * 1000) ^ (w * 73856093) ^ (h * 19349663)) >>> 0;
+                    const handle = wasmEngine.voyage_snap_open(srcPtr, byteLen, w, h, seed);
+                    wasmEngine.blood_free(srcPtr, byteLen);
+                    if (handle) {
+                        const canvas = document.createElement("canvas");
+                        canvas.className = "vp-dust";
+                        canvas.dataset.engine = "blood-wasm";
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext("2d");
+                        if (!ctx) {
+                            wasmEngine.voyage_snap_close(handle);
+                            wasmEngine.blood_free(outPtr, byteLen);
+                            return onDone();
+                        }
+                        const frameImg = ctx.createImageData(w, h);
+                        vpDustCanvas = canvas;
+                        vpCard.append(canvas);
+                        let closed = false;
+                        const release = () => {
+                            if (closed) return;
+                            closed = true;
+                            wasmEngine.voyage_snap_close(handle);
+                            wasmEngine.blood_free(outPtr, byteLen);
+                        };
+                        vpSnapCleanup = release;
+                        const drawWasm = (prog) => {
+                            wasmEngine.voyage_snap_step(handle, prog, outPtr, byteLen, w, h);
+                            frameImg.data.set(new Uint8Array(wasmEngine.memory.buffer, outPtr, byteLen));
+                            ctx.putImageData(frameImg, 0, 0);
+                        };
+                        drawWasm(0);
+                        panelEl.style.opacity = "0";
+                        const duration = 1200;
+                        const t0 = performance.now();
+                        const tick = (now) => {
+                            const prog = Math.min(1, (now - t0) / duration);
+                            if (fadeCard && prog >= 0.55 && !promptEl.classList.contains("fading")) {
+                                promptEl.classList.add("fading");
+                            }
+                            drawWasm(prog);
+                            if (prog >= 1) {
+                                vpDustRaf = 0;
+                                vpSnapCleanup = null;
+                                release();
+                                vpDustCanvas?.remove();
+                                vpDustCanvas = null;
+                                panelEl.style.opacity = "";
+                                onDone();
+                                return;
+                            }
+                            vpDustRaf = requestAnimationFrame(tick);
+                        };
+                        vpDustRaf = requestAnimationFrame(tick);
+                        return;
+                    }
+                    wasmEngine.blood_free(outPtr, byteLen);
+                } else {
+                    if (srcPtr) wasmEngine.blood_free(srcPtr, byteLen);
+                    if (outPtr) wasmEngine.blood_free(outPtr, byteLen);
+                }
+            }
+
+            const img = imgData.data;
             const particles = [];
             let minX = w;
             let maxX = 0;
